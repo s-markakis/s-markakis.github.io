@@ -64,3 +64,9 @@ if errors:
 
 print(f"OK: {len(posts)} posts, all html paths exist, feed.xml in sync.")
 PYEOF
+
+# Leak check — public IPs not in .leakcheck-allow, private keys, JWTs, AWS ids, HTB flags, loot paths.
+# Here (not only in CI) because the CI run doesn't block GitHub Pages: a direct push publishes even
+# if CI goes red afterwards, so this local pre-push run is the real gate.
+python3 "$(dirname "$0")/check_leaks.py" "$(dirname "$0")" || exit 1
+
