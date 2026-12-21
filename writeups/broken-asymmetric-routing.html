@@ -214,6 +214,8 @@
   <p class="section-thesis"><em>Pick one of two strategies &mdash; pin the return to the forward path, or make the stateful boxes share state &mdash; and apply it deliberately.</em></p>
   <p>The usual fix on a dual-WAN edge is <strong>connection marking</strong>: mark a connection when its first packet arrives on a WAN, then force every packet of that connection &mdash; including the return &mdash; back out the same WAN, regardless of the routing table. This is the single most useful pattern for keeping an edge symmetric.</p>
   <div class="term-wrap"><span class="term-label">Pin each connection to the WAN it arrived on (RouterOS)</span><pre class="term"><span class="cmt"># remember which WAN a NEW connection used, and mark its packets</span>
+<span class="cmt"># v7: the routing table must exist before mangle or a route can name it</span>
+/routing table add name=to-A fib
 /ip firewall mangle
 <span class="cmt"># mark the connection by the WAN its first packet arrived on</span>
 add chain=prerouting in-interface=ether1-wanA connection-state=new \
@@ -224,7 +226,7 @@ add chain=prerouting connection-mark=from-A in-interface-list=LAN \
 <span class="cmt"># replies from the router's own services go via output, not prerouting</span>
 add chain=output connection-mark=from-A action=mark-routing new-routing-mark=to-A
 <span class="cmt"># route to-A marked traffic back out WAN-A; same pair for WAN-B</span>
-/ip route add dst-address=0.0.0.0/0 gateway=wanA-gw routing-mark=to-A</pre></div>
+/ip route add dst-address=0.0.0.0/0 gateway=wanA-gw routing-table=to-A</pre></div>
   <p>On Cisco the equivalent is policy-based routing that matches the connection and sets the egress, or keeping the firewall pair state-synchronised (a failover/HA cluster that shares its connection table so either node recognises the flow). For an HA firewall, enabling state sync is the correct fix; for ECMP, make the hash per-flow (not per-packet) and ensure both directions hash the same, or remove the second stateful box from one direction.</p>
   <div class="callout gotcha">
     <span class="callout-label">&#9888; Gotcha &mdash; the fix that hides it: loosening the firewall</span>
@@ -237,7 +239,7 @@ add chain=output connection-mark=from-A action=mark-routing new-routing-mark=to-
   <div class="term-wrap"><span class="term-label">Confirm asymmetry fast</span><pre class="term"><span class="cmt"># RouterOS: a connection stuck in SYN_SENT with no reply bytes</span>
 /ip firewall connection print where tcp-state=syn-sent
 <span class="cmt"># capture on BOTH WANs at once: SYN out on A, SYN-ACK in on B = asymmetric</span>
-/tool sniffer quick interface=ether1-wanA,ether2-wanB protocol=tcp
+/tool sniffer quick interface=ether1-wanA,ether2-wanB ip-protocol=tcp
 
 <span class="cmt"># Linux/host side: SYN retransmits with no handshake completion</span>
 sudo tcpdump -ni any 'tcp[tcpflags] &amp; (tcp-syn) != 0 and host SERVER'</pre></div>
