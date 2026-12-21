@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,9 +7,9 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
 <title>MikroTik: Bridge & Switch Port Security — S. Markakis</title>
-<meta name="description" content="Stop Layer-2 abuse on RouterOS — bridge port isolation with horizon, DHCP snooping and trusted ports, bridge filtering, MAC limits, and why hardware offload changes which of these actually run on the switch chip.">
+<meta name="description" content="Stop Layer-2 abuse on RouterOS — bridge port isolation with horizon, DHCP snooping and trusted ports, bridge filtering, ARP reply-only, and why hardware offload changes which of these actually run on the switch chip.">
 <meta property="og:title" content="MikroTik: Bridge &amp; Switch Port Security — S. Markakis">
-<meta property="og:description" content="Stop Layer-2 abuse on RouterOS — bridge port isolation with horizon, DHCP snooping and trusted ports, bridge filtering, MAC limits, and why hardware offload changes which of these actually run on the switch chip.">
+<meta property="og:description" content="Stop Layer-2 abuse on RouterOS — bridge port isolation with horizon, DHCP snooping and trusted ports, bridge filtering, ARP reply-only, and why hardware offload changes which of these actually run on the switch chip.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://s-markakis.github.io/writeups/mikrotik-port-security.html">
 <meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-port-security.png">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -109,7 +123,7 @@
   "@context": "https://schema.org",
   "@type": "BlogPosting",
   "headline": "MikroTik: Bridge & Switch Port Security",
-  "description": "Stop Layer-2 abuse on RouterOS — bridge port isolation with horizon, DHCP snooping and trusted ports, bridge filtering, MAC limits, and why hardware offload changes which of these actually run on the switch chip.",
+  "description": "Stop Layer-2 abuse on RouterOS — bridge port isolation with horizon, DHCP snooping and trusted ports, bridge filtering, ARP reply-only, and why hardware offload changes which of these actually run on the switch chip.",
   "datePublished": "2026-07-30",
   "dateModified": "2026-07-30",
   "author": {
@@ -211,6 +225,14 @@
     </svg>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Port Isolation with Horizon</h2>
   <p class="section-thesis"><em>Guest Wi-Fi's real security boundary isn't the password — it's stopping guests from seeing each other. On RouterOS, bridge <code>horizon</code> is the tool: ports sharing a horizon value can't forward to each other, only to the uplink.</em></p>
@@ -223,6 +245,18 @@
 <span class="cmt"># The uplink/gateway port keeps the default (no horizon), so guests
 # reach the internet but not one another. Same idea as Cisco protected-port.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-port-security/ui-ports.webp" type="image/webp"><img src="assets/mikrotik-port-security/ui-ports.png" alt="SW Bridge Ports list: ether1 trusted yes; ether10 and ether20 with horizon 10; ether1 and ether2 with no horizon." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Lab switch → Bridge → <strong>Ports</strong>: the two access ports (<code>ether10</code>, <code>ether20</code> on the lab — your ether3/ether4) carry <strong>Horizon 10</strong>; the uplinks have none. The same list also shows section 02's <strong>Trusted = yes</strong> on <code>ether1</code>, the only port facing the real DHCP server.</figcaption>
+  </figure>
+
+  <p class="wb-only">In WinBox: double-click a port → General → <strong>Horizon</strong>. Give every guest-facing port the same number; leave the uplink's field empty (the + button), not 0.</p>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-port-security/ui-port-horizon.webp" type="image/webp"><img src="assets/mikrotik-port-security/ui-port-horizon.png" alt="SW Bridge Port ether10 General tab: Horizon 10, Unknown Unicast Flood unticked, Trusted unticked." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>One access port open: <strong>Horizon 10</strong>, and — from section 03's belt-and-braces line — <strong>Unknown Unicast Flood</strong> unticked. <em>Trusted</em> stays off: a guest port may ask for DHCP, never answer it.</figcaption>
+  </figure>
   <div class="callout defender">
     <span class="callout-label">◆ For Wi-Fi, Isolate on the AP Too</span>
     <p>Horizon covers wired ports and traffic crossing the bridge. Wireless clients on the <em>same</em> AP and SSID can still talk directly through the radio unless you enable client isolation there (CAPsMAN/wifiwave2: the datapath <code>client-isolation</code> option). Guest isolation is a wired <em>and</em> wireless setting — see <a href="mikrotik-capsman.html">CAPsMAN</a> and the plain-language <a href="guest-wifi-isolation.html">Why Guest Wi-Fi Needs Its Own Network</a>.</p>
@@ -233,12 +267,22 @@
   <p class="section-thesis"><em>A rogue DHCP server — a guest's mis-set travel router, or an attacker — can hand the whole segment a malicious gateway and MITM everyone. Snooping drops DHCP offers from any port you haven't blessed.</em></p>
   <div class="term-wrap">
     <span class="term-label">Terminal — enable snooping on the bridge, trust only the real server's path</span>
-    <pre class="term"><span class="pc">&gt;</span> <span class="out">/interface bridge set bridge dhcp-snooping=yes add-dhcp-option82=yes</span>
+    <pre class="term"><span class="pc">&gt;</span> <span class="out">/interface bridge set bridge dhcp-snooping=yes</span>
+<span class="cmt"># Older guides add add-dhcp-option82=yes here; RouterOS 7.24 rejects it
+# ("bad parameter"). Option 82 now lives in the bridge's
+# dhcp-agent-circuit-id / dhcp-agent-remote-id fields.</span>
 <span class="cmt"># Trust ONLY the port toward the legitimate DHCP server (here the uplink).
 # All other ports may REQUEST but their OFFERS/ACKs are dropped.</span>
 <span class="pc">&gt;</span> <span class="out">/interface bridge port set [find interface=ether1] trusted=yes</span>
 <span class="cmt"># A guest plugging in a DHCP-serving router now poisons nobody.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-port-security/ui-snooping.webp" type="image/webp"><img src="assets/mikrotik-port-security/ui-snooping.png" alt="SW bridge1 General tab: DHCP Snooping ticked; DHCP Agent Circuit ID and Remote ID empty; Max Learned Entries auto." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Bridge → <em>bridge1</em> → General: <strong>DHCP Snooping</strong> ticked. Directly under it are <strong>DHCP Agent Circuit ID</strong> and <strong>Remote ID</strong> — where Option 82 lives on 7.24, replacing the old <code>add-dhcp-option82</code> switch the CLI used to show.</figcaption>
+  </figure>
+
+  <p class="wb-only">Snooping is a bridge setting; <em>trust</em> is per port (Ports → the uplink → <strong>Trusted</strong>). Turning snooping on without marking the uplink trusted drops your own DHCP server's offers too.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Snooping Turns Off Hardware Offload</span>
     <p>Enabling <code>dhcp-snooping</code> (and option-82) moves affected bridge processing to the CPU on most models — the switch chip can't do it. On a CRS switching at line rate this can be a real throughput hit. Decide per box: on an access switch for a guest VLAN it's usually worth it; on a core doing 10G it may not be. Check <code>/interface bridge port print</code> for the <code>H</code> (hardware-offloaded) flag before and after.</p>
@@ -250,14 +294,30 @@
   <div class="term-wrap">
     <span class="term-label">Terminal — reply-only ARP + static bindings on a sensitive VLAN</span>
     <pre class="term"><span class="cmt"># The interface answers ARP but won't LEARN it — so a spoofed
-# gratuitous ARP can't poison the table. Pair with static entries.</span>
+# gratuitous ARP can't poison the table. The static entries are NOT optional:
+# a host with no static entry on a reply-only interface becomes unreachable
+# from the router (tested: 0/3 pings, then 3/3 once its entry was added).</span>
 <span class="pc">&gt;</span> <span class="out">/interface vlan set [find name=vlan30-pms] arp=reply-only</span>
 <span class="pc">&gt;</span> <span class="out">/ip arp add address=10.10.30.10 mac-address=DC:2C:6E:00:11:22 interface=vlan30-pms</span>
 
-<span class="cmt"># Optional belt-and-braces: cap how many MACs a guest port may learn,
-# and stop unknown-unicast flooding leaking frames across the segment.</span>
+<span class="cmt"># Optional belt-and-braces: stop unknown-unicast flooding leaking frames
+# out of a guest port. (Note what's missing: on 7.24 the bridge port has
+# no learned-MAC limit. The only cap is max-learned-entries on the whole
+# bridge — it guards the MAC table, not one port.)</span>
 <span class="pc">&gt;</span> <span class="out">/interface bridge port set [find interface=ether3] unknown-unicast-flood=no</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-port-security/ui-vlan-arp.webp" type="image/webp"><img src="assets/mikrotik-port-security/ui-vlan-arp.png" alt="GW Interfaces VLAN vlan30-cctv General tab: ARP reply-only, VLAN ID 30 on ether3." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>GW → Interfaces → VLAN → <em>vlan30-cctv</em> (the lab's sensitive VLAN, your vlan30-pms): <strong>ARP = reply-only</strong>. Same field exists on any interface — bridge, Ethernet, VLAN.</figcaption>
+  </figure>
+
+  <p class="wb-only">Test before you trust it: on the lab, setting reply-only on the management VLAN without a static entry for the switch cut the gateway off from it (0/3 pings); adding the entry restored it (3/3). Add every host's entry first, then flip ARP.</p>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-port-security/ui-arp.webp" type="image/webp"><img src="assets/mikrotik-port-security/ui-arp.png" alt="GW IP ARP: dynamic entries on mgmt and vlan20-guest; static entries NVR 10.10.30.10 on vlan30-cctv and SW 10.10.99.2 on vlan99-mgmt, status permanent." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → <strong>ARP</strong>: the flags tell the story. <strong>DC</strong> rows are learned dynamically; the <strong>C</strong> rows (no D) are the static bindings — the NVR on the CCTV VLAN and the switch on management — with status <em>permanent</em>. Comment each one; months later it's the only record of why it's there.</figcaption>
+  </figure>
 
   <div class="takeaways">
     <p class="takeaways-title">Takeaways</p>
