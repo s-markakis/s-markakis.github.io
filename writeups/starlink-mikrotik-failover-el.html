@@ -412,17 +412,22 @@
   <p class="section-num">03</p>
   <h2 class="section-title">Recursive Failover Routes</h2>
   <p class="section-thesis"><em>Κάνε probe μια πραγματική δημόσια IP μέσα από κάθε WAN. Η default route κάνει recurse μέσα από αυτό το probe — χάσε το path, χάσε τη route.</em></p>
-  <p>Το κόλπο που κάνει το failover του Starlink αξιόπιστο είναι το <strong>recursive routing</strong>. Προσθέτουμε μια route <code>/32</code> σε μια δημόσια διεύθυνση δοκιμής (ας πούμε <code>8.8.8.8</code>) που είναι προσβάσιμη <em>μόνο</em> μέσω του gateway του Starlink, μετά προσθέτουμε μια default route της οποίας το gateway είναι το ίδιο το <code>8.8.8.8</code>. Το RouterOS επιλύει τη default route recursively μέσα από το probe· αν το path του Starlink προς το <code>8.8.8.8</code> πεθάνει, η route του probe γίνεται inactive, η default route απενεργοποιείται, και η route χαμηλότερης προτεραιότητας μέσω του δευτερεύοντος WAN αναλαμβάνει. Επειδή το probe είναι πραγματικός internet host, αυτό πιάνει την περίπτωση «πιάτο up, internet down» που νικάει το <code>check-gateway</code> στο τοπικό gateway.</p>
+  <p>Το κόλπο που κάνει το failover του Starlink αξιόπιστο είναι το <strong>recursive routing</strong>. Προσθέτουμε μια route <code>/32</code> σε μια δημόσια διεύθυνση δοκιμής (ας πούμε <code>8.8.8.8</code>) που είναι προσβάσιμη <em>μόνο</em> μέσω του gateway του Starlink, μετά προσθέτουμε μια default route της οποίας το gateway είναι το ίδιο το <code>8.8.8.8</code>. Το RouterOS επιλύει τη default route recursively μέσα από το probe· με <code>check-gateway=ping</code> στη default route, ο router κάνει ping στο <code>8.8.8.8</code> μέσω του probe· αν το path του Starlink προς αυτό πεθάνει, τα ping αποτυγχάνουν, η default route απενεργοποιείται, και η route χαμηλότερης προτεραιότητας μέσω του δευτερεύοντος WAN αναλαμβάνει. Επειδή το probe είναι πραγματικός internet host, αυτό πιάνει την περίπτωση «πιάτο up, internet down» που νικάει το <code>check-gateway</code> στο τοπικό gateway.</p>
   <div class="term-wrap">
     <span class="term-label">RouterOS — recursive default routes (primary + backup)</span>
     <pre class="term"><span class="pc">[admin@edge] ></span> <span class="out">/ip route add dst-address=8.8.8.8/32 gateway=100.64.0.1 scope=10 \</span>
 <span class="out">    comment="probe-starlink"</span>
 <span class="out">/ip route add dst-address=1.1.1.1/32 gateway=192.168.8.1 scope=10 \</span>
 <span class="out">    comment="probe-lte"</span>
-<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=8.8.8.8 distance=1 target-scope=10 \</span>
+<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=8.8.8.8 distance=1 target-scope=11 \</span>
+<span class="out">    check-gateway=ping \</span>
 <span class="out">    comment="primary: Starlink"</span>
-<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=1.1.1.1 distance=2 target-scope=10 \</span>
+<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=1.1.1.1 distance=2 target-scope=11 \</span>
+<span class="out">    check-gateway=ping \</span>
 <span class="out">    comment="backup: LTE"</span>
+<span class="cmt"># Το target-scope πρέπει να είναι ΠΑΝΩ από το scope του probe (11 &gt; 10): με 10 = 10
+# οι default δεν επιλύονται ποτέ. Το check-gateway=ping κάνει ping στο 8.8.8.8 / 1.1.1.1
+# μέσω της route του probe· χωρίς αυτό, ένα νεκρό path κρατά τη route ενεργή (δοκιμασμένο σε lab).</span>
 <span class="cmt"># Το 100.64.0.1 είναι το συνηθισμένο gateway (CGNAT) του Starlink· το 192.168.8.1 είναι</span>
 <span class="cmt"># τυπικό gateway modem LTE. Επιβεβαίωσε το δικό σου με: /ip dhcp-client print</span></pre>
   </div>
@@ -492,7 +497,7 @@
   <div class="takeaways">
     <p class="takeaways-title">Βασικα Συμπερασματα</p>
     <ol>
-      <li><strong>Κάνε probe μια δημόσια IP, όχι το gateway.</strong> Το recursive routing μέσα από το <code>8.8.8.8</code> εντοπίζει ένα νεκρό internet path· το <code>check-gateway=ping</code> στο τοπικό gateway δεν πιάνει την αποτυχία «πιάτο up, link down» του Starlink.</li>
+      <li><strong>Κάνε probe μια δημόσια IP, όχι το gateway.</strong> Μια recursive route μέσα από το <code>8.8.8.8</code> με <code>check-gateway=ping</code> εντοπίζει ένα νεκρό internet path (η route του probe μόνη της μένει ενεργή όσο απαντά το next hop)· το <code>check-gateway=ping</code> στο τοπικό gateway δεν πιάνει την αποτυχία «πιάτο up, link down» του Starlink.</li>
       <li><strong>Αφαίρεσε τη default route από τον DHCP client.</strong> Το <code>add-default-route=no</code> και στα δύο WAN αφήνει τις distance-based recursive routes να κατέχουν την απόφαση failover.</li>
       <li><strong>Κάνε masquerade ανά WAN και clamp το MSS.</strong> Δύο κανόνες srcnat συν ένα MSS clamp στη λίστα <code>WAN</code> κρατάνε και τα δύο paths χρησιμοποιήσιμα χωρίς κολλημένα sessions σε LTE/PPPoE.</li>
       <li><strong>Κάνε το failover παρατηρήσιμο.</strong> Netwatch + remote logging μετατρέπει μια σιωπηλή αλλαγή σε alert, ώστε να μην ανακαλύπτεις το backup μόνο όταν φτάνει ο λογαριασμός LTE.</li>

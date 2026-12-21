@@ -457,17 +457,22 @@
   <p class="section-num">03</p>
   <h2 class="section-title">Recursive Failover Routes</h2>
   <p class="section-thesis"><em>Probe a real public IP through each WAN. The default route recurses through that probe — lose the path, lose the route.</em></p>
-  <p>The trick that makes Starlink failover reliable is <strong>recursive routing</strong>. We add a <code>/32</code> route to a public test address (say <code>8.8.8.8</code>) that is reachable <em>only</em> via the Starlink gateway, then add a default route whose gateway is <code>8.8.8.8</code> itself. RouterOS resolves the default route recursively through the probe; if Starlink's path to <code>8.8.8.8</code> dies, the probe route goes inactive, the default route deactivates, and the lower-priority route via the secondary WAN takes over. Because the probe is a real internet host, this catches the "dish up, internet down" case that defeats <code>check-gateway</code> on the local gateway.</p>
+  <p>The trick that makes Starlink failover reliable is <strong>recursive routing</strong>. We add a <code>/32</code> route to a public test address (say <code>8.8.8.8</code>) that is reachable <em>only</em> via the Starlink gateway, then add a default route whose gateway is <code>8.8.8.8</code> itself. RouterOS resolves the default route recursively through the probe; with <code>check-gateway=ping</code> on the default route, the router pings <code>8.8.8.8</code> through the probe; if Starlink's path to it dies, the pings fail, the default route deactivates, and the lower-priority route via the secondary WAN takes over. Because the probe is a real internet host, this catches the "dish up, internet down" case that defeats <code>check-gateway</code> on the local gateway.</p>
   <div class="term-wrap">
     <span class="term-label">RouterOS — recursive default routes (primary + backup)</span>
     <pre class="term"><span class="pc">[admin@edge] ></span> <span class="out">/ip route add dst-address=8.8.8.8/32 gateway=100.64.0.1 scope=10 \</span>
 <span class="out">    comment="probe-starlink"</span>
 <span class="out">/ip route add dst-address=1.1.1.1/32 gateway=192.168.8.1 scope=10 \</span>
 <span class="out">    comment="probe-lte"</span>
-<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=8.8.8.8 distance=1 target-scope=10 \</span>
+<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=8.8.8.8 distance=1 target-scope=11 \</span>
+<span class="out">    check-gateway=ping \</span>
 <span class="out">    comment="primary: Starlink"</span>
-<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=1.1.1.1 distance=2 target-scope=10 \</span>
+<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=1.1.1.1 distance=2 target-scope=11 \</span>
+<span class="out">    check-gateway=ping \</span>
 <span class="out">    comment="backup: LTE"</span>
+<span class="cmt"># target-scope must be ABOVE the probe's scope (11 &gt; 10): with 10 = 10 the
+# defaults never resolve. check-gateway=ping pings 8.8.8.8 / 1.1.1.1 through
+# the probe route; without it, a dead path keeps the route up (lab-tested).</span>
 <span class="cmt"># 100.64.0.1 is the usual Starlink (CGNAT) gateway; 192.168.8.1 is a</span>
 <span class="cmt"># typical LTE modem gateway. Confirm yours with: /ip dhcp-client print</span></pre>
   </div>
@@ -537,7 +542,7 @@
   <div class="takeaways">
     <p class="takeaways-title">Takeaways</p>
     <ol>
-      <li><strong>Probe a public IP, not the gateway.</strong> Recursive routing through <code>8.8.8.8</code> detects a dead internet path; <code>check-gateway=ping</code> on the local gateway does not catch Starlink's "dish up, link down" failure.</li>
+      <li><strong>Probe a public IP, not the gateway.</strong> A recursive route through <code>8.8.8.8</code> with <code>check-gateway=ping</code> detects a dead internet path (the probe route alone stays up while its next hop answers); <code>check-gateway=ping</code> on the local gateway does not catch Starlink's "dish up, link down" failure.</li>
       <li><strong>Take the default route away from the DHCP client.</strong> <code>add-default-route=no</code> on both WANs lets distance-based recursive routes own the failover decision.</li>
       <li><strong>Masquerade per WAN and clamp MSS.</strong> Two srcnat rules plus an MSS clamp on the <code>WAN</code> list keep both paths usable without stalled sessions on LTE/PPPoE.</li>
       <li><strong>Make failover observable.</strong> Netwatch + remote logging turns a silent switch into an alert, so you don't discover the backup only when the LTE bill arrives.</li>
