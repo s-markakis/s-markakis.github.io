@@ -107,7 +107,8 @@ add area=yard interfaces=sfp-sfpplus1 type=ptp cost=100 use-bfd=yes \
 add area=yard networks=10.50.0.0/20,10.255.0.21/32 passive
 # ===== CORE-CARGO — the ABR side: totally stubby and one summary =====
 # on CORE-CARGO, the ABR
-/routing ospf area add name=yard area-id=0.0.0.20 type=stub no-summaries=yes instance=ospf1
+/routing ospf area add name=yard area-id=0.0.0.20 type=stub no-summaries default-cost=10 \
+    instance=ospf1
 /routing ospf area range add area=yard prefix=10.50.0.0/20 advertise=yes
 /routing ospf interface-template add area=yard interfaces=sfp-sfpplus4 type=ptp \
     cost=100 use-bfd=yes auth=sha256 auth-id=1 auth-key="********"
