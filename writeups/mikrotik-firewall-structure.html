@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -87,8 +87,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -177,6 +191,14 @@
   </div>
 
   <!-- 01 -->
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">How RouterOS Walks a Chain</h2>
   <p class="section-thesis"><em>First match wins, and every rule above the match is a cost paid by every packet that reaches it. Order is both correctness and performance.</em></p>
@@ -257,6 +279,13 @@ add chain=lan-wan src-address-list=no-internet action=drop
 add chain=lan-wan action=accept</pre>
   </div>
 
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-firewall-structure/ui-jumps.webp" type="image/webp"><img src="assets/mikrotik-firewall-structure/ui-jumps.png" alt="GW IP Firewall Filter Rules: forward accept established/related/untracked, drop invalid, three jumps (LAN to WAN, GUEST, WAN), drop anything else; chains guest, wan-in, lan-wan below; one input accept for mgmt." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Filter Rules</strong> with this section's ruleset loaded on the lab router: forward is five lines — state, invalid, <strong>three jumps</strong>, the catch-all drop — and each segment's policy sits in its own short chain (<em>guest</em>, <em>wan-in</em>, <em>lan-wan</em>). Row 0 is the router's dynamic FastTrack counter placeholder.</figcaption>
+  </figure>
+
+  <p class="wb-only">In WinBox a jump is Action = <strong>jump</strong> with the sub-chain's name in <strong>Jump Target</strong>; the sub-chain's own rules simply use that name as their Chain.</p>
+
   <p>Each sub-chain ends in its own decision, so a packet never falls back into the main chain by accident. The final <code>drop</code> in <code>forward</code> catches anything that matched none of the jumps: a new interface nobody added to a list, or traffic between two LAN VLANs that should go through its own sub-chain when it is needed.</p>
 
   <div class="callout gotcha">
@@ -283,6 +312,13 @@ add list=bogons address=192.0.2.0/24
 /ip firewall filter
 add chain=input src-address-list=mgmt protocol=tcp dst-port=22,8291 action=accept</pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-firewall-structure/ui-lists.webp" type="image/webp"><img src="assets/mikrotik-firewall-structure/ui-lists.png" alt="GW IP Firewall Address Lists: bogons 0.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 192.0.2.0/24; mgmt 10.0.99.0/24 and 10.10.10.0/24 with comments; payment payments.example-processor.com." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Address Lists</strong>: one row per member, the comment as a header line. The <code>payment</code> entry is a hostname; with a name that resolves, the router adds the IPs below it as <strong>dynamic (D)</strong> entries and keeps them current — tested with a real name on the lab.</figcaption>
+  </figure>
+
+  <p class="wb-only">Rules then reference the list by name (Advanced tab → <strong>Src./Dst. Address List</strong>), so adding a member never means touching a rule.</p>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Don't put 100.64.0.0/10 in bogons behind Starlink</span>
@@ -319,11 +355,18 @@ add chain=input src-address-list=mgmt protocol=tcp dst-port=22,8291 action=accep
 /ip firewall raw
 add chain=prerouting src-address=10.0.12.20 dst-address=10.0.200.0/24 action=notrack
 add chain=prerouting src-address=10.0.200.0/24 dst-address=10.0.12.20 action=notrack
-<span class="cmt"># untracked packets must be accepted explicitly in filter (defconf already does)</span>
+<span class="cmt"># untracked packets must be accepted explicitly in filter. defconf and the
+# section 3 chain already do (its first rule); add this ONLY if yours does not,
+# or you end up with the same rule twice.</span>
 /ip firewall filter
 add chain=forward connection-state=established,related,untracked action=accept \
     place-before=0</pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-firewall-structure/ui-raw.webp" type="image/webp"><img src="assets/mikrotik-firewall-structure/ui-raw.png" alt="GW IP Firewall Raw: the dynamic FastTrack counter placeholder, then two prerouting notrack rules between 10.0.12.20 and 10.0.200.0/24 in both directions." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Raw</strong>: the two <strong>notrack</strong> rules, one per direction, in <em>prerouting</em> — before connection tracking ever sees the backup flow.</figcaption>
+  </figure>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — notrack means no state and no NAT</span>
