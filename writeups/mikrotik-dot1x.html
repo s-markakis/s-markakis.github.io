@@ -229,10 +229,11 @@
     <span class="term-label">Terminal — dot1x server on a lobby/access port</span>
     <pre class="term"><span class="pc">&gt;</span> <span class="out">/interface dot1x server add interface=ether3 \
     auth-types=dot1x \
-    reject-vlan-id=999 \
+    reject-vlan-id=999 guest-vlan-id=999 \
     interim-update=5m</span>
-<span class="cmt"># reject-vlan-id=999 = the locked-down guest VLAN for anyone who fails
-# or never tries. Repeat per untrusted access port.</span>
+<span class="cmt"># reject-vlan-id = where a device lands when RADIUS says no; guest-vlan-id =
+# where a device that never speaks 802.1X lands. Same locked-down VLAN 999
+# for both here. Repeat per untrusted access port.</span>
 <span class="pc">&gt;</span> <span class="out">/interface dot1x server monitor ether3</span>
 <span class="out">     status: authenticated
        user: alice@corp</span></pre>
@@ -245,9 +246,14 @@
     <span class="term-label">Terminal — allow MAC-auth alongside dot1x</span>
     <pre class="term"><span class="cmt"># Try 802.1X first; if the device stays silent, fall back to
 # authenticating its MAC address as the username against RADIUS.</span>
+<span class="cmt"># A guest VLAN can't coexist with mac-auth (RouterOS refuses: "guest vlan not
+# supported with mac-auth") — silent devices now go to MAB instead, so drop it.
+# radius-mac-format sets how the MAC is spelled as the User-Name; the default
+# is AA:BB:CC:DD:EE:FF, this gives aabbccddeeff to match section 04's file.</span>
+<span class="pc">&gt;</span> <span class="out">/interface dot1x server unset [find interface=ether3] guest-vlan-id</span>
 <span class="pc">&gt;</span> <span class="out">/interface dot1x server set [find interface=ether3] \
     auth-types=dot1x,mac-auth \
-    mac-auth-mode=mac-as-username</span>
+    mac-auth-mode=mac-as-username radius-mac-format=xxxxxxxxxxxx</span>
 <span class="cmt"># RADIUS holds the allow-list of known device MACs and the VLAN each
 # belongs in — so the NVR lands on the CCTV VLAN automatically.</span></pre>
   </div>
@@ -288,7 +294,8 @@
 <span class="out">        Tunnel-Medium-Type = IEEE-802,</span>
 <span class="out">        Tunnel-Private-Group-Id = "10"</span>
 
-<span class="cmt"># MAB — the lobby printer. Username = its MAC, format as RouterOS sends it.</span>
+<span class="cmt"># MAB — the lobby printer. Username = its MAC, spelled as radius-mac-format
+# sends it (xxxxxxxxxxxx, set in section 03 — the default would be AA:BB:...).</span>
 <span class="out">aabbccddeeff  Cleartext-Password := "aabbccddeeff"</span>
 <span class="out">        Tunnel-Type = VLAN,</span>
 <span class="out">        Tunnel-Medium-Type = IEEE-802,</span>
@@ -307,7 +314,7 @@
   </div>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Match the MAB Username Format RouterOS Actually Sends</span>
-    <p>For MAC-auth, RouterOS sends the device MAC as the RADIUS <code>User-Name</code>, but the exact spelling (case and separators) must match your <code>authorize</code> entry <em>character for character</em> or you get an Access-Reject that looks like "unknown device." Don't assume — run <code>freeradius -X</code>, read the <code>User-Name</code> in the incoming Access-Request, and copy that exact string into the file. The identical trap bites on Cisco MAB; it's the number-one reason a printer won't come up on either platform.</p>
+    <p>For MAC-auth, RouterOS sends the device MAC as the RADIUS <code>User-Name</code> in the server's <code>radius-mac-format</code> (default <code>XX:XX:XX:XX:XX:XX</code>), but the exact spelling (case and separators) must match your <code>authorize</code> entry <em>character for character</em> or you get an Access-Reject that looks like "unknown device." Don't assume — run <code>freeradius -X</code>, read the <code>User-Name</code> in the incoming Access-Request, and copy that exact string into the file. The identical trap bites on Cisco MAB; it's the number-one reason a printer won't come up on either platform.</p>
   </div>
 
   <div class="takeaways">
