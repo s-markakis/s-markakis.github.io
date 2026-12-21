@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -165,6 +179,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Turn IPv6 On</h2>
   <p class="section-thesis"><em>RouterOS 7 has IPv6 built in and on by default, with forwarding enabled. RouterOS 6 shipped it as a separate package that was often disabled. Either way, confirm it before you build on it.</em></p>
@@ -175,6 +197,11 @@
 # On RouterOS 6 it's a package instead: /system package enable ipv6, reboot.</span>
 <span class="pc">&gt;</span> <span class="out">/ipv6 settings print</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-ipv6/ui-settings.webp" type="image/webp"><img src="assets/mikrotik-ipv6/ui-settings.png" alt="GW IPv6 Settings: Disable IPv6 unticked, IPv6 Forward ticked, Accept Router Advertisements yes if forwarding disabled." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IPv6 → <strong>Settings</strong>: <em>Disable IPv6</em> unticked and <strong>IPv6 Forward</strong> ticked — the two values from the command. <em>Accept Router Advertisements</em> stays at its default: RAs are accepted only while forwarding is off, so this router ignores them.</figcaption>
+  </figure>
 
   <p class="section-num">02</p>
   <h2 class="section-title">Get a Prefix — DHCPv6-PD from the ISP</h2>
@@ -190,6 +217,13 @@
 <span class="out">   status: bound   prefix: 2a02:...:1200::/56</span>   <span class="cmt"># the delegated block</span>
 <span class="cmt"># A /56 gives you 256 /64s — one per VLAN, with room to spare.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-ipv6/ui-dhcp-client.webp" type="image/webp"><img src="assets/mikrotik-ipv6/ui-dhcp-client.png" alt="GW IPv6 DHCPv6 Client list: interface vlan99-mgmt, request prefix, pool isp-pd, pool prefix length 64, add default route yes, prefix 2001:db8:1200::/56." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IPv6 → <strong>DHCPv6 Client</strong>: request <em>prefix</em>, pool <code>isp-pd</code>, /64 slices — and the delegated <strong>/56</strong> in the Prefix column. On the lab the “ISP” is a second router on <code>vlan99-mgmt</code>; on yours it's <code>ether1</code>.</figcaption>
+  </figure>
+
+  <p class="wb-only">In WinBox: DHCPv6 Client → New → Interface = your WAN, Request = <strong>prefix</strong> only, Pool Name and Pool Prefix Length 64. If it sits on <em>searching…</em>, the ISP isn't delegating on that interface — check its PPPoE/VLAN first.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Where the Default Route Comes From</span>
     <p>With <code>forward=yes</code>, RouterOS ignores Router Advertisements on every interface by default (<code>accept-router-advertisements=yes-if-forwarding-disabled</code>). DHCPv6 itself carries no routes, so on most ISPs your IPv6 default route exists only because of <code>add-default-route=yes</code> on the client. If <code>/ipv6 route print</code> shows the prefix bound but no <code>::/0</code>, that's why. Don't fix it with a global <code>accept-router-advertisements=yes</code>: that also trusts RAs arriving on your LAN, which hands any rogue device a route on the router itself.</p>
@@ -211,6 +245,18 @@
 # SLAAC host — it got the address but no RDNSS until advertise-dns=yes.</span>
 <span class="pc">&gt;</span> <span class="out">/ipv6 nd set [find] dns=2606:4700:4700::1111 advertise-dns=yes</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-ipv6/ui-addresses.webp" type="image/webp"><img src="assets/mikrotik-ipv6/ui-addresses.png" alt="GW IPv6 Addresses: 2001:db8:1200::1/64 from pool isp-pd on vlan10-staff, advertise yes, global; link-local fe80 addresses on every interface." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IPv6 → <strong>Addresses</strong>: <code>2001:db8:1200::1/64</code>, <strong>From Pool isp-pd</strong>, <strong>Advertise yes</strong> — the router took the first /64 of the /56 and the <code>::1</code> host part. (The lab LAN is <code>vlan10-staff</code>; yours is <code>bridge</code>.) Every other row is an automatic link-local.</figcaption>
+  </figure>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-ipv6/ui-nd.webp" type="image/webp"><img src="assets/mikrotik-ipv6/ui-nd.png" alt="GW IPv6 ND entry all: RA interval 200-600, DNS Servers 2606:4700:4700::1111, Advertise DNS yes, managed and other configuration unticked." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IPv6 → <strong>ND</strong> → <em>all</em>: <strong>DNS Servers</strong> filled and <strong>Advertise DNS = yes</strong>. Both are needed — on the lab, clients got no RDNSS until Advertise DNS was on.</figcaption>
+  </figure>
+
+  <p class="wb-only">Managed/Other Configuration stay unticked: that's what tells clients “SLAAC, no DHCPv6 for addresses”.</p>
 
   <p class="section-num">04</p>
   <h2 class="section-title">The Firewall — There's No NAT to Save You <span class="danger-badge">Do Not Skip</span></h2>
@@ -235,6 +281,13 @@ add chain=input action=drop</span>
 <span class="cmt"># WAN is an interface list (ether1, or pppoe-out1 if you dial PPPoE):
 # /interface list add name=WAN ; /interface list member add list=WAN interface=ether1</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-ipv6/ui-firewall.webp" type="image/webp"><img src="assets/mikrotik-ipv6/ui-firewall.png" alt="GW IPv6 Firewall Filter Rules: forward accept established/related, drop invalid, drop new from WAN; input accept established/related, accept ICMPv6, accept UDP 546 from fe80::/10, accept MGMT, drop." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IPv6 → Firewall → <strong>Filter Rules</strong>: the baseline in order — forward state rules and the WAN drop (0–2), then input: state, <strong>ICMPv6 (58)</strong>, <strong>UDP 546 from fe80::/10</strong> for the prefix renewals, MGMT, and the final drop (3–7).</figcaption>
+  </figure>
+
+  <p class="wb-only">Rules are read top-down and the first match wins: anything you add later must go above the final drop (rule 7). Drag rows to reorder.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Blocking ICMPv6 Breaks Everything</span>
     <p>IPv4 muscle memory says "drop ICMP, it's just ping." In IPv6, ICMPv6 carries <strong>Neighbour Discovery</strong> (the ARP replacement), <strong>Router Advertisements</strong>, and <strong>Path MTU Discovery</strong>. Block it wholesale and hosts can't resolve neighbours, can't autoconfigure, and large packets silently vanish — a maddening "half the internet loads" failure. Always <code>accept protocol=icmpv6</code> above your drop rule. This is the number-one IPv6 firewall mistake, on every platform.</p>
