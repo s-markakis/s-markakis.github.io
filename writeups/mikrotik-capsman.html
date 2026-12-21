@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -94,8 +94,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -204,6 +218,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <!-- 01 -->
   <p class="section-num">01</p>
   <h2 class="section-title">Enable the Manager</h2>
@@ -216,10 +238,17 @@
 
 <span class="cmt"># Watch for CAPs trying to join (once they're pointed here — section 02):</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/capsman remote-cap print</span>
-<span class="out"> #  ADDRESS           IDENTITY     STATE    COMMON-NAME
- 0  10.10.99.21       cap-lobby    Run      D4:01:...:21
- 1  10.10.99.22       cap-wingA    Run      D4:01:...:22</span></pre>
+<span class="out"> #  ADDRESS                        IDENTITY   STATE  VERSION
+ 0  D4:01:...:21%vlan99-mgmt       cap-lobby  Ok     7.24.4
+ 1  D4:01:...:22%vlan99-mgmt       cap-wingA  Ok     7.24.4</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-capsman/ui-capsman.webp" type="image/webp"><img src="assets/mikrotik-capsman/ui-capsman.png" alt="GW WiFi CAPsMAN settings: enabled, interfaces vlan99-mgmt, package path empty, upgrade policy suggest same version, generated CA and certificate." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>GW → WiFi → <strong>CAPsMAN</strong> (Configuration, right-hand panel): enabled, listening only on <code>vlan99-mgmt</code>, upgrade policy <em>suggest same version</em>. The two <em>Generated</em> certificates appear on their own the first time it's enabled — CAPsMAN builds its own CA for the control channel.</figcaption>
+  </figure>
+
+  <p class="wb-only">On the lab this is a CHR, which has the WiFi menus but no radios — enough to run the manager and see a CAP join, not to show clients or channels.</p>
 
   <div class="callout defender">
     <span class="callout-label">💡 Manage on the Management VLAN</span>
@@ -235,13 +264,22 @@
     <span class="term-label">RouterOS 7 — on each access point</span>
     <pre class="term"><span class="cmt"># Reset to a clean CAP: hand both radios to CAPsMAN, discover the manager
 # on the local segment, and adopt its config.</span>
+<span class="cmt"># slaves-datapath takes a datapath NAME, not a bridge — make one first.</span>
+<span class="pc">[admin@cap-lobby] &gt;</span> <span class="out">/interface/wifi/datapath add name=capdp bridge=bridge1</span>
 <span class="pc">[admin@cap-lobby] &gt;</span> <span class="out">/interface/wifi/cap set enabled=yes \
-    discovery-interfaces=vlan99-mgmt slaves-datapath=bridge1 \
+    discovery-interfaces=vlan99-mgmt slaves-datapath=capdp \
     caps-man-addresses=10.10.99.1</span>
 
 <span class="cmt"># The AP's own bridge just needs the management VLAN for control + the
 # guest/staff VLANs tagged on its uplink so CAPsMAN can place SSIDs on them.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-capsman/ui-remote-cap.webp" type="image/webp"><img src="assets/mikrotik-capsman/ui-remote-cap.png" alt="GW WiFi Remote CAP: cap-lobby, board CHR, version 7.24.4, state Ok." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>WiFi → <strong>Remote CAP</strong> on the manager after running the CAP side above on a second lab router: <em>cap-lobby</em> joined, state <strong>Ok</strong>. It was the lab that caught the original <code>slaves-datapath=bridge1</code> — RouterOS rejects it outright, because the setting wants a datapath's name.</figcaption>
+  </figure>
+
+  <p class="wb-only">The CAP side in WinBox: WiFi → <strong>CAP</strong> on the access point (enabled, discovery interface, CAPsMAN address, slaves datapath), after creating the <code>capdp</code> datapath on the Datapath tab.</p>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — "The CAP Won't Join" Is Almost Always Discovery or Version</span>
@@ -259,9 +297,11 @@
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/security add name=sec-guest authentication-types=wpa2-psk,wpa3-psk passphrase="summer-in-crete"</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/security add name=sec-staff authentication-types=wpa2-psk,wpa3-psk passphrase="********"</span>
 
-<span class="cmt"># Datapath: which VLAN each SSID drops into, bridged back to the gateway</span>
-<span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/datapath add name=dp-guest bridge=bridge1 vlan-id=20</span>
-<span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/datapath add name=dp-staff bridge=bridge1 vlan-id=10</span>
+<span class="cmt"># Datapath: which VLAN each SSID drops into. No bridge= here — the manager
+# checks names against its OWN interfaces, and the bridge lives on the CAP
+# (its capdp, section 02); the CAP bridges the SSID tagged onto its uplink.</span>
+<span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/datapath add name=dp-guest vlan-id=20</span>
+<span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/datapath add name=dp-staff vlan-id=10</span>
 
 <span class="cmt"># Named configurations = SSID + security + datapath + channel plan</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/configuration add name=cfg-guest ssid="Hotel-Guest" security=sec-guest datapath=dp-guest</span>
@@ -271,6 +311,18 @@
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/provisioning add action=create-dynamic-enabled \
     supported-bands=2ghz-ax,5ghz-ax master-configuration=cfg-guest slave-configurations=cfg-staff</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-capsman/ui-configs.webp" type="image/webp"><img src="assets/mikrotik-capsman/ui-configs.png" alt="GW WiFi Configuration tab: cfg-guest with SSID Hotel-Guest and security sec-guest; cfg-staff with SSID Hotel-Staff and security sec-staff." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>WiFi → <strong>Configuration</strong>: the two named configurations, each an SSID tied to its security profile (passphrases masked). Band and channel are blank on purpose — each radio decides.</figcaption>
+  </figure>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-capsman/ui-provisioning.webp" type="image/webp"><img src="assets/mikrotik-capsman/ui-provisioning.png" alt="GW WiFi Provisioning rule: supported bands 2GHz AX and 5GHz AX, action create dynamic enabled, master configuration cfg-guest, slave configurations cfg-staff." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>WiFi → <strong>Provisioning</strong> → the rule: any radio supporting <em>2GHz AX</em> or <em>5GHz AX</em> gets <code>cfg-guest</code> as its master interface and <code>cfg-staff</code> as a virtual one — <em>create dynamic enabled</em>. The empty match fields (Radio MAC, Identity Regexp…) are how you'd target one CAP differently.</figcaption>
+  </figure>
+
+  <p class="wb-only">The datapaths are on the Datapath tab: just a name and a VLAN ID each. WinBox would offer a Bridge field here too — leave it empty on the manager, for the reason in the comment above.</p>
 
   <div class="callout defender">
     <span class="callout-label">💡 Change Once, Everywhere — the Whole Reason to Do This</span>
@@ -288,16 +340,32 @@
 # 2.4GHz has only three that don't overlap: 1, 6, 11 — alternate them.</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/channel add name=ch-2g-auto band=2ghz-ax skip-dfs-channels=all</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/channel add name=ch-5g-auto band=5ghz-ax</span>
+<span class="cmt"># A channel profile does nothing until a configuration points at it
+# (channel=ch-5g-auto) — and that pins the configuration to one band, so
+# pinning means a configuration + provisioning rule per band. Unreferenced,
+# each radio just auto-selects, which is the right default.</span>
 
-<span class="cmt"># Enable 802.11k/v/r on the configuration so clients roam cleanly —
-# neighbour reports (k), BSS transition (v), fast transition (r).</span>
+<span class="cmt"># Enable 802.11k/v on the configuration and 802.11r on its security profile
+# so clients roam cleanly — neighbour reports (k), BSS transition (v),
+# fast transition (r).</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/configuration set cfg-guest \
-    .steering.rrm=yes .steering.wnm.bss-transition=yes</span>
+    steering.rrm=yes steering.wnm=yes</span>
+<span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/security set sec-guest ft=yes ft-over-ds=yes</span>
 
 <span class="cmt"># Verify what each CAP actually chose and who's connected where:</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/radio print</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/interface/wifi/registration-table print</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-capsman/ui-steering.webp" type="image/webp"><img src="assets/mikrotik-capsman/ui-steering.png" alt="GW WiFi Configuration cfg-guest, Steering tab: RRM and WNM ticked." loading="lazy" width="1400" height="738"></picture>
+    <figcaption><em>cfg-guest</em> → <strong>Steering</strong>: <strong>RRM</strong> (802.11k neighbour reports) and <strong>WNM</strong> (802.11v BSS transition) ticked. The post originally used <code>.steering.rrm=</code> — the dotted shorthand RouterOS <em>prints</em>, which it rejects as input ("bad parameter").</figcaption>
+  </figure>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-capsman/ui-ft.webp" type="image/webp"><img src="assets/mikrotik-capsman/ui-ft.png" alt="GW WiFi Configuration cfg-guest, FT tab: FT Enabled yes, FT Over DS yes." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Same configuration, <strong>FT</strong> tab: <em>FT Enabled</em> and <em>FT Over DS</em> both <strong>yes</strong> — inherited from <code>sec-guest</code>, where the command set them. That's the 802.11r the comment promises; steering alone doesn't give it to you.</figcaption>
+  </figure>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Same SSID Is What Makes Roaming Work; Same Channel Is What Breaks It</span>
@@ -312,7 +380,7 @@
   <table class="cheat">
     <thead><tr><th>Command</th><th>What it shows</th></tr></thead>
     <tbody>
-      <tr><td>/interface/wifi/capsman remote-cap print</td><td>Every CAP, its state (Run = healthy), address, and identity.</td></tr>
+      <tr><td>/interface/wifi/capsman remote-cap print</td><td>Every CAP, its state (Ok = joined and healthy), address, and identity.</td></tr>
       <tr><td>/interface/wifi/registration-table print</td><td>Every connected client — which AP, signal, rate. The "why is room 12 slow" tool.</td></tr>
       <tr><td>/interface/wifi/radio print</td><td>Each radio's chosen channel and band — spot two neighbours clashing.</td></tr>
       <tr><td>/interface/wifi print</td><td>The provisioned virtual APs on each CAP (guest + staff per radio).</td></tr>
