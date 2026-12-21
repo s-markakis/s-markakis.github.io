@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap{display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
+</style>
 <title>Wake-on-LAN on MikroTik — S. Markakis</title>
 <meta name="description" content="Triggering Wake-on-LAN through MikroTik RouterOS — scripts, scheduling, and remote magic packets.">
 <meta property="og:title" content="MikroTik: Wake-on-LAN — S. Markakis">
@@ -306,6 +319,7 @@
   footer a:hover { color: var(--accent); }
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -382,6 +396,14 @@
       <li>For Section 04: a working Tailscale container or Tailscale-connected host reachable via RouterOS scripting</li>
       <li>You know the MAC address of the machine you want to wake</li>
     </ul>
+  </div>
+
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
   </div>
 
   <!-- ── SECTION 01 ── -->
@@ -498,6 +520,13 @@
 # MAC is the target machine's NIC MAC (check BIOS or sticker on NIC).</span></pre>
   </div>
 
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-wol/ui-wol.webp" type="image/webp"><img src="assets/mikrotik-wol/ui-wol.png" alt="Tools WoL dialog: MAC AA:BB:CC:DD:EE:FF, interface vlan20." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Tools → WoL: the same two parameters as the CLI — <code>mac=</code> and <code>interface=</code>. Clicking <em>Wake on LAN</em> sends the magic packet once, immediately; nothing is saved. Here the interface is <code>vlan20</code>, the VLAN interface that owns the servers' broadcast domain.</figcaption>
+  </figure>
+
+  <p class="wb-only">The Interface field is a free combo box: it accepts the bridge, a physical port or a VLAN interface without complaint. Only the VLAN interface (<code>vlan20</code>) puts the broadcast where a tagged server NIC will hear it — the dialog won't warn you if you pick <code>ether2</code>. For anything you'll repeat, save it as a script (System → Scripts) instead of re-typing the MAC here.</p>
+
   <p>To avoid looking up the MAC every time, store it. If the machine has a static DHCP lease you can retrieve it programmatically:</p>
 
   <div class="term-wrap">
@@ -573,6 +602,11 @@
 <span class="out">    on-event="/tool wol interface=bridge-lan mac=AA:BB:CC:DD:EE:FF"</span>
 <span class="cmt"># interval=1d = repeat daily. interval=0 = run once.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-wol/ui-scheduler.webp" type="image/webp"><img src="assets/mikrotik-wol/ui-scheduler.png" alt="System Scheduler entry wake-fileserver: interval 1d, next run 02:00, On Event runs tool wol." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → Scheduler → <em>wake-fileserver</em>: start 02:00:00, interval <code>1d</code>, and Next Run shows when it fires. The On Event box holds the exact <code>/tool wol</code> line — a scheduler entry is just a timer wrapped around a command.</figcaption>
+  </figure>
 
   <div class="inline-img-wrap">
     <span class="inline-img-label">RouterOS — System › Scheduler (Winbox)</span>
@@ -1040,6 +1074,13 @@
 # Add these ABOVE your generic drop-all rule at the end of the chain.</span></pre>
   </div>
 
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-wol/ui-firewall.webp" type="image/webp"><img src="assets/mikrotik-wol/ui-firewall.png" alt="Firewall Filter Rules: drop WoL from UNTRUSTED, drop WoL forward, log and accept WoL from MGMT on vlan10." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → Filter Rules, in order: drop UDP/9 from the <code>UNTRUSTED</code> interface list, drop UDP/9 in forward, then a separate <em>log</em> rule (prefix WOL-TRIGGER) just above the MGMT-only accept on <code>vlan10</code> / 192.168.10.0/24. Drag rows to reorder — position in this list <em>is</em> the policy.</figcaption>
+  </figure>
+
+  <p class="wb-only">The log rule is the "separate log rule just before the accept" variant from section 06: a <code>log</code> action doesn't stop processing, so the packet is recorded and then falls through to the accept. Set your generic drop-all at the bottom of the input chain, below these four.</p>
+
   <div class="callout defender">
     <span class="callout-label">🛡 Defender's View — Hardening</span>
     <p><strong>Limit the blast radius.</strong> If an attacker can send a magic packet, they can power on machines — but they still need credentials to do anything useful once the machine is up. Your real exposure is the window between power-on and full boot where services start unauthenticated. Make sure your servers require authentication before accepting any connections and that boot-time services (SMB, RDP, SSH) aren't exposed to untrusted segments.</p>
@@ -1093,6 +1134,11 @@
 # For email alerts: add /tool e-mail send in the else block (requires SMTP config).</span></pre>
   </div>
 
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-wol/ui-script.webp" type="image/webp"><img src="assets/mikrotik-wol/ui-script.png" alt="System Scripts: wake-and-verify-fileserver source with tool wol, delay 45s, ping and log." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → Scripts → <em>wake-and-verify-fileserver</em>: the Source box is the whole program — send the packet, wait 45 s, ping three times, log WOL-OK or WOL-FAIL. <em>Run Script</em> in the side pane runs it on demand; Run Count shows it has never fired yet.</figcaption>
+  </figure>
+
   <div class="callout defender">
     <span class="callout-label">🛡 Defender's View — Monitoring</span>
     <p><strong>Forward logs to a syslog server.</strong> RouterOS's on-device log is volatile and limited. Configure <code>/system logging action</code> to send to a remote syslog (Graylog, Loki, or even a simple rsyslog instance on your management server). Filter for <code>WOL-TRIGGER</code> and alert on any source outside your expected management IPs.</p>
@@ -1110,6 +1156,11 @@
 <span class="cmt"># Logs every state transition. Correlate with WOL-TRIGGER timestamps
 # in /log print to build a full wake-to-online audit trail.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-wol/ui-log.webp" type="image/webp"><img src="assets/mikrotik-wol/ui-log.png" alt="Log filtered to topic script: WOL-FAIL and NETWATCH fileserver DOWN; Netwatch shows 192.168.20.50 down." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Log filtered on topic <code>script</code>, Netwatch behind it. On the lab router there is no real fileserver at 192.168.20.50, so this is the failure path, honestly: the script logs <strong>WOL-FAIL</strong> after its 45 s wait, and a second later Netwatch flips the host to <em>down</em> and logs its down-script. On a real network the success case is WOL-OK followed by NETWATCH: fileserver UP.</figcaption>
+  </figure>
 
   <!-- ── TAKEAWAYS ── -->
   <div class="takeaways">
