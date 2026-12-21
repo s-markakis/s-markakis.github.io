@@ -1,10 +1,10 @@
 // Service worker — cache-first for static assets, network-first for HTML.
-const VERSION = 'v183';
+const VERSION = 'v184';
 // PRECACHE_HASH is maintained by CI (.github/workflows/site.yml): it is a hash of
 // the precached assets' contents. When any of them change, CI sees a new hash and
 // bumps VERSION — so a hand-edited precached file (e.g. a js/*.js) can't silently
 // ship behind a stale cache. Not read at runtime. Seeded empty; CI fills it.
-const PRECACHE_HASH = '250dccd91088';
+const PRECACHE_HASH = '2a7802ae55d7';
 const STATIC_CACHE = `sp1r4-static-${VERSION}`;
 const RUNTIME_CACHE = `sp1r4-runtime-${VERSION}`;
 
