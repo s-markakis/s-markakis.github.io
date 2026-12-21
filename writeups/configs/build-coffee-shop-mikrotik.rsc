@@ -25,7 +25,8 @@ add bridge=bridge vlan-ids=99 tagged=bridge,sfp1
 # only the cameras take power
 /interface ethernet poe set ether1,ether2,ether3,ether4,ether5 poe-out=off
 /interface ethernet disable sfp2,sfp3,sfp4
-/interface bridge set bridge vlan-filtering=yes          # now safe to enforce VLANs
+# now safe to enforce VLANs
+/interface bridge set bridge vlan-filtering=yes
 # ===== R1 — hAP ax³ · bridge, trunks, VLAN interfaces =====
 /system identity set name=R1
 /interface bridge add name=bridge vlan-filtering=no

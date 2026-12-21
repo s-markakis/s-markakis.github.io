@@ -53,7 +53,8 @@ add bridge=bridge vlan-ids=99 tagged=bridge
 /interface bridge port add bridge=bridge interface=bond-core \
     frame-types=admit-only-vlan-tagged
 /interface bridge vlan add bridge=bridge vlan-ids=30,99 tagged=bond-core
-/interface bridge set bridge vlan-filtering=yes          # now safe to enforce VLANs
+# now safe to enforce VLANs
+/interface bridge set bridge vlan-filtering=yes
 # ===== FOH-SW — C9200L-24P =====
 # FOH-SW — CRS328-24P-4S+: arena AP trunks + press desks
 /system identity set name=FOH-SW

@@ -20,7 +20,8 @@
 /system ntp client set enabled=yes servers=10.80.99.1
 /system logging action add name=noc target=remote remote=10.80.99.5
 /system logging add topics=warning action=noc
-/interface bridge set bridge vlan-filtering=yes          # now safe to enforce VLANs
+# now safe to enforce VLANs
+/interface bridge set bridge vlan-filtering=yes
 }
 # ===== R1 — CCR2004 · trunk to the NOC switch, VLAN interfaces =====
 /system identity set name=R1

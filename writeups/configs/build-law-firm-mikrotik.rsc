@@ -25,14 +25,15 @@ frame-types=admit-only-untagged-and-priority-tagged comment="desk (PC behind \
 {
   :local t "sfp-sfpplus1"
   :for i from=1 to=16 do={ :set t ($t . ",ether" . $i) }
-/interface bridge vlan add bridge=bridge vlan-ids=40 tagged=$t        # voice VLAN on the \
-      desk ports
+# voice VLAN on the desk ports
+/interface bridge vlan add bridge=bridge vlan-ids=40 tagged=$t
 }
 /interface bridge vlan add bridge=bridge vlan-ids=10,20,45,50,60 tagged=sfp-sfpplus1
 /interface bridge vlan add bridge=bridge vlan-ids=99 tagged=bridge,sfp-sfpplus1
-/ip neighbor discovery-settings set lldp-med-net-policy-vlan=40      # phones learn VLAN \
-    40
-/interface bridge set bridge vlan-filtering=yes          # now safe to enforce VLANs
+# phones learn VLAN 40
+/ip neighbor discovery-settings set lldp-med-net-policy-vlan=40
+# now safe to enforce VLANs
+/interface bridge set bridge vlan-filtering=yes
 # no "port-security maximum 2": meeting ports rely on the guest VLAN having nowhere to go
 # ===== AP switch ports (both floors) =====
 # ACC-1/ACC-2 ether21-22 — AP trunks (mgmt untagged, lawyer/staff/guest tagged)
@@ -50,7 +51,8 @@ add name=bond-acc1 slaves=sfp-sfpplus1,sfp-sfpplus2 mode=802.3ad \
     transmit-hash-policy=layer-2-and-3
 add name=bond-acc2 slaves=sfp-sfpplus3,sfp-sfpplus4 mode=802.3ad \
     transmit-hash-policy=layer-2-and-3
-/interface bridge add name=bridge vlan-filtering=no priority=0x1000      # STP root
+# STP root
+/interface bridge add name=bridge vlan-filtering=no priority=0x1000
 /interface bridge port
 add bridge=bridge interface=bond-acc1 frame-types=admit-only-vlan-tagged
 add bridge=bridge interface=bond-acc2 frame-types=admit-only-vlan-tagged
@@ -170,8 +172,8 @@ add interface=ether1 auth-types=dot1x,mac-auth reject-vlan-id=666 server-fail-vl
     comment="desk 1: machine certificate, or MAC for printers"
 # … one entry per desk port. NPS returns the VLAN (Tunnel-Pvt-Group-ID) exactly as for Cisco.
 # Check the property names on your release; they've changed between RouterOS 7 versions.
-/interface bridge port set [find interface=ether1] pvid=666      # dead end until \
-    authenticated
+# dead end until authenticated
+/interface bridge port set [find interface=ether1] pvid=666
 # ===== R1-EDGE — LAN side and guest DHCP =====
 # R1-EDGE — RB5009: the guest VLAN terminates here (never on the core); transit to CORE
 /interface vlan add name=v900 interface=ether3 vlan-id=900
@@ -224,7 +226,8 @@ add chain=input action=accept in-interface-list=WAN protocol=ipsec-esp
 /ip address add address=203.0.113.10/29 interface=ether1 comment="fibre"
 /ip firewall nat add chain=srcnat action=masquerade out-interface-list=WAN
 # masquerade follows whichever WAN a packet leaves on: no per-interface NAT rules needed
-/ip firewall service-port set sip disabled=yes          # SIP ALG off for the hosted PBX
+# SIP ALG off for the hosted PBX
+/ip firewall service-port set sip disabled=yes
 # ===== R1-EDGE — the 5G port and its NAT rule =====
 # R1-EDGE — the 5G backup WAN; it floats in at a high distance (= AD 254)
 /interface list member add list=WAN interface=ether2

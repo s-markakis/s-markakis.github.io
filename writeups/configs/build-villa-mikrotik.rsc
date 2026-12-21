@@ -32,7 +32,8 @@ add bridge=bridge vlan-ids=99 tagged=bridge,sfp-sfpplus1
 /interface ethernet poe set ether5,ether6,ether7,ether8,ether9,ether10,ether11,ether12,ether13 poe-out=off
 # disable unused ports — an open jack is an open door
 /interface ethernet disable ether14,ether15,ether16,ether17,ether18,ether19,ether20,ether21,ether22,ether23,ether24
-/interface bridge set bridge vlan-filtering=yes          # now safe to enforce VLANs
+# now safe to enforce VLANs
+/interface bridge set bridge vlan-filtering=yes
 # ===== R1 — RB5009UPr+S+IN · bridge, trunks, VLAN interfaces, DHCP =====
 /system identity set name=R1
 /interface bridge add name=bridge vlan-filtering=no
@@ -53,7 +54,8 @@ add name=v20-guest interface=bridge vlan-id=20
 add name=v30-home interface=bridge vlan-id=30
 add name=v40-cctv interface=bridge vlan-id=40
 add name=v99-mgmt interface=bridge vlan-id=99
-/ip address          # the .1 of each subnet = the clients' gateway
+# the .1 of each subnet = the clients' gateway
+/ip address
 add address=10.70.10.1/24 interface=v10-owner
 add address=10.70.20.1/24 interface=v20-guest
 add address=10.70.30.1/24 interface=v30-home

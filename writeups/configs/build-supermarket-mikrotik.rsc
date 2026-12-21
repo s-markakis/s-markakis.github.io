@@ -18,7 +18,8 @@ frame-types=admit-only-untagged-and-priority-tagged comment="lane POS / PIN pad"
     comment="signage"
 /interface bridge vlan add bridge=bridge vlan-ids=10,40,50,99 tagged=sfp-sfpplus1
 /interface ethernet disable ether22,ether23,ether24
-/interface bridge set bridge vlan-filtering=yes          # now safe to enforce VLANs
+# now safe to enforce VLANs
+/interface bridge set bridge vlan-filtering=yes
 # a swapped PIN pad just gets no traffic forwarded: silent, not err-disabled (see the appendix)
 # ===== ACC-BACK — C9200L-24P-4G =====
 # ACC-BACK — CRS326-24G-2S+ : office, scales, ESL, refrigeration, PA

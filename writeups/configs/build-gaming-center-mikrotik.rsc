@@ -21,10 +21,12 @@ add bridge=bridge vlan-ids=30 tagged=sfp-sfpplus1,sfp-sfpplus2,sfp-sfpplus3
 add bridge=bridge vlan-ids=99 tagged=bridge,sfp-sfpplus1
 /interface vlan add name=v99-mgmt interface=bridge vlan-id=99
 /ip address add address=10.30.99.11/24 interface=v99-mgmt
-/ip route add gateway=10.30.99.1                 # R1 arrives in step 4
+# R1 arrives in step 4
+/ip route add gateway=10.30.99.1
 /interface ethernet disable ether41,ether42,ether43,ether44,ether45,ether46,ether47,ether48
 # last, from the console port or in Safe Mode:
-/interface bridge set bridge vlan-filtering=yes          # now safe to enforce VLANs
+# now safe to enforce VLANs
+/interface bridge set bridge vlan-filtering=yes
 # ===== SW-SEATS — port isolation in the switch chip =====
 :for i from=1 to=40 do={
   /interface ethernet switch port-isolation add port=("ether" . $i) \
@@ -39,7 +41,8 @@ add bridge=bridge interface=sfp-sfpplus1 frame-types=admit-only-vlan-tagged comm
 add bridge=bridge interface=ether1 pvid=20 comment="booth 1"
 add bridge=bridge interface=ether9 pvid=40 comment="POS PC"
 add bridge=bridge interface=ether10 pvid=40 comment="card terminal"
-add bridge=bridge interface=ether13 pvid=60 comment="cam 1"     # … ether14-20: cams 2-8
+# … ether14-20: cams 2-8
+add bridge=bridge interface=ether13 pvid=60 comment="cam 1"
 add bridge=bridge interface=ether21 pvid=60 comment="NVR"
 add bridge=bridge interface=ether22 pvid=99 comment="cAP 1 (trunk)"
 add bridge=bridge interface=ether23 pvid=99 comment="cAP 2 (trunk)"
@@ -88,7 +91,8 @@ add list=LAN interface=v10-seats
 # … the same for every v* interface
 # ===== R1 — DHCP with PXE options for the seats =====
 /ip pool
-add name=p-seats ranges=10.30.10.150-10.30.10.199   # spares; real seats use reservations
+# spares; real seats use reservations
+add name=p-seats ranges=10.30.10.150-10.30.10.199
 add name=p-consoles ranges=10.30.20.50-10.30.20.99
 add name=p-counter ranges=10.30.40.50-10.30.40.99
 add name=p-guest ranges=10.30.50.20-10.30.50.250

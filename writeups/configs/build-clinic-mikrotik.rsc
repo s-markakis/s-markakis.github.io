@@ -26,7 +26,8 @@ add bridge=bridge vlan-ids=99 tagged=bridge,ether24
 /ip address add address=10.60.99.11/24 interface=v99-mgmt
 /ip route add gateway=10.60.99.1
 /interface ethernet disable ether19,ether23
-/interface bridge set bridge vlan-filtering=yes          # now safe to enforce VLANs
+# now safe to enforce VLANs
+/interface bridge set bridge vlan-filtering=yes
 # ===== SW-MED — CRS326-24G-2S+ =====
 /system identity set name=SW-MED
 /interface bridge add name=bridge vlan-filtering=no

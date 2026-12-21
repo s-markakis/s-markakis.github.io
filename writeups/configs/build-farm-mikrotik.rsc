@@ -30,7 +30,8 @@ add bridge=bridge vlan-ids=99 tagged=bridge
 /ip route add gateway=10.60.99.1
 # disable unused ports — an open jack is an open door
 /interface ethernet disable ether13,ether14,ether15,ether16,ether17,ether18,ether19,ether20,ether21,ether22,ether23,ether24
-/interface bridge set bridge vlan-filtering=yes          # now safe to enforce VLANs
+# now safe to enforce VLANs
+/interface bridge set bridge vlan-filtering=yes
 # ===== R1 — RB5009 · bridge, trunk, VLAN interfaces, DHCP =====
 /system identity set name=R1
 /interface bridge add name=bridge vlan-filtering=no
