@@ -174,8 +174,13 @@
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — peers + το output filter «διαφημισε μονο το δικο μας»</span>
     <pre class="term"><span class="cmt"># Το prefix που κατέχουμε και θα διαφημίσουμε:</span>
+<span class="pc">/interface bridge</span> <span class="out">add name=lo-aggregate</span>
 <span class="pc">/ip address</span> <span class="out">add address=192.0.2.1/24 interface=lo-aggregate</span>
-<span class="pc">/routing bgp template</span> <span class="out">set default as=65001 router-id=203.0.113.1</span>
+<span class="cmt"># 7.24: το AS και το router-id ζουν σε ένα BGP instance· κάθε connection το ονομάζει.</span>
+<span class="pc">/routing bgp instance</span> <span class="out">add name=bgp-edge as=65001 router-id=203.0.113.1</span>
+<span class="cmt"># Το output.network παίρνει ΟΝΟΜΑ address-list, όχι prefix (ένα prefix εκεί
+# δεν διαφημίζει τίποτα — δοκιμασμένο):</span>
+<span class="pc">/ip firewall address-list</span> <span class="out">add list=bgp-networks address=192.0.2.0/24</span>
 
 <span class="cmt"># Output filter: accept ΜΟΝΟ το aggregate μας, ρίξε ό,τι άλλο
 # (ώστε να μην ξανα-διαφημίζουμε ποτέ τα routes ενός ISP στον άλλο).</span>
@@ -185,12 +190,10 @@ add chain=BGP-OUT rule="reject"</span>
 
 <span class="cmt"># Τα δύο eBGP sessions. local.role=ebgp, remote .as ανά ISP.</span>
 <span class="pc">/routing bgp connection</span>
-<span class="out">add name=ISP-A remote.address=198.51.100.1 remote.as=64500 \
-    local.role=ebgp as=65001 output.filter-chain=BGP-OUT \
-    output.network=192.0.2.0/24
-add name=ISP-B remote.address=203.0.113.9 remote.as=64501 \
-    local.role=ebgp as=65001 output.filter-chain=BGP-OUT \
-    output.network=192.0.2.0/24</span></pre>
+<span class="out">add name=ISP-A instance=bgp-edge remote.address=198.51.100.1 remote.as=64500 \
+    local.role=ebgp output.filter-chain=BGP-OUT output.network=bgp-networks
+add name=ISP-B instance=bgp-edge remote.address=203.0.113.9 remote.as=64501 \
+    local.role=ebgp output.filter-chain=BGP-OUT output.network=bgp-networks</span></pre>
   </div>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Παγιδα — Το v7 Δεν Ειναι v6, και τα Filters Ειναι Υποχρεωτικα</span>
@@ -223,7 +226,8 @@ add name=ISP-B remote.address=203.0.113.9 remote.as=64501 \
 add chain=ISP-B-OUT rule="reject"</span>
 <span class="pc">/routing bgp connection</span>
 <span class="out">set ISP-B output.filter-chain=ISP-B-OUT</span>
-<span class="cmt"># Το prefix μας τώρα φαίνεται 3 hops πιο μακρύ μέσω ISP-B -> το inbound ευνοεί τον ISP-A.</span></pre>
+<span class="cmt"># Μέσω ISP-B το path έχει τώρα το AS μας τρεις φορές (δύο hops επιπλέον)
+# -> το inbound ευνοεί τον ISP-A.</span></pre>
   </div>
   <div class="callout defender">
     <span class="callout-label">💡 Ιδιο Μαθημα Ασυμμετριας με τη Cisco</span>
@@ -235,7 +239,10 @@ add chain=ISP-B-OUT rule="reject"</span>
   <p class="section-thesis"><em>Ένα μικρό edge σπάνια χρειάζεται τον πλήρη πίνακα. Φίλτραρε το inbound σε ένα default από κάθε ISP, μετά επιβεβαίωσε sessions, καλύτερο path, και failover.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — default-only input + το περπατημα υγειας</span>
-    <pre class="term"><span class="cmt"># Δέξου μόνο 0.0.0.0/0 inbound για να κρατήσεις το RIB μικρό (πρόσθεσέ το σε κάθε αλυσίδα IN):</span>
+    <pre class="term"><span class="cmt"># Δέξου μόνο 0.0.0.0/0 inbound για να κρατήσεις το RIB μικρό. ΑΦΑΙΡΕΣΕ πρώτα τον
+# catch-all της ενότητας 02, αλλιώς δέχεται τα πάντα πριν φτάσουν αυτοί οι κανόνες (δοκιμασμένο):</span>
+<span class="pc">/routing filter rule</span>
+<span class="out">remove [find chain=ISP-A-IN rule="set bgp-local-pref 200; accept"]</span>
 <span class="pc">/routing filter rule</span>
 <span class="out">add chain=ISP-A-IN rule="if (dst==0.0.0.0/0) { set bgp-local-pref 200; accept }"
 add chain=ISP-A-IN rule="reject"</span>

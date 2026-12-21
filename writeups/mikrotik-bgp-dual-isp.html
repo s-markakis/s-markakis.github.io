@@ -219,8 +219,13 @@
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — peers + the "advertise only ours" output filter</span>
     <pre class="term"><span class="cmt"># The prefix we own and will advertise:</span>
+<span class="pc">/interface bridge</span> <span class="out">add name=lo-aggregate</span>
 <span class="pc">/ip address</span> <span class="out">add address=192.0.2.1/24 interface=lo-aggregate</span>
-<span class="pc">/routing bgp template</span> <span class="out">set default as=65001 router-id=203.0.113.1</span>
+<span class="cmt"># 7.24: AS and router-id live on a BGP instance; every connection names it.</span>
+<span class="pc">/routing bgp instance</span> <span class="out">add name=bgp-edge as=65001 router-id=203.0.113.1</span>
+<span class="cmt"># output.network takes an ADDRESS-LIST name, not a prefix (a prefix there
+# advertises nothing — tested):</span>
+<span class="pc">/ip firewall address-list</span> <span class="out">add list=bgp-networks address=192.0.2.0/24</span>
 
 <span class="cmt"># Output filter: accept ONLY our aggregate, drop everything else
 # (so we never re-advertise one ISP's routes to the other).</span>
@@ -230,12 +235,10 @@ add chain=BGP-OUT rule="reject"</span>
 
 <span class="cmt"># The two eBGP sessions. local.role=ebgp, remote .as per ISP.</span>
 <span class="pc">/routing bgp connection</span>
-<span class="out">add name=ISP-A remote.address=198.51.100.1 remote.as=64500 \
-    local.role=ebgp as=65001 output.filter-chain=BGP-OUT \
-    output.network=192.0.2.0/24
-add name=ISP-B remote.address=203.0.113.9 remote.as=64501 \
-    local.role=ebgp as=65001 output.filter-chain=BGP-OUT \
-    output.network=192.0.2.0/24</span></pre>
+<span class="out">add name=ISP-A instance=bgp-edge remote.address=198.51.100.1 remote.as=64500 \
+    local.role=ebgp output.filter-chain=BGP-OUT output.network=bgp-networks
+add name=ISP-B instance=bgp-edge remote.address=203.0.113.9 remote.as=64501 \
+    local.role=ebgp output.filter-chain=BGP-OUT output.network=bgp-networks</span></pre>
   </div>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — v7 Is Not v6, and Filters Are Mandatory</span>
@@ -268,7 +271,8 @@ add name=ISP-B remote.address=203.0.113.9 remote.as=64501 \
 add chain=ISP-B-OUT rule="reject"</span>
 <span class="pc">/routing bgp connection</span>
 <span class="out">set ISP-B output.filter-chain=ISP-B-OUT</span>
-<span class="cmt"># Our prefix now looks 3 hops longer via ISP-B -> inbound favours ISP-A.</span></pre>
+<span class="cmt"># Via ISP-B the path now carries our AS three times (two extra hops)
+# -> inbound favours ISP-A.</span></pre>
   </div>
   <div class="callout defender">
     <span class="callout-label">💡 Same Asymmetry Lesson as Cisco</span>
@@ -280,7 +284,10 @@ add chain=ISP-B-OUT rule="reject"</span>
   <p class="section-thesis"><em>A small edge rarely needs the full table. Filter inbound to a default from each ISP, then confirm sessions, best path, and failover.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — default-only input + the health walk</span>
-    <pre class="term"><span class="cmt"># Accept only 0.0.0.0/0 inbound to keep the RIB tiny (add to each IN chain):</span>
+    <pre class="term"><span class="cmt"># Accept only 0.0.0.0/0 inbound to keep the RIB tiny. First REMOVE section 02's
+# catch-all, or it accepts everything before these rules are reached (tested):</span>
+<span class="pc">/routing filter rule</span>
+<span class="out">remove [find chain=ISP-A-IN rule="set bgp-local-pref 200; accept"]</span>
 <span class="pc">/routing filter rule</span>
 <span class="out">add chain=ISP-A-IN rule="if (dst==0.0.0.0/0) { set bgp-local-pref 200; accept }"
 add chain=ISP-A-IN rule="reject"</span>
