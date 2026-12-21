@@ -31,8 +31,8 @@ PAGES = [
         'html': 'services.html',
         'url': f'{SITE}/services.html',
         'kicker': 'SERVICES',
-        'title': 'Cybersecurity & IT',
-        'description': 'Penetration testing, security audits, IT infrastructure, Starlink deployment, and consulting.',
+        'title': 'Network Engineering & Cybersecurity',
+        'description': 'Network engineering, IT infrastructure, Starlink deployment, penetration testing, and security audits.',
     },
     {
         'slug': 'projects',

@@ -21,7 +21,7 @@
 
       // Services page
       'services.title': 'Services',
-      'services.subtitle': 'Cybersecurity & Networks',
+      'services.subtitle': 'Networks & Cybersecurity',
       'services.intro': 'I help businesses and individuals get internet that stays up, networks that just work, and systems nobody can break into. Based in Crete, and I take on remote work from anywhere.',
       'services.section.offer': 'What I offer',
       'services.section.certs': 'Certifications',
@@ -85,7 +85,7 @@
       'services.cta.title': "Let's work together",
       'services.cta.desc': 'Have something in mind, or want a security check? Send me a message and let\'s talk it through.',
       'services.cta.btn': 'Get in touch',
-      'services.footer.sub': 'Cybersecurity & Networks',
+      'services.footer.sub': 'Networks & Cybersecurity',
 
       // Starlink page
       'starlink.title': 'Starlink Installation in Crete',
@@ -376,7 +376,7 @@
 
       // Services page
       'services.title': 'Υπηρεσίες',
-      'services.subtitle': 'Κυβερνοασφάλεια & Δίκτυα',
+      'services.subtitle': 'Δίκτυα & Κυβερνοασφάλεια',
       'services.intro': 'Βοηθάω επιχειρήσεις και ιδιώτες να έχουν ίντερνετ που δεν πέφτει, δίκτυα που δουλεύουν σωστά και συστήματα που δεν μπορεί να παραβιάσει κανείς. Έχω έδρα την Κρήτη και αναλαμβάνω και δουλειές εξ αποστάσεως, από οπουδήποτε.',
       'services.section.offer': 'Τι προσφέρω',
       'services.section.certs': 'Πιστοποιήσεις',
@@ -440,7 +440,7 @@
       'services.cta.title': 'Ας συνεργαστούμε',
       'services.cta.desc': 'Έχετε κάτι στο μυαλό σας ή θέλετε έναν έλεγχο ασφάλειας; Στείλτε μου να το συζητήσουμε.',
       'services.cta.btn': 'Επικοινωνία',
-      'services.footer.sub': 'Κυβερνοασφάλεια & Δίκτυα',
+      'services.footer.sub': 'Δίκτυα & Κυβερνοασφάλεια',
 
       // Starlink page
       'starlink.title': 'Εγκατάσταση Starlink στην Κρήτη',
