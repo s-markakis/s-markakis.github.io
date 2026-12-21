@@ -172,8 +172,10 @@
     <pre class="term"><span class="cmt"># The filter chain: which redistributed routes to allow, tagged for
 # loop-prevention, with a seed metric (OSPF external).</span>
 <span class="pc">/routing filter rule</span>
-<span class="out">add chain=ospf-redist rule="if (dst-len&lt;=24) { set ospf-type type-1; \
-    set bgp-metric 50; set route-tag 111; accept }"
+<span class="cmt"># 7.24 property names: ospf-ext-type / ospf-ext-metric / ospf-ext-tag
+# (ospf-type, bgp-metric and route-tag are rejected as invalid — tested).</span>
+<span class="out">add chain=ospf-redist rule="if (dst-len&lt;=24) { set ospf-ext-type type1; \
+    set ospf-ext-metric 50; set ospf-ext-tag 111; accept }"
 add chain=ospf-redist rule="reject"</span>
 
 <span class="cmt"># Enable redistribution on the OSPF instance, pointed at that chain.</span>
@@ -190,10 +192,11 @@ add chain=ospf-redist rule="reject"</span>
   <p class="section-thesis"><em>With redistribution in both directions, tag routes leaving one protocol and reject that tag when they'd re-enter — the exact IOS tag-and-deny pattern, written as filter rules.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — reject the tag on the return path</span>
-    <pre class="term"><span class="cmt"># OSPF->BGP redistribution stamped route-tag 111 (section 01). On the
-# BGP->OSPF direction, refuse anything already tagged 111 so it can't loop.</span>
+    <pre class="term"><span class="cmt"># Section 01 stamped OSPF external tag 111 on everything it injected. Where
+# routes come back toward OSPF (e.g. from BGP), refuse anything already
+# carrying tag 111 so it can't loop.</span>
 <span class="pc">/routing filter rule</span>
-<span class="out">add chain=bgp-to-ospf rule="if (route-tag==111) { reject }"
+<span class="out">add chain=bgp-to-ospf rule="if (ospf-ext-tag==111) { reject }"
 add chain=bgp-to-ospf rule="accept"</span>
 <span class="pc">/routing bgp connection</span>
 <span class="out">set ISP-A output.redistribute=ospf output.filter-chain=bgp-out</span>
