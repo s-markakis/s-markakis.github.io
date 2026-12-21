@@ -11,8 +11,8 @@
       learn=no \
 frame-types=admit-only-untagged-and-priority-tagged comment="lane POS / PIN pad"
 }
-/interface bridge host add bridge=bridge interface=ether5 mac-address=00:13:C4:00:03:21   \
-    # lane 3 PIN pad
+# lane 3 PIN pad
+/interface bridge host add bridge=bridge interface=ether5 mac-address=00:13:C4:00:03:21
 # … one static host per lane device and per self-checkout (ether17-20)
 /interface bridge port add bridge=bridge interface=ether21 pvid=40 \
     comment="signage"
@@ -246,7 +246,7 @@ add name=hq-rest parent=hq packet-mark=no-mark priority=8 max-limit=60M
 # All devices — NTP, remote syslog, login auditing (PCI DSS req. 10)
 /system clock set time-zone-name=Europe/Athens
 /system ntp client set enabled=yes servers=172.16.0.123
-/system logging action add name=siem target=remote remote=172.16.50.5 bsd-syslog=yes
+/system logging action add name=siem target=remote remote=172.16.50.5 remote-log-format=syslog
 /system logging add topics=info action=siem
 /system logging add topics=firewall action=siem
 /system logging add topics=account action=siem

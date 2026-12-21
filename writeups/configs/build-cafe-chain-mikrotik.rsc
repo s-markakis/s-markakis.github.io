@@ -77,18 +77,24 @@ add bridge=bridge vlan-ids=99 tagged=bridge
 /interface list member
 add list=WAN interface=ether1
 add list=WAN interface=lte1
-/ip dhcp-client add interface=ether1 use-peer-dns=no comment="WAN1 fibre/VDSL"
+# the money table: tills, card terminals and the HQ tunnel get their own default
+/routing table add name=money fib
+# WAN1's DHCP default goes into BOTH tables, ping-checked: if WAN1 dies, both drop it
+/ip dhcp-client add interface=ether1 use-peer-dns=no default-route-distance=1 \
+    default-route-tables=main,money check-gateway=ping comment="WAN1 fibre/VDSL"
 /ip dhcp-client add interface=lte1 use-peer-dns=no add-default-route=no comment="WAN2 4G"
 /ip firewall nat add chain=srcnat action=masquerade out-interface-list=WAN
 # mark what MUST take the reliable path: tills, card terminals, and the HQ tunnel
 /ip firewall mangle
-add chain=prerouting src-address-list=POS dst-address-list=ACQUIRER action=mark-routing new-routing-mark=money passthrough=no
-add chain=prerouting out-interface=wg-hq action=mark-routing new-routing-mark=money passthrough=no
-# the money mark prefers WAN1, fails to WAN2; the default (guest + bulk) does the same, separately
-/ip route add dst-address=0.0.0.0/0 gateway=ether1 routing-mark=money check-gateway=ping distance=1
-/ip route add dst-address=0.0.0.0/0 gateway=lte1 routing-mark=money check-gateway=ping distance=2
-/ip route add dst-address=0.0.0.0/0 gateway=ether1 check-gateway=ping distance=1
-/ip route add dst-address=0.0.0.0/0 gateway=lte1 check-gateway=ping distance=2
+add chain=prerouting src-address-list=POS dst-address-list=ACQUIRER action=mark-routing \
+    new-routing-mark=money passthrough=no
+# the tunnel's own UDP is sent by the router: mark it in output (in prerouting the
+# out-interface isn't known yet, so an out-interface match there never fires)
+add chain=output protocol=udp dst-port=51820 action=mark-routing new-routing-mark=money \
+    passthrough=no
+# 4G is the fallback in both tables (distance 2 loses to WAN1's distance 1)
+/ip route add dst-address=0.0.0.0/0 gateway=lte1 routing-table=money distance=2
+/ip route add dst-address=0.0.0.0/0 gateway=lte1 distance=2
 # ===== SHOP-R1 — tills reach the acquirer + HQ only; guests isolated =====
 # SHOP-R1 — the tills reach the card acquirer and HQ only; guests get the internet and nothing of ours.
 /ip firewall address-list

@@ -157,7 +157,7 @@ add chain=forward action=drop log=yes log-prefix=POD-DROP
 # encoder 1 always leaves via ISP B while it is healthy (PBR via a routing mark)
 /ip firewall mangle add chain=prerouting src-address=10.90.30.21 action=mark-routing \
     new-routing-mark=via-B passthrough=no
-/ip route add dst-address=0.0.0.0/0 gateway=198.51.100.9 routing-mark=via-B \
+/ip route add dst-address=0.0.0.0/0 gateway=198.51.100.9 routing-table=via-B \
     check-gateway=ping
 # per-ISP source NAT
 /ip firewall nat

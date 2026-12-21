@@ -20,8 +20,8 @@ frame-types=admit-only-untagged-and-priority-tagged comment="desk (PC behind \
 :for i from=33 to=40 do={ /interface bridge port add bridge=bridge \
     interface=("ether" . $i) pvid=60 learn=no comment="security" \
     }
-/interface bridge host add bridge=bridge interface=ether33 mac-address=AC:CC:8E:00:00:21   \
-    # one per camera
+# one per camera
+/interface bridge host add bridge=bridge interface=ether33 mac-address=AC:CC:8E:00:00:21
 {
   :local t "sfp-sfpplus1"
   :for i from=1 to=16 do={ :set t ($t . ",ether" . $i) }
@@ -88,9 +88,10 @@ add name=r-staff interface=v20-staff dhcp-server=10.20.30.10 local-address=10.20
 add name=r-voice interface=v40-voice dhcp-server=10.20.30.10 local-address=10.20.40.1
 add name=r-print interface=v45-print dhcp-server=10.20.30.10 local-address=10.20.45.1
 # ===== ACC-1 / ACC-2 — DHCP snooping, then DAI =====
-# ACC-1/ACC-2 — DHCP snooping + ARP inspection. RouterOS does both on the bridge:
-# add-arp=yes builds the ARP table from snooped leases, which is the DAI check.
-/interface bridge set bridge dhcp-snooping=yes add-arp=yes
+# ACC-1/ACC-2 — DHCP snooping on the bridge. RouterOS has no ARP inspection (DAI):
+# the bridge snoops DHCP only and never checks ARP against the leases, so the
+# Cisco DAI step has no RouterOS line (see the mapping table at the end).
+/interface bridge set bridge dhcp-snooping=yes
 # only the uplink to CORE is trusted (the relay/real DHCP server is upstream)
 /interface bridge port set [find interface=bond1] trusted=yes
 # the AP ports carry many clients; keep them trusted so bursts don't trip the bridge
