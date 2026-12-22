@@ -394,6 +394,15 @@
         box-shadow: inset 0 0 0 1px #444, inset 0 -2px 0 #444;
       }
 
+      /* .post-meta span outranks the chip's own white and paints it accent-on-accent. */
+      .post-meta span.series-chip { color: #fff; }
+      /* Alert boxes stay pale in dark mode, so bold text must keep the box's dark ink. */
+      body.dark .alert strong { color: inherit; }
+      /* HTB code blocks, light mode: the greys were too faint on the grey background. */
+      body:not(.dark) .terminal { --t-comment: #585650; --t-out: #45453f; }
+      body:not(.dark) .terminal .term-body { color: var(--t-out); }
+      body:not(.dark) .terminal .term-label { color: #585650; }
+
       /* Phones: long paths/identifiers in prose must wrap, not widen the page. */
       @media (max-width: 600px) {
         :not(pre, td, th) > code { overflow-wrap: anywhere; }
