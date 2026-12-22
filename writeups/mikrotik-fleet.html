@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -164,14 +178,32 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">The REST API — HTTP Against RouterOS</h2>
   <p class="section-thesis"><em>RouterOS 7 exposes the entire menu tree over REST. Every path you know from the CLI is a URL; GET reads, PUT adds, PATCH edits, DELETE removes. Anything that speaks HTTP can now configure the router.</em></p>
   <div class="term-wrap">
     <span class="term-label">On the router — enable REST (rides on www-ssl)</span>
     <pre class="term"><span class="pc">&gt;</span> <span class="out">/ip service set www-ssl address=10.10.99.0/24 certificate=rest-cert disabled=no</span>
-<span class="cmt"># Use a real cert and restrict to the mgmt subnet — this is full control.</span></pre>
+<span class="cmt"># Use a real cert and restrict to the mgmt subnet — this is full control.</span>
+<span class="cmt"># REST answers on plain www too (tested, 7.24): with www left on, the
+# Basic-auth password crosses the wire in clear. Turn it off.</span>
+<span class="pc">&gt;</span> <span class="out">/ip service disable www</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-fleet/ui-services.webp" type="image/webp"><img src="assets/mikrotik-fleet/ui-services.png" alt="WinBox IP Services: www on port 80 disabled (X), www-ssl on 443 available from 10.10.99.0/24 with certificate rest-cert." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → <strong>Services</strong> after the block: <em>www-ssl</em> (443) open to 10.10.99.0/24 with <em>rest-cert</em>, plain <em>www</em> (80) disabled. In the lab a curl-style GET to <code>/rest/ip/address</code> and a POST to <code>/rest/ip/dns/set</code> both worked over HTTPS, and the same GET over port 80 was refused.</figcaption>
+  </figure>
+
+  <p class="wb-only">Before the last line, <code>http://…/rest/system/identity</code> answered <code>{"name":"GW"}</code>: same API, password in clear.</p>
   <div class="term-wrap">
     <span class="term-label">From the management host — read and change over REST</span>
     <pre class="term"><span class="cmt"># Read: GET the address table as JSON.</span>
@@ -217,13 +249,21 @@
   <p class="section-thesis"><em>The failure mode of naive automation is duplication: a push that <code>add</code>s a firewall rule adds it again every run. The fix is find-then-set, so the second run is a no-op.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS script — add-only-if-absent pattern</span>
-    <pre class="term"><span class="cmt"># Instead of a bare add (which duplicates), check first:</span>
+    <pre class="term"><span class="cmt"># A bare add of this entry fails on the 2nd run ("already have such entry")
+# and aborts the push; a firewall rule would silently duplicate. Check first:</span>
 <span class="pc">&gt;</span> <span class="out">:if ([:len [/ip firewall address-list find list=MGMT address=10.10.99.0/24]] = 0) do={ \
     /ip firewall address-list add list=MGMT address=10.10.99.0/24 }</span>
 <span class="cmt"># For settings, 'set' is naturally idempotent — prefer it over add/remove:</span>
 <span class="cmt"># same result every run</span>
 <span class="pc">&gt;</span> <span class="out">/ip dns set servers=1.1.1.1,9.9.9.9</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-fleet/ui-addrlist.webp" type="image/webp"><img src="assets/mikrotik-fleet/ui-addrlist.png" alt="WinBox IP Firewall, Address Lists tab: a single MGMT entry for 10.10.99.0/24." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Address Lists</strong> after running the guarded add twice: one <em>MGMT</em> entry for 10.10.99.0/24, not two. The second run's <code>find</code> returned 1, so its <code>add</code> never ran.</figcaption>
+  </figure>
+
+  <p class="wb-only">A bare <code>add</code> of the same entry fails on the second run with <em>already have such entry</em>, which stops the script there. A firewall rule, by contrast, duplicates without complaint.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Automation Amplifies Mistakes</span>
     <p>A wrong command typed into one router is one broken router; the same command pushed to a fleet is an outage across every site at once — including the management path you were using to reach them. Always <strong>dry-run</strong> (<code>--check</code>), <strong>stage</strong> to one canary box, and <strong>never</strong> push a firewall <code>input</code>-chain change to the whole estate without a scheduled auto-revert or a second access path. The <a href="mikrotik-first-contact.html">Safe Mode</a> habit doesn't protect API pushes — that safety is yours to build in.</p>
