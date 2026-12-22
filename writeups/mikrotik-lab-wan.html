@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -188,21 +202,39 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">HQ — a GRE Tunnel per Branch</h2>
   <p class="section-thesis"><em>The hub builds one encrypted GRE interface toward each branch, each with a small transit subnet. <code>ipsec-secret</code> turns on the encryption without a single manual IPsec policy.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 (HQ) — encrypted GRE to Branch 1 and Branch 2</span>
     <pre class="term"><span class="cmt"># One GRE per branch; ipsec-secret auto-creates the IPsec that protects it.</span>
+<span class="cmt"># allow-fast-path=no is mandatory with ipsec-secret: 7.24 refuses the pair (tested).</span>
 <span class="pc">/interface gre</span>
-<span class="out">add name=gre-b1 remote-address=198.51.100.2 local-address=203.0.113.1 ipsec-secret="Str0ng-B1!"
-add name=gre-b2 remote-address=198.51.100.3 local-address=203.0.113.1 ipsec-secret="Str0ng-B2!"</span>
+<span class="out">add name=gre-b1 remote-address=198.51.100.2 local-address=203.0.113.1 \
+    allow-fast-path=no ipsec-secret="Str0ng-B1!"
+add name=gre-b2 remote-address=198.51.100.3 local-address=203.0.113.1 \
+    allow-fast-path=no ipsec-secret="Str0ng-B2!"</span>
 
 <span class="cmt"># A tiny transit /30 on each tunnel for OSPF to run over.</span>
 <span class="pc">/ip address</span>
 <span class="out">add address=172.31.1.1/30 interface=gre-b1
 add address=172.31.2.1/30 interface=gre-b2</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-lab-wan/ui-gre.webp" type="image/webp"><img src="assets/mikrotik-lab-wan/ui-gre.png" alt="WinBox Interface gre-b1, General tab: GRE Tunnel, Actual MTU 1434, Local Address 203.0.113.1, Remote Address 198.51.100.2, IPsec Secret masked, Keepalive 10s/10, Allow Fast Path unticked, status RUNNING." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Interfaces → <strong>GRE Tunnel</strong> → gre-b1 on the lab HQ: <em>IPsec Secret</em> set and <em>Allow Fast Path</em> unticked; with it ticked (the default) 7.24 refuses the secret. With IPsec in place, the auto MTU settles at 1434.</figcaption>
+  </figure>
+
+  <p class="wb-only">The lab underlay uses the post's addresses on loopback bridges, routed between the two lab routers.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — GRE Needs Protocol 47, Not a Port; Mind the MTU</span>
     <p>Two things bite here. GRE isn't TCP or UDP — it's <strong>IP protocol 47</strong> — so if either side is behind a firewall/NAT, you must permit protocol 47 <em>and</em> the IPsec transports (UDP 500/4500, ESP), not just "open a port." Second, GRE + IPsec adds significant header overhead; the tunnel's usable MTU drops well below 1500, and if you don't lower it, large packets fragment or black-hole (the dreaded "ping works, file transfers hang"). Set the GRE interface MTU sensibly (≈1400) and consider <code>mss-clamp</code> so TCP negotiates a size that fits. This overhead trap is identical on Cisco.</p>
@@ -213,10 +245,18 @@ add address=172.31.2.1/30 interface=gre-b2</span></pre>
   <p class="section-thesis"><em>Each branch is the mirror: one encrypted GRE back to HQ, the other end of the transit /30. Copy it per site, changing only the addresses and secret.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 (Branch 1) — GRE + IPsec to HQ</span>
-    <pre class="term"><span class="pc">/interface gre</span> <span class="out">add name=gre-hq remote-address=203.0.113.1 local-address=198.51.100.2 ipsec-secret="Str0ng-B1!"</span>
+    <pre class="term"><span class="pc">/interface gre</span> <span class="out">add name=gre-hq remote-address=203.0.113.1 local-address=198.51.100.2 \
+    allow-fast-path=no ipsec-secret="Str0ng-B1!"</span>
 <span class="pc">/ip address</span> <span class="out">add address=172.31.1.2/30 interface=gre-hq</span>
 <span class="cmt"># Same secret as HQ's gre-b1, mirrored endpoints. Branch 2 mirrors gre-b2.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-lab-wan/ui-ipsec.webp" type="image/webp"><img src="assets/mikrotik-lab-wan/ui-ipsec.png" alt="WinBox with GRE tunnels above and IP IPsec Policies below: dynamic DA policies for peers gre-b1 and gre-b2, 203.0.113.1 to 198.51.100.2 and .3, protocol 47, action encrypt." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → IPsec → <strong>Policies</strong> with the branch up: the secret created a dynamic (<strong>D</strong>) policy per tunnel — protocol 47 (GRE) from HQ to each branch, action encrypt. Nothing here was typed by hand.</figcaption>
+  </figure>
+
+  <p class="wb-only"><strong>Active Peers</strong> showed gre-b1 established; gre-b2 stays at “message 1 sent” because the lab has no Branch 2.</p>
 
   <p class="section-num">03</p>
   <h2 class="section-title">OSPF Over the Tunnels</h2>
@@ -231,6 +271,11 @@ add address=172.31.2.1/30 interface=gre-b2</span></pre>
 add interfaces=bridge-lan area=backbone cost=10 passive</span>
 <span class="cmt"># Branches run the mirror: OSPF on gre-hq + their own LAN (passive).</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-lab-wan/ui-ospf.webp" type="image/webp"><img src="assets/mikrotik-lab-wan/ui-ospf.png" alt="WinBox Routing OSPF Neighbors on HQ: neighbour 172.31.1.2 in backbone, state Full." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>OSPF → <strong>Neighbors</strong> on HQ: Branch 1 is Full across the tunnel (its 172.31.1.2 transit address). It's the only neighbour, because bridge-lan is passive. On the lab, HQ then learned 10.1.0.0/24 and <code>/ping 10.1.0.1 src-address=10.0.0.1</code> answered.</figcaption>
+  </figure>
   <div class="callout defender">
     <span class="callout-label">💡 passive on the LAN, ptp on the Tunnels</span>
     <p>Two small settings that matter. Mark the LAN interface-template <strong>passive</strong> so OSPF advertises the LAN subnet but never tries to form an adjacency with a host down there (and can't be tricked into one by something on the LAN). Set the GRE tunnels to <strong>point-to-point</strong> (<code>ptp</code>) network type — they're literally point-to-point links, and ptp skips DR/BDR election for faster, simpler adjacencies. These are the same choices the <a href="cisco-lab-gre-ipsec.html">Cisco lab</a> makes; good hygiene on any tunnel-based WAN.</p>
@@ -257,7 +302,7 @@ add interfaces=bridge-lan area=backbone cost=10 passive</span>
     <p class="takeaways-title">Takeaways</p>
     <ol>
       <li><strong>GRE carries what IPsec alone can't</strong> — a real interface for OSPF's multicast; IPsec then encrypts the GRE.</li>
-      <li><strong>On RouterOS, encryption is one field</strong> — <code>ipsec-secret</code> on the GRE auto-builds the IPsec policies.</li>
+      <li><strong>On RouterOS, encryption is one field</strong> — <code>ipsec-secret</code> on the GRE auto-builds the IPsec policies (it needs <code>allow-fast-path=no</code> beside it).</li>
       <li><strong>GRE is IP protocol 47</strong> — permit it plus the IPsec transports through any firewall/NAT, not just a port.</li>
       <li><strong>Lower the tunnel MTU / clamp MSS</strong> — GRE+IPsec overhead black-holes big packets otherwise ("ping fine, transfers hang").</li>
       <li><strong>OSPF over the tunnels means zero static bookkeeping</strong> — new branches' LANs appear automatically.</li>
