@@ -51,8 +51,9 @@ add bridge=bridge vlan-ids=99 tagged=bridge,sfp-sfpplus1
 /interface vlan add name=v99-mgmt interface=bridge vlan-id=99
 /ip address add address=10.60.99.12/24 interface=v99-mgmt
 /ip route add gateway=10.60.99.1
-/interface ethernet disable ether6,ether7,ether8,ether9,ether10,ether11,ether12,ether13,ether14,ether15,\
-    ether16,ether17,ether18,ether19,ether20,ether21,ether22,sfp-sfpplus2
+/interface ethernet disable ether6,ether7,ether8,ether9,ether10,ether11,ether12,ether13
+/interface ethernet disable ether14,ether15,ether16,ether17,ether18,ether19,ether20
+/interface ethernet disable ether21,ether22,sfp-sfpplus2
 /interface bridge set bridge vlan-filtering=yes
 # ===== R1 — RB5009 · trunks and VLAN interfaces =====
 /system identity set name=R1

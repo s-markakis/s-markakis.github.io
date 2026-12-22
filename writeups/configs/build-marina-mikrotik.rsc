@@ -87,7 +87,7 @@ add name=sec-staff authentication-types=wpa2-psk,wpa3-psk passphrase="********"
 /interface wifi configuration
 # 2.4 GHz: it reaches further over open water and bends around masts better than 5 GHz
 add name=cfg-berth ssid=Marina-WiFi security=sec-open datapath=dp-berth country=Greece \
-    .channel.band=2ghz-ax
+    channel.band=2ghz-ax
 add name=cfg-staff ssid=Marina-Staff security=sec-staff datapath=dp-staff country=Greece \
     hide-ssid=yes
 /interface wifi capsman set enabled=yes interfaces=v99-mgmt
