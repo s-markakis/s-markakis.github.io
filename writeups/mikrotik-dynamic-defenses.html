@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -87,8 +87,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -173,11 +187,19 @@
   </div>
 
   <!-- 01 -->
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">The Primitive: A List That Writes Itself</h2>
   <p class="section-thesis"><em>Every dynamic defence on RouterOS is the same trick: a rule that adds the source to an address list with a timeout, and another rule that matches the list.</em></p>
 
-  <div class="term-wrap">
+  <div class="term-wrap vt-keep">
     <span class="term-label">RouterOS — the building block <span class="safe-badge">Safe to Run</span></span>
     <pre class="term"><span class="cmt"># side effect only: the packet continues to the next rule</span>
 add chain=input protocol=tcp dst-port=22 connection-state=new \
@@ -206,8 +228,16 @@ add chain=prerouting in-interface-list=WAN src-address-list=port_scanners action
 <span class="cmt"># psd = weight threshold, delay threshold, low-port weight, high-port weight</span>
 add chain=input in-interface-list=WAN protocol=tcp psd=21,3s,3,1 \
     src-address-list=!never-block action=add-src-to-address-list \
-    address-list=port_scanners address-list-timeout=1d</pre>
+    address-list=port_scanners address-list-timeout=1d \
+    place-before=[find comment="FINAL DROP input"]</pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dynamic-defenses/ui-lists.webp" type="image/webp"><img src="assets/mikrotik-dynamic-defenses/ui-lists.png" alt="GW IP Firewall Address Lists: three never-block entries with comments — 10.0.0.0/8 our own networks, 9.9.9.9 DNS resolver, 203.0.113.50 monitoring server." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Address Lists</strong>: the <code>never-block</code> allowlist, one row per member under its comment. Entries the PSD rule adds to <code>port_scanners</code> appear here too, with a <strong>Timeout</strong> counting down from 1d.</figcaption>
+  </figure>
+
+  <p class="wb-only">The PSD rule is a Filter rule on the <em>input</em> chain (Advanced tab → <strong>PSD</strong> fields, Action = <strong>add src to address list</strong>); the drop for listed scanners is a separate rule on the <strong>Raw</strong> tab.</p>
 
   <p>With these values a source that touches seven privileged ports (weight 3 each) or 21 high ports within three seconds is listed for a day, and RAW drops it before connection tracking spends anything on it.</p>
 
@@ -230,14 +260,19 @@ add chain=input in-interface-list=WAN protocol=tcp psd=21,3s,3,1 \
     <span class="term-label">RouterOS — a three-knock sequence that opens Winbox for an hour</span>
     <pre class="term">/ip firewall filter
 add chain=input in-interface-list=WAN protocol=udp dst-port=41231 \
-    action=add-src-to-address-list address-list=knock1 address-list-timeout=10s
+    action=add-src-to-address-list address-list=knock1 address-list-timeout=10s \
+    place-before=[find comment="FINAL DROP input"]
 add chain=input in-interface-list=WAN protocol=udp dst-port=17702 src-address-list=knock1 \
-    action=add-src-to-address-list address-list=knock2 address-list-timeout=10s
+    action=add-src-to-address-list address-list=knock2 address-list-timeout=10s \
+    place-before=[find comment="FINAL DROP input"]
 add chain=input in-interface-list=WAN protocol=udp dst-port=29013 src-address-list=knock2 \
-    action=add-src-to-address-list address-list=knocked address-list-timeout=1h
+    action=add-src-to-address-list address-list=knocked address-list-timeout=1h \
+    place-before=[find comment="FINAL DROP input"]
 add chain=input in-interface-list=WAN protocol=tcp dst-port=8291 src-address-list=knocked \
-    action=accept comment="Winbox after the knock"
-<span class="cmt"># these rules go above the final input drop; the knocks themselves are dropped by it</span></pre>
+    action=accept comment="Winbox after the knock" \
+    place-before=[find comment="FINAL DROP input"]
+<span class="cmt"># place-before keeps them above the final input drop: appended after it they never
+# match. The knock packets themselves are still dropped by it.</span></pre>
   </div>
 
   <table class="cheat">
@@ -255,7 +290,7 @@ add chain=input in-interface-list=WAN protocol=tcp dst-port=8291 src-address-lis
   <h2 class="section-title">The Better Default: Management Over WireGuard</h2>
   <p class="section-thesis"><em>Ten lines that make every dynamic trap on the management ports unnecessary.</em></p>
 
-  <div class="term-wrap">
+  <div class="term-wrap vt-keep">
     <span class="term-label">RouterOS — management reachable only through the tunnel</span>
     <pre class="term">/interface wireguard add name=wg-admin listen-port=13231
 /interface wireguard peers add interface=wg-admin public-key="&lt;laptop public key&gt;" \
@@ -290,10 +325,19 @@ add chain=input protocol=tcp connection-limit=10,32 action=drop \
     comment="per-source cap" place-before=[find comment="FINAL DROP input"]
 <span class="cmt"># DNS for the LAN: limit new queries per source, protects the resolver from a looping client</span>
 add chain=input in-interface-list=LAN protocol=udp dst-port=53 connection-state=new \
-    dst-limit=50,100,src-address/1m action=accept
+    dst-limit=50,100,src-address/1m action=accept \
+    place-before=[find comment="FINAL DROP input"]
 add chain=input in-interface-list=LAN protocol=udp dst-port=53 connection-state=new \
-    action=drop</pre>
+    action=drop \
+    place-before=[find comment="FINAL DROP input"]</pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dynamic-defenses/ui-filter.webp" type="image/webp"><img src="assets/mikrotik-dynamic-defenses/ui-filter.png" alt="GW IP Firewall Filter Rules, input chain: mgmt accept, the PSD add-to-list rule, three knock rules on UDP 41231/17702/29013, Winbox after the knock, the per-source cap, DNS accept and drop for LAN, and FINAL DROP input last." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Filter Rules</strong> with this post's input rules loaded on the lab router: PSD, the three knocks and the Winbox accept, the per-source cap and the DNS budget all sit <strong>above</strong> <em>FINAL DROP input</em>. Row 1 is the lab's own management uplink; row 0 is the dynamic FastTrack counter placeholder.</figcaption>
+  </figure>
+
+  <p class="wb-only">In WinBox, drag a rule above <em>FINAL DROP input</em> — or add it with the drop selected and use <strong>place-before</strong> in the terminal. A rule below an unconditional drop never sees a packet.</p>
 
   <p><code>connection-limit</code> counts tracked connections per source mask; <code>dst-limit</code> is a token bucket per source (here 50 per second with a burst of 100). Neither needs a list, so neither can be poisoned with spoofed sources the way PSD can.</p>
 
