@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="el">
+<html lang="el" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -96,8 +96,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -168,6 +182,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολούθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Διάλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Εντοπισε Τον Δρομο Εισοδου — Logins &amp; Brute Force</h2>
   <p class="section-thesis"><em>Η εκμετάλλευση Winbox, η επαναχρησιμοποίηση credentials, και το brute force όλα καταλήγουν σε ένα login. Το topic <code>account</code> καταγράφει το καθένα — ποιος, από πού — και μια έκρηξη αποτυχιών είναι η υπογραφή brute-force.</em></p>
@@ -177,14 +199,31 @@
 # Στείλ' το σε remote syslog και κάνε alert σε:
 #  - επιτυχία από ΑΠΡΟΣΜΕΝΗ source address/geo
 #  - έκρηξη αποτυχιών από μία source (brute force)</span>
-<span class="pc">&gt;</span> <span class="out">/system logging add topics=account action=syslog</span>
+<span class="cmt"># Το 'remote' είναι η ενσωματωμένη action· όρισε πρώτα τον collector
+# (/system logging action set remote remote=… — δες το post για syslog).</span>
+<span class="pc">&gt;</span> <span class="out">/system logging add topics=account action=remote</span>
 <span class="out">  ... user admin logged in from 203.0.113.9 via winbox   -&gt; αναμενόμενο; </span>
 <span class="out">  ... login failure for user admin from 45.x.x.x via winbox (x50)  -&gt; BRUTE</span>
 
 <span class="cmt"># Το logging input-drop του firewall δείχνει το χτύπημα ΠΡΙΝ το login:</span>
-<span class="pc">&gt;</span> <span class="out">/ip firewall filter set [find action=drop chain=input] log=yes log-prefix="IN-DROP"</span>
+<span class="cmt"># dynamic=no: ένας δυναμικός κανόνας drop (hotspot κ.λπ.) ρίχνει όλο το set.</span>
+<span class="pc">&gt;</span> <span class="out">/ip firewall filter set [find action=drop chain=input dynamic=no] log=yes log-prefix="IN-DROP"</span>
 <span class="out">  ... IN-DROP ... dst-port=8291   -&gt; κάποιος δοκιμάζει το Winbox από το WAN</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/detecting-mikrotik-attacks/ui-logging.webp" type="image/webp"><img src="assets/detecting-mikrotik-attacks/ui-logging.png" alt="System Logging Rules του WinBox: account προς remote πάνω από τους default κανόνες critical σε echo και error, info, warning σε memory." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → Logging → <strong>Rules</strong>: <em>account</em> → <em>remote</em> δίπλα στα default με αστερίσκο. Κάθε login SSH και WinBox στο lab έβγαλε μια γραμμή <code>account</code> όπως <em>user admin logged in from 10.0.2.2 via winbox</em>.</figcaption>
+  </figure>
+
+  <p class="wb-only">Το <em>remote</em> πρέπει να υπάρχει ως action. Υπάρχει από προεπιλογή, ενώ ένα όνομα όπως <em>syslog</em> αποτυγχάνει με <em>input does not match any value of action</em> αν δεν το έχεις φτιάξει.</p>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/detecting-mikrotik-attacks/ui-filter.webp" type="image/webp"><img src="assets/detecting-mikrotik-attacks/ui-filter.png" alt="Λίστα Filter Rules του IP Firewall στο WinBox με πολλούς δυναμικούς (D) κανόνες από hotspot, ανάμεσά τους ο κανόνας 4, ένα δυναμικό drop στο chain input, και μετά στατικοί κανόνες forward." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Filter Rules</strong> σε router του lab που τρέχει και hotspot: ο κανόνας 4 είναι <strong>D</strong>υναμικό <em>drop</em> στο <em>input</em>. Χωρίς <code>dynamic=no</code>, το <code>find action=drop chain=input</code> τον πιάνει, και όλο το <code>set</code> αποτυγχάνει με <em>can't edit dynamic object</em>, χωρίς να καταγράψει τίποτα.</figcaption>
+  </figure>
+
+  <p class="wb-only">Τέτοιους κανόνες προσθέτει ένα hotspot· ένας σκέτος defconf router δεν έχει κανέναν, γι' αυτό η σύντομη μορφή συνήθως δουλεύει.</p>
   <div class="callout defender">
     <span class="callout-label">◆ Οι Δοκιμες Winbox Απο Το WAN Πρεπει Να Ειναι Αδυνατες — Οποτε Βαλε Συναγερμο</span>
     <p>Μετά το <a href="mikrotik-hardening.html">hardening</a>, το WAN δεν μπορεί καθόλου να φτάσει τα 8291/8728 — οπότε ένα dropped-input log για αυτά τα ports από το internet σημαίνει ότι κάποιος σε <em>σαρώνει</em>, και είναι δωρεάν έγκαιρη προειδοποίηση ότι είσαι σε κάποια λίστα. Ακόμα καλύτερα: επιβεβαιώνει ότι το firewall σου κάνει τη δουλειά του. Αν ποτέ δεις ένα <em>επιτυχημένο</em> login Winbox με πηγή έξω από το δίκτυο management σου, αντιμετώπισέ το ως παραβίαση, όχι περιέργεια — αυτό είναι το σενάριο κλάσης CVE-2018-14847.</p>

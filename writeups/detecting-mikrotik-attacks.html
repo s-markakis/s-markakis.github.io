@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -166,6 +180,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Detect the Way In — Logins &amp; Brute Force</h2>
   <p class="section-thesis"><em>Winbox exploitation, credential reuse, and brute force all end in a login. The <code>account</code> topic records every one — who, from where — and a burst of failures is the brute-force signature.</em></p>
@@ -175,14 +197,31 @@
 # Ship it to remote syslog and alert on:
 #  - success from an UNEXPECTED source address/geo
 #  - a burst of failures from one source (brute force)</span>
-<span class="pc">&gt;</span> <span class="out">/system logging add topics=account action=syslog</span>
+<span class="cmt"># 'remote' is the built-in action; point it at your collector first
+# (/system logging action set remote remote=… — see the syslog post).</span>
+<span class="pc">&gt;</span> <span class="out">/system logging add topics=account action=remote</span>
 <span class="out">  ... user admin logged in from 203.0.113.9 via winbox   -&gt; expected? </span>
 <span class="out">  ... login failure for user admin from 45.x.x.x via winbox (x50)  -&gt; BRUTE</span>
 
 <span class="cmt"># Firewall input-drop logging shows the knock BEFORE the login:</span>
-<span class="pc">&gt;</span> <span class="out">/ip firewall filter set [find action=drop chain=input] log=yes log-prefix="IN-DROP"</span>
+<span class="cmt"># dynamic=no: one dynamic drop rule (hotspot etc.) makes the whole set fail.</span>
+<span class="pc">&gt;</span> <span class="out">/ip firewall filter set [find action=drop chain=input dynamic=no] log=yes log-prefix="IN-DROP"</span>
 <span class="out">  ... IN-DROP ... dst-port=8291   -&gt; someone probing Winbox from the WAN</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/detecting-mikrotik-attacks/ui-logging.webp" type="image/webp"><img src="assets/detecting-mikrotik-attacks/ui-logging.png" alt="WinBox System Logging Rules: account to remote added above the default critical to echo and error, info, warning to memory rules." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → Logging → <strong>Rules</strong>: <em>account</em> → <em>remote</em> next to the starred defaults. Every SSH and WinBox login in the lab produced an <code>account</code> line like <em>user admin logged in from 10.0.2.2 via winbox</em>.</figcaption>
+  </figure>
+
+  <p class="wb-only"><em>remote</em> must exist as an action. It does by default, while a name like <em>syslog</em> fails with <em>input does not match any value of action</em> unless you created it.</p>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/detecting-mikrotik-attacks/ui-filter.webp" type="image/webp"><img src="assets/detecting-mikrotik-attacks/ui-filter.png" alt="WinBox IP Firewall Filter Rules list with many dynamic (D) rules from a hotspot, including rule 4, a dynamic drop in chain input, followed by static forward rules." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Filter Rules</strong> on a lab router that also runs a hotspot: rule 4 is a <strong>D</strong>ynamic <em>drop</em> in <em>input</em>. Without <code>dynamic=no</code>, <code>find action=drop chain=input</code> matches it, and the whole <code>set</code> fails with <em>can't edit dynamic object</em>, logging nothing.</figcaption>
+  </figure>
+
+  <p class="wb-only">A hotspot adds rules like this; a plain defconf router has none, which is why the short form usually works.</p>
   <div class="callout defender">
     <span class="callout-label">◆ Winbox Probes From the WAN Should Be Impossible — So Alarm on Them</span>
     <p>After <a href="mikrotik-hardening.html">hardening</a>, the WAN can't reach 8291/8728 at all — so a dropped-input log for those ports from the internet means someone is <em>scanning</em> you, and it's a free early-warning that you're on someone's list. Even better: it confirms your firewall is doing its job. If you ever see a <em>successful</em> Winbox login sourced from outside your management network, treat it as compromise, not a curiosity — that's the CVE-2018-14847-class scenario.</p>
