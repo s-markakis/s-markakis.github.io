@@ -388,6 +388,12 @@
       }
       [data-lightboxable] { cursor: zoom-in; }
 
+      /* Key labels: posts paint them with --head, which is near-white in dark mode. */
+      body.dark kbd {
+        background: #2a2a2a; color: #f4f3ef;
+        box-shadow: inset 0 0 0 1px #444, inset 0 -2px 0 #444;
+      }
+
       /* Phones: long paths/identifiers in prose must wrap, not widen the page. */
       @media (max-width: 600px) {
         :not(pre, td, th) > code { overflow-wrap: anywhere; }
