@@ -143,7 +143,8 @@ add name=guest-up parent=up packet-mark=guest max-limit=40M queue=guest-pcq prio
 /snmp set enabled=yes contact=noc@cafe.example
 /snmp community set [find default=yes] addresses=10.255.0.0/24 comment="poll only over the tunnel"
 /system logging action add name=noc target=remote remote=10.0.99.20
-/system logging add topics=warning,error action=noc
+/system logging add topics=warning action=noc
+/system logging add topics=error action=noc
 # a per-site Grafana dashboard + one fleet overview; Alertmanager -> the on-call bot
 # (every shop pushes the same metric names, so one dashboard template fits all 8)
 # ===== SHOP-R1 — SSH from the NOC only, nightly config to HQ, PCI-clean card path =====

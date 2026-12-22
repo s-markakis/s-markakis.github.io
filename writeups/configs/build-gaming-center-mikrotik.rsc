@@ -247,7 +247,7 @@ add action=create-dynamic-enabled supported-bands=2ghz-ax master-configuration=c
 /user add name=netadmin group=full password=********
 /user disable admin
 /system ntp client set enabled=yes servers=time.cloudflare.com
-/system logging action add name=remote target=remote remote=10.30.99.20
+/system logging action set remote remote=10.30.99.20
 /system logging add topics=warning action=remote
 /system logging add topics=firewall action=remote
 /system scheduler add name=nightly-export interval=1d start-time=04:00:00 \
