@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="el">
+<html lang="el" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -96,8 +96,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -166,6 +180,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολούθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Διάλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Ticket #1 — "Το VLAN Επισκεπτων Δεν Εχει Δικτυο"</h2>
   <p class="section-thesis"><em>Οι επισκέπτες δεν παίρνουν DHCP και δεν μπορούν να κάνουν ping το gateway· τα άλλα VLANs είναι εντάξει. Μυρίζει Layer 2 σε αυτό το ένα VLAN.</em></p>
@@ -189,23 +211,32 @@
 <span class="out"> chain=srcnat action=masquerade src-address=10.10.0.0/24 out-interface-list=WAN</span>
 <span class="cmt"># Ρίζα του προβλήματος: το masquerade έχει scope σε ΕΝΑ subnet (10.10.0.0/24), όχι το
 # subnet πωλήσεων (10.10.30.0/24). Παλιός κανόνας copy-paste που δεν γενικεύτηκε ποτέ.</span>
-<span class="pc">&gt;</span> <span class="out">/ip firewall nat set [find action=masquerade] src-address=""</span>
+<span class="cmt"># Αφαίρεσε τον matcher με "!" (το src-address="" απορρίπτεται), και βρες τον κανόνα
+# από το quoted prefix, ώστε οι άλλοι κανόνες masquerade να μείνουν ως έχουν (δοκιμασμένο, 7.24).</span>
+<span class="pc">&gt;</span> <span class="out">/ip firewall nat set [find action=masquerade src-address="10.10.0.0/24"] !src-address</span>
 <span class="cmt"># Καλύτερα: κάνε masquerade με out-interface-list=WAN για κάθε εσωτερική πηγή.</span></pre>
   </div>
 
   <p class="section-num">03</p>
   <h2 class="section-title">Ticket #3 — "Το Link OSPF Δεν Ανεβαινει"</h2>
-  <p class="section-thesis"><em>Δύο routers, καλωδιωμένοι και με ping ανάμεσά τους, αλλά ο γείτονας OSPF δεν φτάνει ποτέ σε Full — κάθεται σε Exchange/Loading. Η υπογραφή ενός συγκεκριμένου σφάλματος.</em></p>
+  <p class="section-thesis"><em>Δύο routers, καλωδιωμένοι και με ping ανάμεσά τους, αλλά ο γείτονας OSPF δεν φτάνει ποτέ σε Full — κάθεται σε ExStart. Η υπογραφή ενός συγκεκριμένου σφάλματος.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — ο ελεγχος MTU</span>
     <pre class="term"><span class="pc">&gt;</span> <span class="out">/routing ospf neighbor print</span>
-<span class="out"> state=Exchange ...</span>                 <span class="cmt"># κολλημένο εδώ = σχεδόν πάντα MTU</span>
+<span class="out"> state=ExStart ...</span>                  <span class="cmt"># κολλημένο εδώ = σχεδόν πάντα MTU</span>
 <span class="cmt"># mtu=1480 στη μία πλευρά, 1500 στην άλλη</span>
 <span class="pc">&gt;</span> <span class="out">/interface ethernet print where name=ether2</span>
 <span class="cmt"># Ρίζα του προβλήματος: MTU mismatch. Το OSPF ανταλλάσσει πακέτα DBD που περιλαμβάνουν το
-# MTU· ένα mismatch παγώνει το adjacency σε Exchange. Ταίριαξε και τα δύο άκρα.</span>
+# MTU· ένα mismatch παγώνει το adjacency σε ExStart (7.24, δοκιμασμένο). Ταίριαξε και τα δύο άκρα.</span>
 <span class="pc">&gt;</span> <span class="out">/interface ethernet set ether2 mtu=1500</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-lab-troubleshooting/ui-ospf.webp" type="image/webp"><img src="assets/mikrotik-lab-troubleshooting/ui-ospf.png" alt="Routing OSPF του WinBox, καρτέλα Neighbors: γείτονας 10.10.99.2 στο instance t3, area t3-bb, state ExStart, 2 state changes." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Routing → OSPF → <strong>Neighbors</strong> με τη μία άκρη του link σε MTU 1480 και την άλλη σε 1500: ο γείτονας κάθεται σε <strong>ExStart</strong> και μένει εκεί. Στο lab κράτησε πάνω από 90 δευτερόλεπτα και έγινε Full μέσα σε 30 s αφού ταίριαξε το MTU.</figcaption>
+  </figure>
+
+  <p class="wb-only">Η διεύθυνση απαντά σε ping όλη την ώρα· αποτυγχάνει μόνο η ανταλλαγή DBD. Γι' αυτό το ticket λέει ότι το link είναι πάνω.</p>
 
   <p class="section-num">04</p>
   <h2 class="section-title">Ticket #4 — "Το DHCP Σταματησε να Δουλευει Μετα απο μια 'Μικρη Αλλαγη'"</h2>
@@ -267,7 +298,7 @@
     <ol>
       <li><strong>Δούλεψε bottom-up</strong> — link → L2 (bridge/VLAN) → L3 → NAT/firewall → routing. Ένα σύμπτωμα ονομάζει ένα layer· μία εντολή το επιβεβαιώνει.</li>
       <li><strong>Σφάλματα VLAN στο bridge</strong> (λείπον μέλος, λάθος PVID) είναι η αιτία #1 για "ένα VLAN είναι νεκρό" — διάβασε το <code>/interface bridge vlan print</code>.</li>
-      <li><strong>OSPF κολλημένο σε Exchange/Loading = MTU mismatch</strong>, σχεδόν πάντα.</li>
+      <li><strong>OSPF κολλημένο σε ExStart = MTU mismatch</strong>, σχεδόν πάντα.</li>
       <li><strong>DHCP δεμένο σε θύρα αντί για το bridge</strong> είναι το κλασικό bug "σταμάτησε μετά από μια αλλαγή".</li>
       <li><strong>Το FastTrack παρακάμπτει μεταγενέστερους κανόνες</strong> — ένα νέο filter που "δεν κάνει τίποτα" είναι συχνά flows που το παρακάμπτουν στο fast path· έλεγξε counters και κάνε flush συνδέσεις.</li>
       <li><strong>Routing-marks ανά πακέτο σπάνε flows</strong> σε πολλά WANs — κάνε πάντα mark τη σύνδεση πρώτα. Και <strong>η ενεργοποίηση features του bridge μπορεί να σκοτώσει το hardware offload</strong> — παρακολούθα τη σημαία H όταν το CPU ανεβαίνει.</li>

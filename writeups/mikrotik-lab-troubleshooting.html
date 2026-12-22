@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -164,6 +178,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Ticket #1 — "The Guest VLAN Has No Network"</h2>
   <p class="section-thesis"><em>Guests get no DHCP and can't ping the gateway; other VLANs are fine. Smells like Layer 2 on that one VLAN.</em></p>
@@ -187,23 +209,32 @@
 <span class="out"> chain=srcnat action=masquerade src-address=10.10.0.0/24 out-interface-list=WAN</span>
 <span class="cmt"># Root cause: masquerade is scoped to ONE subnet (10.10.0.0/24), not the
 # sales subnet (10.10.30.0/24). Old copy-paste rule never generalised.</span>
-<span class="pc">&gt;</span> <span class="out">/ip firewall nat set [find action=masquerade] src-address=""</span>
+<span class="cmt"># Remove the matcher with "!" (src-address="" is rejected), and find the rule by
+# its quoted prefix so other masquerade rules are left alone (tested, 7.24).</span>
+<span class="pc">&gt;</span> <span class="out">/ip firewall nat set [find action=masquerade src-address="10.10.0.0/24"] !src-address</span>
 <span class="cmt"># Better: masquerade by out-interface-list=WAN for any internal source.</span></pre>
   </div>
 
   <p class="section-num">03</p>
   <h2 class="section-title">Ticket #3 — "The OSPF Link Won't Come Up"</h2>
-  <p class="section-thesis"><em>Two routers, cabled and pingable across the link, but the OSPF neighbour never reaches Full — it sits in Exchange/Loading. The signature of one specific fault.</em></p>
+  <p class="section-thesis"><em>Two routers, cabled and pingable across the link, but the OSPF neighbour never reaches Full — it sits in ExStart. The signature of one specific fault.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — the MTU check</span>
     <pre class="term"><span class="pc">&gt;</span> <span class="out">/routing ospf neighbor print</span>
-<span class="out"> state=Exchange ...</span>                 <span class="cmt"># stuck here = almost always MTU</span>
+<span class="out"> state=ExStart ...</span>                  <span class="cmt"># stuck here = almost always MTU</span>
 <span class="cmt"># mtu=1480 one side, 1500 other</span>
 <span class="pc">&gt;</span> <span class="out">/interface ethernet print where name=ether2</span>
 <span class="cmt"># Root cause: MTU mismatch. OSPF exchanges DBD packets that include the
-# MTU; a mismatch stalls the adjacency at Exchange. Match both ends.</span>
+# MTU; a mismatch stalls the adjacency at ExStart (7.24, tested). Match both ends.</span>
 <span class="pc">&gt;</span> <span class="out">/interface ethernet set ether2 mtu=1500</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-lab-troubleshooting/ui-ospf.webp" type="image/webp"><img src="assets/mikrotik-lab-troubleshooting/ui-ospf.png" alt="WinBox Routing OSPF, Neighbors tab: neighbor 10.10.99.2 in instance t3, area t3-bb, state ExStart, 2 state changes." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Routing → OSPF → <strong>Neighbors</strong> with one end of the link at MTU 1480 and the other at 1500: the neighbor sits in <strong>ExStart</strong> and stays there. In the lab it held for over 90 seconds and went Full within 30 s of matching the MTU.</figcaption>
+  </figure>
+
+  <p class="wb-only">The address is pingable the whole time; only the DBD exchange fails. That's why the ticket says the link is up.</p>
 
   <p class="section-num">04</p>
   <h2 class="section-title">Ticket #4 — "DHCP Stopped Working After a 'Small Change'"</h2>
@@ -265,7 +296,7 @@
     <ol>
       <li><strong>Work bottom-up</strong> — link → L2 (bridge/VLAN) → L3 → NAT/firewall → routing. A symptom names a layer; one command confirms it.</li>
       <li><strong>Bridge VLAN faults</strong> (missing member, wrong PVID) are the #1 "one VLAN is dead" cause — read <code>/interface bridge vlan print</code>.</li>
-      <li><strong>OSPF stuck at Exchange/Loading = MTU mismatch</strong>, nearly every time.</li>
+      <li><strong>OSPF stuck at ExStart = MTU mismatch</strong>, nearly every time.</li>
       <li><strong>DHCP bound to a port instead of the bridge</strong> is the classic "stopped after a change" bug.</li>
       <li><strong>FastTrack bypasses later rules</strong> — a new filter that "does nothing" is often flows skipping it on the fast path; check counters and flush connections.</li>
       <li><strong>Per-packet routing-marks split flows</strong> across WANs — always mark the connection first. And <strong>enabling bridge features can kill hardware offload</strong> — watch the H flag when CPU spikes.</li>
