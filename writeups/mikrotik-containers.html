@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -165,6 +179,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">The Security Gate — Package &amp; Device-Mode</h2>
   <p class="section-thesis"><em>Containers are powerful enough that MikroTik gates them behind an explicit, physically-confirmed opt-in. This is deliberate: a container is arbitrary code on your router.</em></p>
@@ -204,6 +226,13 @@
     out-interface-list=WAN action=masquerade</span></pre>
   </div>
 
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-containers/ui-veth.webp" type="image/webp"><img src="assets/mikrotik-containers/ui-veth.png" alt="WinBox Interface veth-pihole dialog: type VETH, Address 172.19.0.2/24, Gateway 172.19.0.1, DHCP unticked." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Interfaces → <strong>VETH</strong> → veth-pihole: the container's side of the pair. <em>Address</em> 172.19.0.2/24 is what Pi-hole will answer on; <em>Gateway</em> 172.19.0.1 is the router's address on the <em>containers</em> bridge.</figcaption>
+  </figure>
+
+  <p class="wb-only">The VETH tab, and the Container menu, only appear once the <code>container</code> package is installed.</p>
+
   <p class="section-num">03</p>
   <h2 class="section-title">Pull, Configure, Run</h2>
   <p class="section-thesis"><em>Point the registry, set environment and mounts, add the container against the veth, and start it. Pi-hole makes a good first target — DNS ad-blocking for the whole site, hosted on the router.</em></p>
@@ -213,18 +242,25 @@
 <span class="pc">&gt;</span> <span class="out">/container config set registry-url=https://registry-1.docker.io tmpdir=disk1/pull</span>
 
 <span class="cmt"># Env vars and a persistent mount (so config survives a container rebuild).</span>
-<span class="pc">&gt;</span> <span class="out">/container envs add name=ph-envs key=TZ value="Europe/Athens"</span>
-<span class="pc">&gt;</span> <span class="out">/container mounts add name=ph-etc src=disk1/pihole/etc dst=/etc/pihole</span>
+<span class="pc">&gt;</span> <span class="out">/container envs add list=ph-envs key=TZ value="Europe/Athens"</span>
+<span class="pc">&gt;</span> <span class="out">/container mounts add list=ph-etc src=disk1/pihole/etc dst=/etc/pihole</span>
 
 <span class="cmt"># Create the container against the veth, rooted on disk, then start it.</span>
 <span class="pc">&gt;</span> <span class="out">/container add remote-image=pihole/pihole:latest interface=veth-pihole \
-    root-dir=disk1/pihole/root envlist=ph-envs mounts=ph-etc \
+    root-dir=disk1/pihole/root envlists=ph-envs mountlists=ph-etc \
     logging=yes start-on-boot=yes</span>
 <span class="cmt"># status: extracting -> stopped</span>
 <span class="pc">&gt;</span> <span class="out">/container print</span>
 <span class="cmt"># -> running; point LAN DNS at 172.19.0.2</span>
 <span class="pc">&gt;</span> <span class="out">/container start [find]</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-containers/ui-mounts.webp" type="image/webp"><img src="assets/mikrotik-containers/ui-mounts.png" alt="WinBox Container window, Mounts tab: list ph-etc, src /pihole/etc, dst /etc/pihole, mode rw." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Container → <strong>Mounts</strong>: entries are grouped by <em>List</em>, and the container refers to the list. On 7.24 that is <code>list=</code> here and in Envs, and <code>mountlists=</code>/<code>envlists=</code> on the container; the Container tab's columns are literally <em>Mountlists</em> and <em>Envlists</em>.</figcaption>
+  </figure>
+
+  <p class="wb-only">In the lab, <code>disk1/</code> was dropped from the paths (a CHR has no USB disk), which is why src reads <em>/pihole/etc</em>.</p>
 
   <p class="section-num">04</p>
   <h2 class="section-title">Persistence, Limits &amp; the Reality Check <span class="safe-badge">Safe to Run</span></h2>
