@@ -84,7 +84,7 @@
   .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
   .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
   .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
-  html[data-view="winbox"] .term-wrap{display:none;}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
   html[data-view="terminal"] .ui-shot{display:none;}
   html[data-view="winbox"] .term-only{display:none;}
   html[data-view="terminal"] .wb-only{display:none;}
@@ -347,10 +347,10 @@
 <span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple add \</span>
 <span class="out">    name="guest-pool" \</span>
 <span class="out">    target=192.168.30.0/24 \</span>
-<span class="out">    max-limit=50M/20M \</span>
+<span class="out">    max-limit=20M/50M \</span>
 <span class="out">    comment="Guest WiFi VLAN 30 — total pool"</span>
-<span class="cmt"># max-limit=download/upload (πρόσεξε: πρώτα download, μετά upload)
-# 50M/20M = 50 Mbps download, 20 Mbps upload ceiling για ΟΛΟΥΣ τους επισκέπτες μαζί.</span></pre>
+<span class="cmt"># max-limit=upload/download, από την πλευρά του target: πρώτα το upload.
+# 20M/50M = όριο 20 Mbps upload, 50 Mbps download για ΟΛΟΥΣ τους επισκέπτες μαζί.</span></pre>
   </div>
 
   <h3 class="sub">Cap ανα Client με Burst</h3>
@@ -358,34 +358,31 @@
 
   <div class="term-wrap">
     <span class="term-label">RouterOS — Simple Queue: cap ανα client με burst</span>
-    <pre class="term"><span class="cmt"># Cap ανά επισκέπτη: 10 Mbps down / 5 Mbps up σταθερό
-# Burst: 20 Mbps για τα πρώτα 10 δευτερόλεπτα (κάνει τις σελίδες να νιώθονται γρήγορες)</span>
-<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple add \</span>
-<span class="out">    name="guest-per-client" \</span>
-<span class="out">    target=192.168.30.0/24 \</span>
-<span class="out">    max-limit=10M/5M \</span>
-<span class="out">    burst-limit=20M/10M \</span>
-<span class="out">    burst-threshold=8M/4M \</span>
-<span class="out">    burst-time=10s/10s \</span>
-<span class="out">    queue=pcq-download-default/pcq-upload-default \</span>
-<span class="out">    comment="Guest per-client PCQ cap"</span>
-<span class="cmt"># burst-limit: μέγιστη ταχύτητα κατά το burst
-# burst-threshold: μόλις ο σταθερός ρυθμός ξεπεράσει αυτό, το burst σταματά
-# burst-time: παράθυρο burst σε δευτερόλεπτα
-# queue=pcq-*: χρησιμοποίησε PCQ για δίκαιο μοίρασμα ανά IP μέσα στον κανόνα</span>
+    <pre class="term"><span class="cmt"># Cap ανά επισκέπτη: 5 Mbps up / 10 Mbps down, με burst στα 10 / 20.
+# Το PCQ δίνει σε κάθε IP δική του υπο-ουρά· το pcq-rate είναι το όριο της καθεμιάς.</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue type add name="pcq-guest-up" kind=pcq \</span>
+<span class="out">    pcq-classifier=src-address pcq-rate=5M \</span>
+<span class="out">    pcq-burst-rate=10M pcq-burst-threshold=4M pcq-burst-time=10s</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue type add name="pcq-guest-down" kind=pcq \</span>
+<span class="out">    pcq-classifier=dst-address pcq-rate=10M \</span>
+<span class="out">    pcq-burst-rate=20M pcq-burst-threshold=8M pcq-burst-time=10s</span>
 
-<span class="cmt"># Επαλήθευσε ότι η ουρά είναι ενεργή και μετράει bytes:</span>
-<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple print stats</span>
-<span class="out"> NAME             RATE         PACKET-RATE  QUEUED-BYTES  DROPPED
- guest-pool       12.4 Mbps    1823         0 B           0
- guest-per-client 1.2 Mbps     183          0 B           0</span>
-<span class="cmt"># Το RATE δείχνει τρέχον throughput. DROPPED > 0 σημαίνει ότι η διαμόρφωση είναι ενεργή.
-# Αν RATE = 0 και περιμένεις κίνηση: έλεγξε την κατεύθυνση interface.</span></pre>
+<span class="cmt"># Σύνδεσέ τους στην ουρά του pool: πρώτα ο τύπος upload, μετά ο download.</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple set [find name="guest-pool"] \</span>
+<span class="out">    queue=pcq-guest-up/pcq-guest-down</span>
+<span class="cmt"># Μην προσθέσεις δεύτερη simple queue στο ίδιο subnet γι' αυτό: κερδίζει
+# το πρώτο ταίριασμα, οπότε δεν θα έβλεπε ποτέ πακέτο.</span>
+
+<span class="cmt"># Επαλήθευση: τα bytes= και dropped= είναι upload/download, και το pcq-queues=
+# είναι πόσοι clients είναι ενεργοί τώρα σε κάθε κατεύθυνση.</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple print stats where name="guest-pool"</span>
+<span class="cmt"># dropped πάνω από 0 σημαίνει ότι το shaping δουλεύει. Αν τα bytes μένουν 0,
+# το target είναι λάθος ή το FastTrack παρακάμπτει την ουρά.</span></pre>
   </div>
 
   <figure class="ui-shot">
-    <picture><source srcset="assets/mikrotik-qos/ui-simplequeue.webp" type="image/webp"><img src="assets/mikrotik-qos/ui-simplequeue.png" alt="WinBox Queues Simple Queues tab: guest-pool capping VLAN 30 and a per-client PCQ queue with burst." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>Queues → Simple Queues — το guest-pool καπάρει όλο το subnet του VLAN 30· το guest-per-client προσθέτει per-IP PCQ cap με burst.</figcaption>
+    <picture><source srcset="assets/mikrotik-qos/ui-simplequeue.webp" type="image/webp"><img src="assets/mikrotik-qos/ui-simplequeue.png" alt="WinBox Queues, καρτέλα Simple Queues: guest-pool στο VLAN 30, Upload Max Limit 20M, Download Max Limit 50M." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Queues → Simple Queues — το guest-pool καπάρει όλο το subnet του VLAN 30 στα 20M up / 50M down· οι τίτλοι των στηλών επιβεβαιώνουν τη σειρά. Το όριο ανά επισκέπτη βρίσκεται στους δύο PCQ τύπους του.</figcaption>
   </figure>
 
   <div class="callout gotcha">
@@ -535,7 +532,7 @@
   </div>
 
   <h3 class="sub">Βημα 1 — Δημιουργησε Τυπους Ουρας PCQ</h3>
-  <p>Το PCQ (Per-Connection Queue) μοιράζει αυτόματα ένα pool bandwidth εξίσου ανάμεσα σε ενεργούς clients. Το RouterOS έρχεται με δύο default τύπους PCQ (<code>pcq-download-default</code> και <code>pcq-upload-default</code>). Για την ουρά επισκεπτών τους χρησιμοποιούμε απευθείας — κάθε μοναδικό destination IP (download) ή source IP (upload) παίρνει αυτόματα ίσο μερίδιο του pool.</p>
+  <p>Το PCQ (Per-Connection Queue) μοιράζει αυτόματα ένα pool bandwidth εξίσου ανάμεσα σε ενεργούς clients. Το RouterOS έρχεται με δύο default τύπους PCQ (<code>pcq-download-default</code> και <code>pcq-upload-default</code>). Τα defaults απλώς μοιράζουν εξίσου το pool· το custom ζευγάρι από την ενότητα 02 βάζει και όριο σε κάθε client. Και στα δύο, κάθε μοναδικό destination IP (download) ή source IP (upload) παίρνει αυτόματα ίσο μερίδιο του pool.</p>
 
   <div class="term-wrap">
     <span class="term-label">RouterOS — επαληθευσε η δημιουργησε τυπους ουρας PCQ</span>
@@ -551,24 +548,18 @@
 # classifier=dst-address = διαχωρισμός κατά το ποιος δέχεται (download)
 # Αυτά τα defaults είναι αρκετά. Μπορείς να δημιουργήσεις custom αν χρειαστεί.</span>
 
-<span class="cmt"># Προαιρετικό: δημιούργησε ένα custom PCQ με όριο rate-ανά-client</span>
-<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue type add \</span>
-<span class="out">    name="pcq-guest-down" \</span>
-<span class="out">    kind=pcq \</span>
-<span class="out">    pcq-classifier=dst-address \</span>
-<span class="out">    pcq-rate=10M \</span>
-<span class="out">    pcq-burst-rate=20M \</span>
-<span class="out">    pcq-burst-threshold=8M \</span>
-<span class="out">    pcq-burst-time=10s</span>
+<span class="cmt"># Οι δύο custom τύποι από την ενότητα 02 προσθέτουν όριο ανά client:</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue type print where name~"pcq-guest"</span>
 <span class="cmt"># pcq-rate=10M: κάθε μεμονωμένος client έχει cap στα 10 Mbps download.
 # Η ουρά pool (50M) και το cap ανά client (10M) δουλεύουν μαζί:
 # 5 επισκέπτες = 10M ο καθένας = 50M σύνολο = το pool κορεσμένο.
-# 3 επισκέπτες = το αχρησιμοποίητο bandwidth του pool μοιράζεται εξίσου.</span></pre>
+# 3 επισκέπτες = 10M ο καθένας = 30M· τα άλλα 20M μένουν ελεύθερα. Για σκέτο
+# μοίρασμα χωρίς όριο ανά client, βάλε pcq-rate=0.</span></pre>
   </div>
 
   <figure class="ui-shot">
     <picture><source srcset="assets/mikrotik-qos/ui-queuetypes.webp" type="image/webp"><img src="assets/mikrotik-qos/ui-queuetypes.png" alt="WinBox Queues Queue Types tab: the built-in PCQ types plus a custom pcq-guest-down." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>Queues → Queue Types — οι ενσωματωμένοι PCQ τύποι συν ο custom pcq-guest-down (10 Mbps ανά client).</figcaption>
+    <figcaption>Queues → Queue Types — οι ενσωματωμένοι PCQ τύποι συν οι custom pcq-guest-up (5 Mbps ανά client) και pcq-guest-down (10 Mbps ανά client).</figcaption>
   </figure>
 
   <h3 class="sub">Βημα 2 — Χτισε το Queue Tree</h3>
@@ -602,7 +593,7 @@
 <span class="out">    packet-mark=guest-traffic \</span>
 <span class="out">    max-limit=50M \</span>
 <span class="out">    priority=3 \</span>
-<span class="out">    queue=pcq-guest-down \</span>
+<span class="out">    queue=pcq-guest-up \</span>
 <span class="out">    comment="Guest VLAN 30 — PCQ fair-share per client"</span>
 
 <span class="cmt"># ── CHILD 3: IoT — priority 8, hard cap 10 Mbps ──────────────────────────</span>

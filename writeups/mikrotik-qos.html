@@ -83,7 +83,7 @@
   .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
   .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
   .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
-  html[data-view="winbox"] .term-wrap{display:none;}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
   html[data-view="terminal"] .ui-shot{display:none;}
   html[data-view="winbox"] .term-only{display:none;}
   html[data-view="terminal"] .wb-only{display:none;}
@@ -359,10 +359,10 @@
 <span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple add \</span>
 <span class="out">    name="guest-pool" \</span>
 <span class="out">    target=192.168.30.0/24 \</span>
-<span class="out">    max-limit=50M/20M \</span>
+<span class="out">    max-limit=20M/50M \</span>
 <span class="out">    comment="Guest WiFi VLAN 30 — total pool"</span>
-<span class="cmt"># max-limit=download/upload (note: download first, then upload)
-# 50M/20M = 50 Mbps download, 20 Mbps upload ceiling for ALL guests combined.</span></pre>
+<span class="cmt"># max-limit=upload/download, seen from the target: upload first.
+# 20M/50M = 20 Mbps upload, 50 Mbps download ceiling for ALL guests combined.</span></pre>
   </div>
 
   <h3 class="sub">Per-Client Cap with Burst</h3>
@@ -370,34 +370,31 @@
 
   <div class="term-wrap">
     <span class="term-label">RouterOS — Simple Queue: per-client cap with burst</span>
-    <pre class="term"><span class="cmt"># Per-guest cap: 10 Mbps down / 5 Mbps up sustained
-# Burst: 20 Mbps for the first 10 seconds (makes pages feel fast)</span>
-<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple add \</span>
-<span class="out">    name="guest-per-client" \</span>
-<span class="out">    target=192.168.30.0/24 \</span>
-<span class="out">    max-limit=10M/5M \</span>
-<span class="out">    burst-limit=20M/10M \</span>
-<span class="out">    burst-threshold=8M/4M \</span>
-<span class="out">    burst-time=10s/10s \</span>
-<span class="out">    queue=pcq-download-default/pcq-upload-default \</span>
-<span class="out">    comment="Guest per-client PCQ cap"</span>
-<span class="cmt"># burst-limit: max speed during burst
-# burst-threshold: once sustained rate exceeds this, burst stops
-# burst-time: burst window in seconds
-# queue=pcq-*: use PCQ for fair per-IP sharing within the rule</span>
+    <pre class="term"><span class="cmt"># Per-guest cap: 5 Mbps up / 10 Mbps down, bursting to 10 / 20.
+# PCQ gives each client IP its own sub-queue; pcq-rate is the cap on each one.</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue type add name="pcq-guest-up" kind=pcq \</span>
+<span class="out">    pcq-classifier=src-address pcq-rate=5M \</span>
+<span class="out">    pcq-burst-rate=10M pcq-burst-threshold=4M pcq-burst-time=10s</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue type add name="pcq-guest-down" kind=pcq \</span>
+<span class="out">    pcq-classifier=dst-address pcq-rate=10M \</span>
+<span class="out">    pcq-burst-rate=20M pcq-burst-threshold=8M pcq-burst-time=10s</span>
 
-<span class="cmt"># Verify queue is active and counting bytes:</span>
-<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple print stats</span>
-<span class="out"> NAME             RATE         PACKET-RATE  QUEUED-BYTES  DROPPED
- guest-pool       12.4 Mbps    1823         0 B           0
- guest-per-client 1.2 Mbps     183          0 B           0</span>
-<span class="cmt"># RATE shows current throughput. DROPPED > 0 means shaping is active.
-# If RATE = 0 and you expect traffic: check interface direction.</span></pre>
+<span class="cmt"># Attach them to the pool queue: upload type first, then download.</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple set [find name="guest-pool"] \</span>
+<span class="out">    queue=pcq-guest-up/pcq-guest-down</span>
+<span class="cmt"># Don't add a second simple queue on the same subnet for this: the first
+# match wins, so it would never see a packet.</span>
+
+<span class="cmt"># Verify: bytes= and dropped= are upload/download, and pcq-queues=
+# is the number of clients active right now in each direction.</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple print stats where name="guest-pool"</span>
+<span class="cmt"># dropped above 0 means shaping is active. If bytes stay at 0, the target
+# is wrong or FastTrack is bypassing the queue.</span></pre>
   </div>
 
   <figure class="ui-shot">
-    <picture><source srcset="assets/mikrotik-qos/ui-simplequeue.webp" type="image/webp"><img src="assets/mikrotik-qos/ui-simplequeue.png" alt="WinBox Queues Simple Queues tab: guest-pool capping VLAN 30 and a per-client PCQ queue with burst." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>Queues → Simple Queues — guest-pool caps the whole VLAN 30 subnet; guest-per-client adds a per-IP PCQ cap with burst.</figcaption>
+    <picture><source srcset="assets/mikrotik-qos/ui-simplequeue.webp" type="image/webp"><img src="assets/mikrotik-qos/ui-simplequeue.png" alt="WinBox Queues, Simple Queues tab: guest-pool on VLAN 30, Upload Max Limit 20M, Download Max Limit 50M." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Queues → Simple Queues — guest-pool caps the whole VLAN 30 subnet at 20M up / 50M down; the column titles confirm the order. The per-guest cap lives in its two PCQ queue types.</figcaption>
   </figure>
 
   <div class="callout gotcha">
@@ -547,7 +544,7 @@
   </div>
 
   <h3 class="sub">Step 1 — Create PCQ Queue Types</h3>
-  <p>PCQ (Per-Connection Queue) automatically divides a bandwidth pool equally among active clients. RouterOS ships with two default PCQ types (<code>pcq-download-default</code> and <code>pcq-upload-default</code>). For the guest queue we use these directly — each unique destination IP (download) or source IP (upload) gets an equal share of the pool automatically.</p>
+  <p>PCQ (Per-Connection Queue) automatically divides a bandwidth pool equally among active clients. RouterOS ships with two default PCQ types (<code>pcq-download-default</code> and <code>pcq-upload-default</code>). The defaults only share the pool evenly; the custom pair from section 02 also caps each client. In both, each unique destination IP (download) or source IP (upload) gets an equal share of the pool automatically.</p>
 
   <div class="term-wrap">
     <span class="term-label">RouterOS — verify or create PCQ queue types</span>
@@ -563,24 +560,18 @@
 # classifier=dst-address = split by who's receiving (download)
 # These defaults are sufficient. You can create custom ones if needed.</span>
 
-<span class="cmt"># Optional: create a custom PCQ with rate-per-client limit</span>
-<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue type add \</span>
-<span class="out">    name="pcq-guest-down" \</span>
-<span class="out">    kind=pcq \</span>
-<span class="out">    pcq-classifier=dst-address \</span>
-<span class="out">    pcq-rate=10M \</span>
-<span class="out">    pcq-burst-rate=20M \</span>
-<span class="out">    pcq-burst-threshold=8M \</span>
-<span class="out">    pcq-burst-time=10s</span>
+<span class="cmt"># The two custom types from section 02 add a rate cap per client:</span>
+<span class="pc">[admin@MikroTik] ></span> <span class="out">/queue type print where name~"pcq-guest"</span>
 <span class="cmt"># pcq-rate=10M: each individual client is capped at 10 Mbps download.
 # The pool queue (50M) and per-client cap (10M) work together:
 # 5 guests = 10M each = 50M total = pool saturated.
-# 3 guests = pool unused bandwidth distributed equally.</span></pre>
+# 3 guests = 10M each = 30M; the other 20M stays free. For pure sharing
+# with no per-client cap, use pcq-rate=0.</span></pre>
   </div>
 
   <figure class="ui-shot">
     <picture><source srcset="assets/mikrotik-qos/ui-queuetypes.webp" type="image/webp"><img src="assets/mikrotik-qos/ui-queuetypes.png" alt="WinBox Queues Queue Types tab: the built-in PCQ types plus a custom pcq-guest-down." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>Queues → Queue Types — the built-in PCQ types plus the custom pcq-guest-down (10 Mbps per client).</figcaption>
+    <figcaption>Queues → Queue Types — the built-in PCQ types plus the custom pcq-guest-up (5 Mbps per client) and pcq-guest-down (10 Mbps per client).</figcaption>
   </figure>
 
   <h3 class="sub">Step 2 — Build the Queue Tree</h3>
@@ -614,7 +605,7 @@
 <span class="out">    packet-mark=guest-traffic \</span>
 <span class="out">    max-limit=50M \</span>
 <span class="out">    priority=3 \</span>
-<span class="out">    queue=pcq-guest-down \</span>
+<span class="out">    queue=pcq-guest-up \</span>
 <span class="out">    comment="Guest VLAN 30 — PCQ fair-share per client"</span>
 
 <span class="cmt"># ── CHILD 3: IoT — priority 8, 10 Mbps hard cap ─────────────────────────</span>
