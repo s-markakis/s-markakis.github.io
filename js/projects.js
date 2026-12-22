@@ -11,9 +11,11 @@ const LANG_COLORS = {
 };
 
 const EXCLUDE = ['SP1R4', 's-markakis', 's-markakis.github.io'];
-const FEATURED = ['plexus-network-planner', 'BackupHandler', 'PhantomTrap', 'Qsafe', 'hashcracker', 'sentrynotch'];
+const FEATURED = ['plexus-network-planner', 'ferrule', 'router-backup-orchestrator', 'CMDR', 'PhantomTrap', 'Qsafe'];
 
 const FALLBACK_REPOS = [
+  { name: 'ferrule', description: "A network engineer's terminal — serial, SSH, and local shells in one window.", language: 'TypeScript', stargazers_count: 0, forks_count: 0, html_url: 'https://github.com/s-markakis/ferrule', topics: [] },
+  { name: 'router-backup-orchestrator', description: 'Encrypted, deduplicated config backups for MikroTik, Cisco IOS and UniFi fleets — scheduling, diff, safe restore, and config compliance audit.', language: 'Python', stargazers_count: 0, forks_count: 0, html_url: 'https://github.com/s-markakis/router-backup-orchestrator', topics: ['backup', 'cisco', 'mikrotik', 'netdevops', 'network-automation', 'python', 'routeros', 'ssh'] },
   { name: 'BackupHandler', description: 'Backup solution with local/SSH/S3/MySQL support, Tailscale VPN, system snapshots for OS rebuild, AES-256 encryption, dedup, scheduling, and Telegram notifications', language: 'Python', stargazers_count: 0, forks_count: 0, html_url: 'https://github.com/s-markakis/BackupHandler', topics: ['automation', 'backup', 'encryption', 'linux', 'python', 'restore', 'sftp', 'snapshot', 'ssh', 'sysadmin', 'tailscale', 'telegram'] },
   { name: 'PhantomTrap', description: 'High-interaction honeypot framework with behavioral fingerprinting, campaign detection, and real-time dashboard', language: 'Python', stargazers_count: 0, forks_count: 0, html_url: 'https://github.com/s-markakis/PhantomTrap', topics: ['blue-team', 'cybersecurity', 'dashboard', 'honeypot', 'network-security', 'python', 'security', 'threat-intelligence'] },
   { name: 'Qsafe', description: 'Post-quantum file encryption tool using Kyber1024 + AES-256-GCM', language: 'C', stargazers_count: 0, forks_count: 0, html_url: 'https://github.com/s-markakis/Qsafe', topics: ['aes-256', 'c', 'cryptography', 'encryption', 'kyber', 'post-quantum', 'quantum-resistant', 'security'] },
