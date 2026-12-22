@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -212,6 +226,14 @@
     </svg>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">The Hub — One Interface, a Peer per Spoke</h2>
   <p class="section-thesis"><em>A single WireGuard interface on the hub, an overlay subnet, and one peer entry per branch. The hub is the only device that grows as you add sites — one line each.</em></p>
@@ -230,6 +252,13 @@
 add interface=wg-hub public-key="&lt;spokeB-pub&gt;" \
     allowed-address=172.16.0.12/32,10.20.0.0/24 comment="Branch-B"</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dmvpn/ui-peer.webp" type="image/webp"><img src="assets/mikrotik-dmvpn/ui-peer.png" alt="WinBox WireGuard Peer Branch-A on the hub: interface wg-hub, allowed addresses 172.16.0.11/32 and 10.10.0.0/24, no endpoint configured, current endpoint 10.10.99.2 port 13231, last handshake 1m22s." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>WireGuard → <strong>Peers</strong> → Branch-A on the lab hub: the two <em>Allowed Address</em> entries, no Endpoint, yet a <em>Current Endpoint</em> and a recent <em>Last Handshake</em>. The spoke dialled in, so the hub learned where it is.</figcaption>
+  </figure>
+
+  <p class="wb-only">The key shown is the lab spoke's public key; generated on a throwaway router.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — allowed-address Is Routing, Not a Filter</span>
     <p>The single biggest WireGuard confusion, and it bites hardest in hub-and-spoke. <code>allowed-address</code> on a peer does two things: it decides which source IPs are accepted <em>from</em> that peer, and — crucially — it's the <strong>cryptokey routing table</strong> that decides which destinations get sent <em>to</em> that peer. On the hub, each spoke peer must list that spoke's LAN so the hub sends branch traffic down the right tunnel. Overlap two peers' allowed-addresses and traffic goes to whichever WireGuard picks — a silent black hole. Keep them disjoint and specific.</p>
@@ -266,8 +295,25 @@ add interface=wg-hub public-key="&lt;spokeB-pub&gt;" \
 <span class="pc">/routing ospf area</span> <span class="out">add name=backbone area-id=0.0.0.0 instance=v7</span>
 <span class="pc">/routing ospf interface-template</span>
 <span class="out">add interfaces=wg-spoke area=backbone type=ptmp cost=10</span>
-<span class="cmt"># ptmp (point-to-multipoint) suits a hub with many spokes on one subnet.</span></pre>
+<span class="cmt"># advertise the branch LAN, don't peer on it</span>
+<span class="out">add interfaces=bridge-lan area=backbone passive</span>
+<span class="cmt"># ptmp (point-to-multipoint) suits a hub with many spokes on one subnet.
+
+# HUB: the same, on wg-hub. WireGuard carries no multicast: hellos to
+# 224.0.0.5 match no peer and are dropped, so no adjacency ever forms
+# (tested, 7.24). List each spoke as a unicast neighbour, on the hub only,
+# one line next to the peer you add anyway:</span>
+<span class="pc">/routing ospf static-neighbor</span>
+<span class="out">add address=172.16.0.11%wg-hub area=backbone
+add address=172.16.0.12%wg-hub area=backbone</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dmvpn/ui-ospf.webp" type="image/webp"><img src="assets/mikrotik-dmvpn/ui-ospf.png" alt="WinBox Routing OSPF Neighbors on the hub: neighbour 172.16.0.11 in backbone, state Full." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>OSPF → <strong>Neighbors</strong> on the hub, with the static neighbour in place: Branch-A is Full, and each side learned the other's LAN (10.10.0.0/24 and 10.30.0.0/24 on the lab). Without the static neighbour this list stayed empty for over two minutes, even though pings across the tunnel worked.</figcaption>
+  </figure>
+
+  <p class="wb-only">The unicast neighbours go under OSPF → <strong>Static Neighbors</strong>, with the address written as <code>172.16.0.11%wg-hub</code>.</p>
   <div class="callout defender">
     <span class="callout-label">💡 Want Direct Spoke-to-Spoke? Add the Peers</span>
     <p>If two branches exchange heavy traffic and the hairpin hurts, WireGuard makes a direct path trivial — add each other as a <strong>peer</strong> on both spokes (their overlay IP + LAN, and an endpoint if both have public IPs). That's a manual mesh edge, not DMVPN's automatic on-demand tunnel, but it's a two-line fix for the specific pairs that need it. For sites behind NAT with no public IP, direct spoke-to-spoke isn't reliably possible without a relay — which is exactly why the hub model is the sane default. Right tool, honest limits.</p>
