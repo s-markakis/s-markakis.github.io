@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -87,8 +87,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -198,6 +212,14 @@
     </svg>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">The Transparent Bridge</h2>
   <p class="section-thesis"><em>Two ports, one bridge, no IP. The point is that the MikroTik forwards the link like a wire and announces nothing — so the switches on either side never know it's there.</em></p>
@@ -214,11 +236,24 @@
 <span class="cmt"># discovery + management pinned OFF the tapped path (use a separate mgmt port).</span>
 <span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/wifi/disable [find]</span>
 <span class="pc">[admin@tap] &gt;</span> <span class="out">/ip/neighbor/discovery-settings/set discover-interface-list=none</span>
-<span class="pc">[admin@tap] &gt;</span> <span class="out">/tool/mac-server/set allowed-interface-list=none</span></pre>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/tool/mac-server/set allowed-interface-list=none</span>
+<span class="cmt"># MAC-WinBox and MAC ping are separate switches: the line above leaves them on.</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/tool/mac-server/mac-winbox/set allowed-interface-list=none</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/tool/mac-server/ping/set enabled=no</span>
+<span class="cmt"># No IPv4 is not "no IP": the bridge still gets an fe80:: link-local and sends</span>
+<span class="cmt"># DAD/ND frames out both tapped ports at every link-up (tested, 7.24).</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/ipv6/settings/set disable-link-local-address=yes</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-inline-tap/ui-ports.webp" type="image/webp"><img src="assets/mikrotik-inline-tap/ui-ports.png" alt="WinBox Bridge Ports tab: ether2 and ether5 are members of bridge tap, no horizon, not trusted, PVID 1." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Bridge → <strong>Ports</strong> with the block loaded: two members of <em>tap</em> and nothing else. The lab CHR uses ether2 and ether5 in place of ether1/ether2. A CHR has no switch chip, so the <em>H</em> (hardware offload) flag you'd see on a hAP or CRS isn't there.</figcaption>
+  </figure>
+
+  <p class="wb-only">The Bridge tab shows <em>tap</em> with no IP anywhere in IP → Addresses, and after the last line, none in IPv6 → Addresses either.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — A Bridge IP or MNDP Gives You Away</span>
-    <p>The instant you put an IP on the <code>tap</code> bridge, the box answers ARP and shows up as a hop — not transparent any more. Likewise RouterOS runs <strong>MNDP</strong> (MikroTik's neighbour discovery) and can emit DHCP/LLDP by default; any of those puts a frame onto the wire with your MAC on it, which a switch's MAC table — or a watchful defender — will notice. Keep <em>all</em> management on a fourth port with its own subnet, and verify the tapped ports are emitting nothing with a quick capture before you trust the tap to be quiet.</p>
+    <p>The instant you put an IP on the <code>tap</code> bridge, the box answers ARP and shows up as a hop — not transparent any more. Likewise RouterOS runs <strong>MNDP</strong> (MikroTik's neighbour discovery) and can emit DHCP/LLDP by default, and so does IPv6: with no address configured the bridge still takes an <code>fe80::</code> link-local, and in the lab each link-up sent about fifteen frames out of each tapped port until <code>disable-link-local-address=yes</code> took it to zero. Any of those puts a frame onto the wire with your MAC on it, which a switch's MAC table — or a watchful defender — will notice. Keep <em>all</em> management on a fourth port with its own subnet, and verify the tapped ports are emitting nothing with a quick capture before you trust the tap to be quiet.</p>
   </div>
 
   <p class="section-num">02</p>
@@ -231,6 +266,13 @@
 <span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/ethernet/switch/set switch1 \</span>
 <span class="pc"></span> <span class="out">    mirror-source=ether1 mirror-target=ether3</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-inline-tap/ui-ipv6.webp" type="image/webp"><img src="assets/mikrotik-inline-tap/ui-ipv6.png" alt="WinBox IPv6 Settings dialog: Disable IPv6 unticked, Disable Link-Local Address ticked." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IPv6 → <strong>Settings</strong>: <em>Disable Link-Local Address</em> ticked. Before it, bouncing the bridge sent 15–16 frames out of each tapped port; after it, the tx counters stayed at <strong>0</strong>.</figcaption>
+  </figure>
+
+  <p class="wb-only">It's box-wide, which is fine for a dedicated tap: manage it over IPv4 on the separate port.</p>
   <p>The mirror mechanics — switch-chip vs. CPU, <code>/tool sniffer</code> filters, and streaming into Wireshark over TZSP — are the same ones from <a href="mikrotik-sniffer-mirror.html">Packet Sniffer &amp; Port Mirror</a>; the only new thing here is that the source port is one leg of an in-path bridge instead of an access port you administer.</p>
   <div class="callout defender">
     <span class="callout-label">💡 Pro Tip — Filter the Mirror So You Don't Overflow It</span>
@@ -283,6 +325,8 @@
 <span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/ethernet/switch/print</span>
 <span class="cmt"># NO address on the tap bridge</span>
 <span class="pc">[admin@tap] &gt;</span> <span class="out">/ip/address/print</span>
+<span class="cmt"># and no IPv6 either: the tap bridge must not appear here</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/ipv6/address/print</span>
 <span class="cmt"># On the capture box: tcpdump -i eth1 -c 5 — both switches' traffic appears.</span>
 <span class="cmt"># And prove silence: capture should show ZERO frames sourced from our MACs.</span></pre>
   </div>
@@ -294,7 +338,7 @@
   <div class="takeaways">
     <p class="takeaways-title">Takeaways</p>
     <ol>
-      <li><strong>A tap is a transparent bridge:</strong> two ports bridged, <code>protocol-mode=none</code>, no IP, radios off, discovery and management kept off the tapped path.</li>
+      <li><strong>A tap is a transparent bridge:</strong> two ports bridged, <code>protocol-mode=none</code>, no IP (IPv6 link-local included), radios off, discovery and every management service, MAC-WinBox too, kept off the tapped path.</li>
       <li><strong>Copy in hardware</strong> with a switch-chip mirror (source + target on the same chip) so the box keeps up at line rate; mirroring one bridged port catches both directions.</li>
       <li><strong>Filter the mirror</strong> when the link is busy, or a 1&nbsp;Gbps mirror port drops frames a 2&nbsp;Gbps full-duplex link overruns.</li>
       <li><strong>Keep the capture box silent too</strong> — a no-IP promiscuous NIC, management on a separate uplink, Zeek for analysis.</li>
