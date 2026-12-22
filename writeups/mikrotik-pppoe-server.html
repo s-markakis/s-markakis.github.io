@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -87,8 +87,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -156,6 +170,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Pool, Profile, Server</h2>
   <p class="section-thesis"><em>Build the address pool, then a profile that ties local gateway + remote pool + DNS + rate-limit together, then bind the server to the interface the clients live on.</em></p>
@@ -174,6 +196,13 @@
     interface=bridge-lan default-profile=plan-50m \
     one-session-per-host=yes disabled=no</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-pppoe-server/ui-profile.webp" type="image/webp"><img src="assets/mikrotik-pppoe-server/ui-profile.png" alt="WinBox PPP Profile plan-50m, Limits tab: Rate Limit (rx/tx) 50M/50M, Only One yes." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>PPP → <strong>Profiles</strong> → plan-50m, <em>Limits</em> tab: the plan in two fields, 50M/50M and Only One. Local address, pool and DNS are on <em>General</em>; the MSS clamp is <em>Change TCP MSS</em> on <em>Protocols</em>.</figcaption>
+  </figure>
+
+  <p class="wb-only">The server itself is on the <strong>PPPoE Servers</strong> tab: service isp on bridge-lan, default profile plan-50m.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — The Server Interface Is L2, and It's Not a DHCP Segment</span>
     <p>PPPoE discovery is a broadcast, so the server interface must be in the <strong>same broadcast domain</strong> as the clients — bind it to the LAN bridge/VLAN, not the WAN. And don't run a DHCP server for the same clients: a device either gets an address via DHCP <em>or</em> dials PPPoE, not both. If half your clients pull DHCP and half dial PPPoE on one segment, you'll chase ghosts. Pick one access model per segment.</p>
@@ -194,6 +223,13 @@
 <span class="cmt"># RADIUS can return Mikrotik-Rate-Limit per user, so the plan lives on the</span>
 <span class="cmt"># server and you never touch the router to change someone's speed.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-pppoe-server/ui-active.webp" type="image/webp"><img src="assets/mikrotik-pppoe-server/ui-active.png" alt="WinBox PPP Active Connections: room101, service pppoe, caller ID a MAC address, address 10.50.0.254, uptime under a minute." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>PPP → <strong>Active Connections</strong> after a lab router dialled in as <em>room101</em>: leased 10.50.0.254 from the pool. The session's <code>radius</code> property reads false, since room101 is a local secret; with RADIUS it turns true.</figcaption>
+  </figure>
+
+  <p class="wb-only">Kick a session by removing it here; the subscriber redials and picks up any profile change.</p>
   <div class="callout defender">
     <span class="callout-label">💡 Pro Tip — Let RADIUS Carry the Plan</span>
     <p>With local secrets, changing a subscriber's speed means editing the router. Return <code>Mikrotik-Rate-Limit = "100M/100M"</code> from RADIUS instead and an upgrade is a database change — the router just enforces whatever the server sends on the next session. Accounting (<code>interim-update</code>) then also gives you per-subscriber usage for billing or fair-use, straight out of the <a href="mikrotik-observability.html">accounting</a> stream.</p>
@@ -211,9 +247,17 @@
 <span class="cmt"># underlying L2 must carry 1508 ("baby jumbo"): raise the parent + bridge.</span>
 <span class="pc">/interface ethernet</span> <span class="out">set ether2 mtu=1508 l2mtu=1600</span>
 <span class="pc">/interface bridge</span> <span class="out">set bridge-lan mtu=1508</span>
-<span class="cmt"># then max-mtu=1500 on the pppoe session. If in doubt, just clamp MSS — it</span>
+<span class="cmt"># then max-mtu=1500 max-mru=1500 on the PPPoE server (there is no per-session
+# setting). If in doubt, just clamp MSS — it</span>
 <span class="cmt"># is the reliable, universally-compatible answer.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-pppoe-server/ui-mtu.webp" type="image/webp"><img src="assets/mikrotik-pppoe-server/ui-mtu.png" alt="WinBox PPP Interface tab: dynamic pppoe-room101 PPPoE Server Binding, Actual MTU 1492." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>PPP → <strong>Interface</strong>: each session is a dynamic <em>&lt;pppoe-room101&gt;</em> binding, and its Actual MTU is <strong>1492</strong>: 1500 minus the 8-byte PPPoE header. That's the gap the MSS clamp covers.</figcaption>
+  </figure>
+
+  <p class="wb-only"><em>Max MTU</em>/<em>Max MRU</em> live on the server entry (PPPoE Servers tab), not on a session.</p>
 
   <p class="section-num">04</p>
   <h2 class="section-title">Watch the Sessions <span class="safe-badge">Safe to Run</span></h2>
