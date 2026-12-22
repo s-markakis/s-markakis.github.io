@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -92,8 +92,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -189,6 +203,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Recon — Find the Management Ports <span class="safe-badge">Passive-ish</span></h2>
   <p class="section-thesis"><em>MikroTik has a giveaway fingerprint: Winbox on 8291 is almost unique to RouterOS, and the box often answers MNDP (the MikroTik discovery protocol) on the LAN, coughing up its identity and version.</em></p>
@@ -203,6 +225,13 @@
 <span class="out">  Identity: CoreRTR  Version: 6.42.11  Board: RB750  Platform: MikroTik</span>
 <span class="cmt"># Version tells you instantly whether known CVEs apply. Note it.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/attacking-mikrotik/ui-neighbors.webp" type="image/webp"><img src="assets/attacking-mikrotik/ui-neighbors.png" alt="WinBox IP Neighbors on the lab gateway: the switch seen on four interfaces, with identity SW, platform MikroTik, version 7.24.4 (stable) and board CHR, plus its IPv4 and IPv6 addresses and MAC." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>The defender's side of that capture: IP → <strong>Neighbors</strong> on the lab gateway lists everything the switch announces over MNDP. Identity, platform, exact version (7.24.4), board, MAC and addresses, on every VLAN it can see. Anyone on those segments reads the same thing.</figcaption>
+  </figure>
+
+  <p class="wb-only">Scope it under <em>Discovery Settings</em> (<code>discover-interface-list</code>), which is <em>all</em> by default.</p>
   <div class="callout defender">
     <span class="callout-label">◆ The Fix — Get Off the Internet</span>
     <p>8291/8728 should never be internet-facing. A default-drop <a href="mikrotik-hardening.html">input firewall</a> makes the recon above return nothing from the WAN, and scoping MNDP/discovery to trusted interfaces removes the on-LAN freebie. Microsoft's free <code>routeros-scanner</code> is a good way to audit your own fleet for exposure and indicators. You cannot be exploited on a port an attacker can't reach.</p>
@@ -248,6 +277,13 @@
   socks proxy                    -> an attacker's favourite pivot (see §05)</span>
 <span class="pc">$</span> <span class="out">nmap -p 2000,21,80,1080 --open 203.0.113.10</span>   <span class="cmt"># btest/ftp/www/socks</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/attacking-mikrotik/ui-btest.webp" type="image/webp"><img src="assets/attacking-mikrotik/ui-btest.png" alt="WinBox BTest Server Settings: Enabled and Authenticate ticked, allocate UDP ports from 2000, max sessions 100, IPv4 and IPv6 allowed networks empty." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Tools → <strong>BTest Server</strong> on a stock 7.24 router: <em>Enabled</em> and <em>Authenticate</em> are on by default, with no network restriction. Untick it if you don't use it, or fill <em>IPv4 allowed networks</em> (<code>allowed-addresses4</code>) to scope it.</figcaption>
+  </figure>
+
+  <p class="wb-only">Socks, by contrast, is off by default (<code>/ip socks</code>, port 1080). Finding it on means someone turned it on.</p>
   <div class="callout defender">
     <span class="callout-label">◆ The Fix — Turn Off What You Don't Run</span>
     <p><code>/tool bandwidth-server set enabled=no</code>, disable <code>www</code>/<code>ftp</code>, scope <code>mac-server</code> and discovery to trusted interfaces, and leave <code>romon</code> and the SOCKS proxy off unless you deliberately deploy them on a trusted segment. Every disabled service is one fewer thing an attacker can reach — the whole of <a href="mikrotik-hardening.html">Securing RouterOS §01/§04</a>.</p>
