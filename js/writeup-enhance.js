@@ -398,6 +398,8 @@
       .post-meta span.series-chip { color: #fff; }
       /* Alert boxes stay pale in dark mode, so bold text must keep the box's dark ink. */
       body.dark .alert strong { color: inherit; }
+      /* HTB posts, light mode: body text was #888880; use the other posts' --body colour. */
+      body:not(.dark) { --text: #5e5a52; }
       /* HTB code blocks, light mode: the greys were too faint on the grey background. */
       body:not(.dark) .terminal { --t-comment: #585650; --t-out: #45453f; }
       body:not(.dark) .terminal .term-body { color: var(--t-out); }
