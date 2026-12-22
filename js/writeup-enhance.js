@@ -388,6 +388,11 @@
       }
       [data-lightboxable] { cursor: zoom-in; }
 
+      /* Phones: long paths/identifiers in prose must wrap, not widen the page. */
+      @media (max-width: 600px) {
+        :not(pre, td, th) > code { overflow-wrap: anywhere; }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         .sp1r4-progress, .sp1r4-toc-panel, .sp1r4-copy-btn, .sp1r4-code-tools,
         .sp1r4-related-card, .sp1r4-share-btn, .sp1r4-series-end-card { transition: none !important; }
@@ -419,6 +424,26 @@
     style.id = 'sp1r4-enhance-style';
     style.textContent = css;
     document.head.appendChild(style);
+  }
+
+  // Shrink a heading whose longest word is wider than its column (Greek titles on phones).
+  function fitHeadings() {
+    document.querySelectorAll('h1, h2').forEach(h => {
+      h.style.fontSize = '';
+      const size = parseFloat(getComputedStyle(h).fontSize);
+      for (let s = size; h.scrollWidth > h.clientWidth && s > size / 2; s -= 1) {
+        h.style.fontSize = s - 1 + 'px';
+      }
+    });
+  }
+
+  function setupHeadingFit() {
+    fitHeadings();
+    if (document.fonts) document.fonts.ready.then(fitHeadings);
+    let width = window.innerWidth;
+    window.addEventListener('resize', () => {
+      if (window.innerWidth !== width) { width = window.innerWidth; fitHeadings(); }
+    });
   }
 
   // 1. Reading progress bar
@@ -985,6 +1010,7 @@
 
   function init() {
     injectStyles();
+    setupHeadingFit();
     setupProgress();
     setupTOC();
     setupImageLightbox();
