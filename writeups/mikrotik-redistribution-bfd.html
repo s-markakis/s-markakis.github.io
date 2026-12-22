@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -164,6 +178,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Redistribute — Toggle Plus a Filter Chain</h2>
   <p class="section-thesis"><em>Turn on redistribution per protocol, then let an output filter chain decide exactly which routes go, with what tag and metric. Never redistribute wide open.</em></p>
@@ -182,6 +204,13 @@ add chain=ospf-redist rule="reject"</span>
 <span class="pc">/routing ospf instance</span>
 <span class="out">set v7 redistribute=static,connected out-filter-chain=ospf-redist</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-redistribution-bfd/ui-instance.webp" type="image/webp"><img src="assets/mikrotik-redistribution-bfd/ui-instance.png" alt="WinBox Routing OSPF Instance v7: Redistribute connected and static ticked, Out Filter ospf-redist." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Routing → OSPF → <strong>Instances</strong> → v7 on the lab router: <em>Redistribute</em> ticks connected and static, and <em>Out Filter</em> points at the <code>ospf-redist</code> chain, which sets the type-1 metric and tag 111. Without the filter everything ticked would go out untagged.</figcaption>
+  </figure>
+
+  <p class="wb-only">The neighbouring lab router learned the test static 10.5.0.0/24 as an OSPF external through this.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — No Filter Chain = Redistribute Everything</span>
     <p>If you set <code>redistribute=</code> but forget the <code>out-filter-chain</code>, RouterOS injects <strong>every</strong> matching route with default attributes — the RouterOS equivalent of an IOS <code>redistribute</code> with no route-map. On a router that also learns routes from the other protocol, that's how you leak a full table into OSPF or create a loop. Treat the filter chain as mandatory, and end it with an explicit <code>reject</code> so only what you intended gets through. Same discipline, different syntax, as the Cisco route-map.</p>
@@ -202,6 +231,13 @@ add chain=bgp-to-ospf rule="accept"</span>
 <span class="out">set ISP-A output.redistribute=ospf output.filter-chain=bgp-out</span>
 <span class="cmt"># (and the reverse import filtered by bgp-to-ospf on the OSPF instance)</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-redistribution-bfd/ui-filters.webp" type="image/webp"><img src="assets/mikrotik-redistribution-bfd/ui-filters.png" alt="WinBox Routing Filters, Rule tab: ospf-redist sets ospf-ext-type type1, metric 50, tag 111 for dst-len<=24 then rejects; bgp-to-ospf rejects ospf-ext-tag==111 then accepts." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Routing → <strong>Filters</strong>: both chains side by side — <code>ospf-redist</code> stamps tag 111 on the way out, <code>bgp-to-ospf</code> refuses tag 111 on the way back. The tag is the whole loop guard.</figcaption>
+  </figure>
+
+  <p class="wb-only">Long rules are truncated in the list; double-click a rule to see the full string.</p>
   <div class="callout defender">
     <span class="callout-label">💡 Administrative Distance Exists Here Too</span>
     <p>RouterOS installs the route with the lowest <strong>distance</strong> when the same prefix is learned twice (connected 0, static 1, eBGP 20, OSPF 110, iBGP 200 — mirroring IOS). During mutual redistribution the redistributed copy can win over the native one and cause suboptimal paths or loops. Check with <code>/ip route print detail where dst-address=…</code> at each boundary, and set <code>distance=</code> on a route or protocol where you need the native path to win. Tag-and-reject plus a distance sanity-check is the safe recipe on either platform.</p>
@@ -226,6 +262,13 @@ add chain=bgp-to-ospf rule="accept"</span>
 <span class="cmt"># sessions up, negotiated timers</span>
 <span class="pc">/routing bfd session print</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-redistribution-bfd/ui-bfd.webp" type="image/webp"><img src="assets/mikrotik-redistribution-bfd/ui-bfd.png" alt="WinBox Routing BFD Session tab: one session to 10.10.99.2 on vlan99-mgmt, state up, actual tx interval 0.3 s, remote min rx/tx 0.3 s." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Routing → BFD → <strong>Session</strong>: state <strong>up</strong> with 300 ms negotiated each way, so a dead neighbour is declared after 3 missed packets (~0.9 s) instead of OSPF's 40 s dead interval. In the lab the BFD interface is the inter-router VLAN, not ether1.</figcaption>
+  </figure>
+
+  <p class="wb-only">The timing lives on the <strong>Configuration</strong> tab; the per-protocol switch is <em>Use BFD</em> on the OSPF interface template and on the BGP connection.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Both Ends, Same Story, and Watch Wireless</span>
     <p>BFD only works if <strong>both</strong> peers run it — one side enabling <code>use-bfd</code> does nothing until the other does too, and it fails silently as a "session never comes up." And exactly as on Cisco: aggressive sub-second timers on a <strong>wireless or congested</strong> link turn microbursts into false-positive failures and flap your routing. Reserve tight BFD for clean wired links; loosen the timers (or skip BFD) on lossy paths. Finally, don't assume the menu — the BFD configuration path genuinely changed between 7.x releases, so confirm against your running version rather than pasting blind.</p>
