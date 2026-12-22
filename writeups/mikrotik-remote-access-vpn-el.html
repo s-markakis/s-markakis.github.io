@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="el">
+<html lang="el" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -96,8 +96,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -168,9 +182,51 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολούθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Διάλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">SSTP — Αυτο που Δουλευει Παντα</h2>
   <p class="section-thesis"><em>Ξεκίνα εδώ, γιατί είναι το πιο ανθεκτικό και το πιο απλό. Το SSTP πατάει πάνω σε TLS/443, οπότε διασχίζει NAT και περιοριστικά firewalls διάφανα. Ένα server cert, ένα PPP profile, και ένας χρήστης.</em></p>
+  <p>Το «ένα server cert» σηκώνει πολύ βάρος σε αυτή την πρόταση — και είναι το βήμα που οι περισσότεροι οδηγοί προσπερνούν. Το SSTP δεν ενεργοποιείται χωρίς cert, και το IKEv2 (§02) θέλει κι αυτό certs, οπότε φτιάξε <em>πρώτα</em> μια μικρή εσωτερική CA πάνω στον router. Το RouterOS 7 μπορεί να είναι η δική του CA· για λίγους road warriors δεν χρειάζεται εξωτερικό PKI.</p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS 7 — φτιαξε τη CA + το server cert (η προυποθεση)</span>
+    <pre class="term"><span class="cmt"># 1. Μια self-signed CA που υπογράφει όλα τα παρακάτω, και μετά εμπιστέψου την τοπικά.</span>
+<span class="pc">/certificate</span> <span class="out">add name=ca-tmpl common-name=vpn-ca key-usage=key-cert-sign,crl-sign</span>
+<span class="pc">/certificate</span> <span class="out">sign ca-tmpl name=VPN-CA</span>
+<span class="pc">/certificate</span> <span class="out">set VPN-CA trusted=yes</span>
+
+<span class="cmt"># 2. Το server cert που δείχνουν SSTP/IKEv2. Το CN/SAN ΠΡΕΠΕΙ να είναι το δημόσιο</span>
+<span class="cmt">#    hostname που καλούν οι clients, αλλιώς ο client κόβει για name mismatch.</span>
+<span class="pc">/certificate</span> <span class="out">add name=srv-tmpl common-name=vpn.example.com \
+    subject-alt-name=DNS:vpn.example.com key-usage=tls-server</span>
+<span class="pc">/certificate</span> <span class="out">sign srv-tmpl ca=VPN-CA name=ra-cert</span>
+
+<span class="cmt"># 3. Ένα client cert για IKEv2 (το SSTP θέλει user/pass· το IKEv2 συνήθως certs).</span>
+<span class="pc">/certificate</span> <span class="out">add name=cli-tmpl common-name=road-warrior-1 key-usage=tls-client</span>
+<span class="pc">/certificate</span> <span class="out">sign cli-tmpl ca=VPN-CA name=client1</span>
+
+<span class="cmt"># 4. Εξαγωγή της CA (οι clients την εγκαθιστούν για να εμπιστευτούν τον server)</span>
+<span class="cmt">#    και του client σε PKCS12 (cert+key σε ένα αρχείο) για να το δώσεις στη συσκευή.</span>
+<span class="pc">/certificate</span> <span class="out">export-certificate VPN-CA</span>
+<span class="pc">/certificate</span> <span class="out">export-certificate client1 type=pkcs12 export-passphrase=<span class="key">set-a-strong-one</span></span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-remote-access-vpn/ui-certs.webp" type="image/webp"><img src="assets/mikrotik-remote-access-vpn/ui-certs.png" alt="WinBox System Certificates: VPN-CA με flags KAT (common name vpn-ca), ra-cert KI (vpn.example.com, SAN DNS:vpn.example.com), client1 KI (road-warrior-1), μαζί με τα δικά του certificates του lab router." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → <strong>Certificates</strong> μετά το block: η <em>VPN-CA</em> έχει <strong>KAT</strong> (private Key, Authority, Trusted), και τα <em>ra-cert</em> και <em>client1</em> έχουν εκδοθεί με κλειδιά (<strong>KI</strong>). Οι υπόλοιπες γραμμές είναι τα δικά του certificates του lab router.</figcaption>
+  </figure>
+
+  <p class="wb-only">Τα certs φτιάχτηκαν με αυτές τις γραμμές μία-μία, όπου κάθε <code>sign</code> περιμένει· τα exports πάνε στα <strong>Files</strong>.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Η Υπογραφη Ειναι Ασυγχρονη· το CN Πρεπει να Ταιριαζει με το Ονομα που Καλεις</span>
+    <p>Δύο παγίδες εδώ. Πρώτη, το <code>/certificate sign</code> περιμένει τον εαυτό του μόνο σε interactive terminal (τυπώνει <code>progress: done</code>). Σε script ή <code>/import</code> επιστρέφει αμέσως, και η αμέσως επόμενη γραμμή αποτυγχάνει με <code>no such item</code>, γιατί η <code>VPN-CA</code> δεν υπάρχει ακόμα (δοκιμασμένο στο 7.24). Εκεί βάλε <code>:delay 5s</code> μετά από κάθε <code>sign</code>, ή έλεγξε στο <code>/certificate print</code> ότι η CA δείχνει τα flags <code>KAT</code> πριν υπογράψεις οτιδήποτε με αυτήν. Δεύτερη, το <strong>common-name/SAN του server cert πρέπει να είναι ακριβώς το hostname που καλούν οι clients</strong> (<code>vpn.example.com</code>, όχι η WAN IP) — μια αναντιστοιχία κάνει κάθε client να απορρίπτει το TLS handshake, και το πλεονέκτημα του SSTP «μοιάζει με HTTPS» γίνεται «αποτυγχάνει σαν HTTPS». Χρησιμοποίησε ένα DNS όνομα που ελέγχεις και στο οποίο μπορείς αργότερα να βάλεις πραγματικό cert.</p>
+  </div>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — server SSTP πανω απο 443</span>
     <pre class="term"><span class="cmt"># Address pool + ένα PPP profile που αναθέτει το gateway και το εύρος client.</span>
@@ -186,6 +242,13 @@
 <span class="cmt"># Ένας χρήστης (ή δείξε το authentication σε RADIUS για κλίμακα).</span>
 <span class="pc">/ppp secret</span> <span class="out">add name=road.warrior password="strong-pass" service=sstp profile=ra</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-remote-access-vpn/ui-sstp.webp" type="image/webp"><img src="assets/mikrotik-remote-access-vpn/ui-sstp.png" alt="WinBox PPP SSTP Server: Enabled, Port 443, Default Profile ra, Authentication μόνο mschap2, Certificate ra-cert, TLS Version only-1.2." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>PPP → <strong>SSTP Server</strong> (το κουμπί στο pane του PPP): κάθε πεδίο του block — port 443, profile <em>ra</em>, μόνο mschap2, certificate <em>ra-cert</em>, TLS <em>only-1.2</em>.</figcaption>
+  </figure>
+
+  <p class="wb-only">Ο χρήστης είναι μια εγγραφή στο PPP → <strong>Secrets</strong> με Service sstp και Profile ra.</p>
   <div class="callout defender">
     <span class="callout-label">◆ Γιατι το SSTP ειναι το Πρακτικο Default στο MikroTik</span>
     <p>Τα VPN road-warrior αποτυγχάνουν πιο συχνά όχι στο crypto αλλά στην <em>προσβασιμότητα</em> — ο client είναι σε δίκτυο café με captive portal που μπλοκάρει τα πάντα εκτός από web ports. Το SSTP στο 443 περνάει γιατί είναι μη διακριτό από HTTPS για ένα stateful firewall. Το κόστος είναι ότι είναι native στα Windows αλλά χρειάζεται εφαρμογή client σε άλλες πλατφόρμες, και το TLS προσθέτει λίγο overhead. Για το «πρέπει να δουλεύει από όπου κι αν είναι ο χρήστης», το SSTP είναι η απάντηση· συνδύασέ το με IKEv2 για την εμπειρία native-mobile.</p>
@@ -214,6 +277,13 @@
 <span class="out">add peer=ra auth-method=eap-radius certificate=ra-cert \
     generate-policy=port-strict mode-config=ra-mc</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-remote-access-vpn/ui-identity.webp" type="image/webp"><img src="assets/mikrotik-remote-access-vpn/ui-identity.png" alt="WinBox IP IPsec Identity για τον peer ra: Auth. Method eap radius, Certificate ra-cert, Mode Configuration ra-mc, Generate Policy port strict." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → IPsec → <strong>Identities</strong> → ra: EAP μέσω RADIUS για τον χρήστη, <em>ra-cert</em> για την πλευρά του server, <em>ra-mc</em> που δίνει τη διεύθυνση, και <em>Generate Policy</em> port strict ώστε κάθε client να παίρνει δική του πολιτική.</figcaption>
+  </figure>
+
+  <p class="wb-only">Profile, proposal και peer είναι οι καρτέλες <strong>Profiles</strong>, <strong>Proposals</strong> και <strong>Peers</strong> του ίδιου pane.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Παγιδα — generate-policy &amp; η Εμπιστοσυνη του Client στο Cert σου</span>
     <p>Δύο κλασικά road-warrior. Πρώτο, το <code>generate-policy=port-strict</code> είναι αυτό που αφήνει έναν peer με <em>άγνωστη</em> source διεύθυνση (έναν client από οπουδήποτε) να εγκαταστήσει policy δυναμικά — χωρίς αυτό, το IKEv2 remote access απλά δεν θα χτίσει tunnel για έναν client του οποίου το IP δεν προ-ρύθμισες. Δεύτερο, ακριβώς όπως στη <a href="cisco-remote-access-vpn.html">Cisco</a>: ο client επικυρώνει το <strong>server certificate</strong> του router, οπότε πρέπει να είναι CA-signed με όνομα που ταιριάζει με αυτό που καλεί ο client, αλλιώς οι native clients αρνούνται με ασαφές σφάλμα. Το crypto σπάνια είναι το πρόβλημα· το policy-generation και η εμπιστοσύνη cert είναι.</p>
@@ -225,15 +295,31 @@
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — επιτρεψε το VPN + εξαιρεσε την κινηση VPN απο masquerade</span>
     <pre class="term"><span class="cmt"># Επίτρεψε τα transports VPN προς τα ΜΕΣΑ (443 για SSTP· 500/4500 + ESP για IKEv2).</span>
+<span class="cmt"># Το `add` προσθέτει στο ΤΕΛΟΣ του input. Σε default config αυτό είναι μετά
+# το "drop all not coming from LAN", όπου δεν θα ταίριαζαν ποτέ, οπότε βάλ' τους
+# από πάνω του. Δεν υπάρχει τέτοιος κανόνας; Το [find] βγάζει σφάλμα και δεν
+# προσθέτει τίποτα (δοκιμασμένο): βάλε το comment του δικού σου τελικού drop.</span>
 <span class="pc">/ip firewall filter</span>
-<span class="out">add chain=input protocol=tcp dst-port=443 action=accept comment="SSTP"
-add chain=input protocol=udp port=500,4500 action=accept comment="IKEv2"
-add chain=input protocol=ipsec-esp action=accept</span>
+<span class="out">add chain=input protocol=tcp dst-port=443 action=accept comment="SSTP" \
+    place-before=[find comment="defconf: drop all not coming from LAN"]
+add chain=input protocol=udp port=500,4500 action=accept comment="IKEv2" \
+    place-before=[find comment="defconf: drop all not coming from LAN"]
+add chain=input protocol=ipsec-esp action=accept \
+    place-before=[find comment="defconf: drop all not coming from LAN"]</span>
 
 <span class="cmt"># Άφησε τους clients να φτάσουν το LAN, και ΜΗΝ κάνεις masquerade κίνηση VPN->LAN.</span>
 <span class="pc">/ip firewall nat</span>
-<span class="out">add chain=srcnat src-address=10.99.0.0/24 dst-address=10.10.0.0/24 action=accept place-before=0</span></pre>
+<span class="cmt"># [:pick ... 0] = πάνω από τον πρώτο κανόνα srcnat, άρα πάνω από κάθε masquerade.</span>
+<span class="out">add chain=srcnat src-address=10.99.0.0/24 dst-address=10.10.0.0/24 action=accept \
+    place-before=[:pick [find chain=srcnat] 0]</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-remote-access-vpn/ui-filter.webp" type="image/webp"><img src="assets/mikrotik-remote-access-vpn/ui-filter.png" alt="WinBox IP Firewall Filter Rules: accept εισόδου για SSTP tcp 443, IKEv2 udp 500/4500 και ESP τοποθετημένα πάνω από τον κανόνα defconf drop all not coming from LAN." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Filter Rules μετά το block σε input chain τύπου defconf: τα accept για SSTP, IKEv2 και ESP κάθονται <strong>πάνω</strong> από το «defconf: drop all not coming from LAN». Με σκέτο <code>add</code> θα έπεφταν από κάτω του και δεν θα ταίριαζαν ποτέ. Οι υπόλοιποι κανόνες του lab router είναι κρυμμένοι για χώρο· το «keep mgmt uplink» υπάρχει μόνο στο lab.</figcaption>
+  </figure>
+
+  <p class="wb-only">Στο NAT, το accept VPN→LAN μπήκε πάνω και από τους δύο κανόνες masquerade.</p>
 
   <p class="section-num">04</p>
   <h2 class="section-title">Επαληθευσε και τα Δυο Paths <span class="safe-badge">Ασφαλες να το Τρεξεις</span></h2>

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -95,8 +95,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -166,6 +180,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">SSTP — the One That Always Works</h2>
   <p class="section-thesis"><em>Start here, because it's the most robust and the simplest. SSTP rides TLS/443, so it traverses NAT and restrictive firewalls transparently. A server cert, a PPP profile, and a user.</em></p>
@@ -192,9 +214,16 @@
 <span class="pc">/certificate</span> <span class="out">export-certificate VPN-CA</span>
 <span class="pc">/certificate</span> <span class="out">export-certificate client1 type=pkcs12 export-passphrase=<span class="key">set-a-strong-one</span></span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-remote-access-vpn/ui-certs.webp" type="image/webp"><img src="assets/mikrotik-remote-access-vpn/ui-certs.png" alt="WinBox System Certificates: VPN-CA with flags KAT (common name vpn-ca), ra-cert KI (vpn.example.com, SAN DNS:vpn.example.com), client1 KI (road-warrior-1), plus the lab router's own certificates." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → <strong>Certificates</strong> after the block: <em>VPN-CA</em> carries <strong>KAT</strong> (private Key, Authority, Trusted), and <em>ra-cert</em> and <em>client1</em> are issued with keys (<strong>KI</strong>). The other rows are the lab router's own certificates.</figcaption>
+  </figure>
+
+  <p class="wb-only">The certs were made with these lines typed one at a time, where each <code>sign</code> waits; the exports land under <strong>Files</strong>.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Signing Is Async; CN Must Match the Dialed Name</span>
-    <p>Two traps here. First, <code>/certificate sign</code> runs in the <em>background</em> and can take a minute — if you sign the server cert before the CA has finished, it fails with an opaque error. Run <code>/certificate print</code> and wait until the CA shows the <code>KAT</code>/signed flags before signing anything against it. Second, the server cert's <strong>common-name/SAN must equal the exact hostname clients dial</strong> (<code>vpn.example.com</code>, not the WAN IP) — a mismatch makes every client reject the TLS handshake, and SSTP's "looks like HTTPS" advantage becomes "fails like HTTPS." Use a DNS name you control and can put a real cert on later.</p>
+    <p>Two traps here. First, <code>/certificate sign</code> only waits for itself in an interactive terminal (it prints <code>progress: done</code>). In a script or <code>/import</code> it returns at once, and the very next line fails with <code>no such item</code> because <code>VPN-CA</code> doesn't exist yet (tested on 7.24). There, put <code>:delay 5s</code> after each <code>sign</code>, or check <code>/certificate print</code> for the CA's <code>KAT</code> flags before signing anything against it. Second, the server cert's <strong>common-name/SAN must equal the exact hostname clients dial</strong> (<code>vpn.example.com</code>, not the WAN IP) — a mismatch makes every client reject the TLS handshake, and SSTP's "looks like HTTPS" advantage becomes "fails like HTTPS." Use a DNS name you control and can put a real cert on later.</p>
   </div>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — SSTP server over 443</span>
@@ -211,6 +240,13 @@
 <span class="cmt"># A user (or point authentication at RADIUS for scale).</span>
 <span class="pc">/ppp secret</span> <span class="out">add name=road.warrior password="strong-pass" service=sstp profile=ra</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-remote-access-vpn/ui-sstp.webp" type="image/webp"><img src="assets/mikrotik-remote-access-vpn/ui-sstp.png" alt="WinBox PPP SSTP Server dialog: Enabled, Port 443, Default Profile ra, Authentication mschap2 only, Certificate ra-cert, TLS Version only-1.2." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>PPP → <strong>SSTP Server</strong> (the button on the PPP pane): every field from the block — port 443, profile <em>ra</em>, mschap2 only, certificate <em>ra-cert</em>, TLS <em>only-1.2</em>.</figcaption>
+  </figure>
+
+  <p class="wb-only">The user is a PPP → <strong>Secrets</strong> entry with Service sstp and Profile ra.</p>
   <div class="callout defender">
     <span class="callout-label">◆ Why SSTP Is the Pragmatic Default on MikroTik</span>
     <p>Road-warrior VPNs fail most often not on crypto but on <em>reachability</em> — the client is on a captive café network that blocks everything except web ports. SSTP on 443 sails through because it's indistinguishable from HTTPS to a stateful firewall. The cost is that it's Windows-native but needs a client app on other platforms, and TLS adds a little overhead. For "it has to work from wherever the user is," SSTP is the answer; pair it with IKEv2 for the native-mobile experience.</p>
@@ -239,6 +275,13 @@
 <span class="out">add peer=ra auth-method=eap-radius certificate=ra-cert \
     generate-policy=port-strict mode-config=ra-mc</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-remote-access-vpn/ui-identity.webp" type="image/webp"><img src="assets/mikrotik-remote-access-vpn/ui-identity.png" alt="WinBox IP IPsec Identity for peer ra: Auth. Method eap radius, Certificate ra-cert, Mode Configuration ra-mc, Generate Policy port strict." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → IPsec → <strong>Identities</strong> → ra: EAP via RADIUS for the user, <em>ra-cert</em> for the server's side, <em>ra-mc</em> handing out the address, and <em>Generate Policy</em> port strict so each client gets its own policy.</figcaption>
+  </figure>
+
+  <p class="wb-only">Profile, proposal and peer are the <strong>Profiles</strong>, <strong>Proposals</strong> and <strong>Peers</strong> tabs of the same pane.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — generate-policy &amp; the Client Trusting Your Cert</span>
     <p>Two road-warrior classics. First, <code>generate-policy=port-strict</code> is what lets a peer with an <em>unknown</em> source address (a client from anywhere) install a policy dynamically — without it, IKEv2 remote access simply won't build a tunnel for a client whose IP you didn't pre-configure. Second, exactly as on <a href="cisco-remote-access-vpn.html">Cisco</a>: the client validates the router's <strong>server certificate</strong>, so it must be CA-signed with a name matching what the client dials, or native clients refuse with a vague error. The crypto is rarely the problem; the policy-generation and the cert trust are.</p>
@@ -250,15 +293,31 @@
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — permit the VPN + exempt VPN traffic from masquerade</span>
     <pre class="term"><span class="cmt"># Allow the VPN transports IN (443 for SSTP; 500/4500 + ESP for IKEv2).</span>
+<span class="cmt"># `add` appends to the END of input. On a default config that's after
+# "drop all not coming from LAN", where these would never match, so place
+# them above it. No such rule? The [find] errors and adds nothing (tested):
+# use your own final drop's comment instead.</span>
 <span class="pc">/ip firewall filter</span>
-<span class="out">add chain=input protocol=tcp dst-port=443 action=accept comment="SSTP"
-add chain=input protocol=udp port=500,4500 action=accept comment="IKEv2"
-add chain=input protocol=ipsec-esp action=accept</span>
+<span class="out">add chain=input protocol=tcp dst-port=443 action=accept comment="SSTP" \
+    place-before=[find comment="defconf: drop all not coming from LAN"]
+add chain=input protocol=udp port=500,4500 action=accept comment="IKEv2" \
+    place-before=[find comment="defconf: drop all not coming from LAN"]
+add chain=input protocol=ipsec-esp action=accept \
+    place-before=[find comment="defconf: drop all not coming from LAN"]</span>
 
 <span class="cmt"># Let clients reach the LAN, and DON'T masquerade VPN->LAN traffic.</span>
 <span class="pc">/ip firewall nat</span>
-<span class="out">add chain=srcnat src-address=10.99.0.0/24 dst-address=10.10.0.0/24 action=accept place-before=0</span></pre>
+<span class="cmt"># [:pick ... 0] = above the first srcnat rule, so above any masquerade.</span>
+<span class="out">add chain=srcnat src-address=10.99.0.0/24 dst-address=10.10.0.0/24 action=accept \
+    place-before=[:pick [find chain=srcnat] 0]</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-remote-access-vpn/ui-filter.webp" type="image/webp"><img src="assets/mikrotik-remote-access-vpn/ui-filter.png" alt="WinBox IP Firewall Filter Rules: input accepts for SSTP tcp 443, IKEv2 udp 500/4500 and ESP placed above the defconf drop all not coming from LAN rule." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Filter Rules after the block on a defconf-style input chain: the SSTP, IKEv2 and ESP accepts sit <strong>above</strong> “defconf: drop all not coming from LAN”. With a plain <code>add</code> they would land below it and never match. The lab router's other rules are hidden for space; “keep mgmt uplink” is lab-only.</figcaption>
+  </figure>
+
+  <p class="wb-only">In NAT, the VPN→LAN accept went above both masquerade rules.</p>
 
   <p class="section-num">04</p>
   <h2 class="section-title">Verify Both Paths <span class="safe-badge">Safe to Run</span></h2>
