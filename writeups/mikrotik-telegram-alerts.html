@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -87,8 +87,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -194,41 +208,50 @@
     </svg>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Write the Notifier Once</h2>
-  <p class="section-thesis"><em>Register a global function <code>$tgSend</code>. Every trigger calls it with a string. It builds the Bot API request, escapes the body, and sends it — so the Telegram plumbing lives in exactly one place.</em></p>
+  <p class="section-thesis"><em>Keep the sender in one script, <code>tg-send</code>. Every trigger turns it into a local function with <code>:parse</code> and calls it with a string. It builds the Bot API request, escapes the body, and sends it — so the Telegram plumbing lives in exactly one place.</em></p>
   <div class="term-wrap">
-    <span class="term-label">RouterOS — a reusable $tgSend, armed by a script you run once</span>
-    <pre class="term"><span class="cmt"># Secrets come from globals you set elsewhere (see §2) — never hardcode them.</span>
-<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/script/add name=tg-init dont-require-permissions=yes \</span>
-<span class="pc"></span> <span class="out">  policy=read,write,test source={</span>
-<span class="out">    :global tgToken; :global tgChat</span>
-<span class="out">    :global tgSend do={</span>
-<span class="out">      :global tgToken; :global tgChat</span>
-<span class="out">      :local m [:tostr $1]</span>
-<span class="cmt">      # JSON-escape the message body: backslash, double-quote, newline</span>
-<span class="out">      :local e ""</span>
-<span class="out">      :for i from=0 to=([:len $m] - 1) do={</span>
-<span class="out">        :local c [:pick $m $i]</span>
-<span class="out">        :if ($c = "\\") do={ :set e ($e . "\\\\") } else={</span>
-<span class="out">        :if ($c = "\"") do={ :set e ($e . "\\\"") } else={</span>
-<span class="out">        :if ($c = "\n") do={ :set e ($e . "\\n")  } else={ :set e ($e . $c) }}}</span>
-<span class="out">      }</span>
-<span class="out">      :local url ("https://api.telegram.org/bot" . $tgToken . "/sendMessage")</span>
-<span class="out">      :local body ("{\"chat_id\":\"" . $tgChat . "\",\"text\":\"" . $e . "\"}")</span>
-<span class="out">      :do {</span>
-<span class="out">        /tool/fetch http-method=post url=$url check-certificate=yes-without-crl \</span>
-<span class="out">          http-header-field="Content-Type: application/json" \</span>
-<span class="out">          http-data=$body output=none as-value</span>
-<span class="out">      } on-error={ :log warning "tgSend: fetch failed" }</span>
+    <span class="term-label">RouterOS — one sender script, parsed by every caller</span>
+    <pre class="term"><span class="cmt"># The sender lives in a script, not a global: netwatch scripts never see</span>
+<span class="cmt"># globals, and a read,test scheduler gets a private set (tested, 7.24).</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/script/add name=tg-send source={</span>
+<span class="cmt">    # token and chat id live in a file, as "TOKEN CHATID" (see §2)</span>
+<span class="out">    :local s [/file/get tg-secret.txt contents]</span>
+<span class="out">    :local p [:find $s " "]</span>
+<span class="out">    :if ([:typeof $p] = "nil") do={ :log warning "tgSend: bad tg-secret.txt"; :error "tg" }</span>
+<span class="out">    :local tok [:pick $s 0 $p]; :local chat [:pick $s ($p + 1) [:len $s]]</span>
+<span class="out">    :local m [:tostr $1]</span>
+<span class="cmt">    # JSON-escape the message body: backslash, double-quote, newline</span>
+<span class="out">    :local e ""</span>
+<span class="out">    :for i from=0 to=([:len $m] - 1) do={</span>
+<span class="out">      :local c [:pick $m $i]</span>
+<span class="out">      :if ($c = "\\") do={ :set e ($e . "\\\\") } else={</span>
+<span class="out">      :if ($c = "\"") do={ :set e ($e . "\\\"") } else={</span>
+<span class="out">      :if ($c = "\n") do={ :set e ($e . "\\n")  } else={ :set e ($e . $c) }}}</span>
 <span class="out">    }</span>
+<span class="out">    :local url ("https://api.telegram.org/bot" . $tok . "/sendMessage")</span>
+<span class="out">    :local body ("{\"chat_id\":\"" . $chat . "\",\"text\":\"" . $e . "\"}")</span>
+<span class="out">    :do {</span>
+<span class="out">      /tool/fetch http-method=post url=$url check-certificate=yes-without-crl \</span>
+<span class="out">        http-header-field="Content-Type: application/json" \</span>
+<span class="out">        http-data=$body output=none as-value</span>
+<span class="out">    } on-error={ :log warning "tgSend: fetch failed" }</span>
 <span class="out">  }</span>
-<span class="cmt"># arm it (globals live until reboot)</span>
-<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/script/run tg-init</span></pre>
+<span class="cmt"># Any caller, in any context: parse the source into a local function, call it.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">:local tg [:parse [/system/script/get tg-send source]]; $tg "hello from edge"</span></pre>
   </div>
   <div class="callout defender">
-    <span class="callout-label">💡 Why a function, and why POST</span>
-    <p>Globals in RouterOS are lost on reboot, so <code>$tgSend</code> has to be re-registered at startup — a one-line <code>/system/scheduler</code> with <code>start-time=startup</code> running <code>tg-init</code> does it. And prefer <strong>POST with a JSON body</strong> over a GET query string: the message rides in the body, so you escape for JSON (three characters) instead of URL-encoding every space and symbol in the text. The small <code>:for</code> loop above is the entire escaper.</p>
+    <span class="callout-label">💡 Why a parsed script, not a global function, and why POST</span>
+    <p>The obvious design is a global <code>$tgSend</code> armed once from the terminal. It passes the terminal test and then never fires: in a netwatch script the global is type <code>nothing</code>, and so is it in a scheduler run with <code>policy=read,test</code>, so the call does nothing and logs nothing (tested on 7.24). A script's source can be read from any context, so <code>:parse</code> hands each caller its own copy, and there is nothing to re-arm after a reboot. And prefer <strong>POST with a JSON body</strong> over a GET query string: the message rides in the body, so you escape for JSON (three characters) instead of URL-encoding every space and symbol in the text. The small <code>:for</code> loop above is the entire escaper.</p>
   </div>
 
   <p class="section-num">02</p>
@@ -245,10 +268,9 @@
 <span class="cmt">#     doesn't depend on DNS. Confirm status: synchronized before testing fetch.</span>
 <span class="pc">[admin@edge] &gt;</span> <span class="out">/system/ntp/client/set enabled=yes servers=10.0.0.1</span>
 
-<span class="cmt"># (3) SECRET: set the token/chat as globals from a file you DON'T commit,</span>
-<span class="cmt">#     not inline in your exported config. Keep them out of version control.</span>
-<span class="pc">[admin@edge] &gt;</span> <span class="out">:global tgToken "123456:AA...bot-token..."</span>
-<span class="pc">[admin@edge] &gt;</span> <span class="out">:global tgChat "111111111"</span></pre>
+<span class="cmt"># (3) SECRET: token and chat id in a file, one line, separated by a space.</span>
+<span class="cmt">#     Files aren't part of /export, so the token stays out of config backups.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/file/add name=tg-secret.txt contents="123456:AA...bot-token... 111111111"</span></pre>
   </div>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — RouterOS Ships No Root CAs</span>
@@ -261,12 +283,21 @@
   <div class="term-wrap">
     <span class="term-label">RouterOS — alert only on the transition</span>
     <pre class="term"><span class="cmt"># host = what "WAN up" means to you. 1.1.1.1 tests real reachability;</span>
-<span class="cmt"># your ISP gateway tests the link only. up/down scripts call the function.</span>
+<span class="cmt"># your ISP gateway tests the link only. up/down scripts call the sender.</span>
 <span class="pc">[admin@edge] &gt;</span> <span class="out">/tool/netwatch/add name=wan-tg host=1.1.1.1 type=simple \</span>
 <span class="pc"></span> <span class="out">  interval=10s timeout=2s \</span>
-<span class="pc"></span> <span class="out">  up-script=":global tgSend; \$tgSend (\"WAN UP - 1.1.1.1 reachable\")" \</span>
-<span class="pc"></span> <span class="out">  down-script=":global tgSend; \$tgSend (\"WAN DOWN - 1.1.1.1 unreachable\")"</span></pre>
+<span class="pc"></span> <span class="out">  up-script=":local tg [:parse [/system/script/get tg-send source]]; \</span>
+<span class="pc"></span> <span class="out">    \$tg \"WAN UP - 1.1.1.1 reachable\"" \</span>
+<span class="pc"></span> <span class="out">  down-script=":local tg [:parse [/system/script/get tg-send source]]; \</span>
+<span class="pc"></span> <span class="out">    \$tg \"WAN DOWN - 1.1.1.1 unreachable\""</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-telegram-alerts/ui-netwatch.webp" type="image/webp"><img src="assets/mikrotik-telegram-alerts/ui-netwatch.png" alt="WinBox Tools Netwatch: host 1.1.1.1, type simple, status up; the Netwatch Host dialog's Down tab holds the script that parses tg-send and calls it with WAN DOWN - 1.1.1.1 unreachable." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Tools → <strong>Netwatch</strong> → wan-tg, <em>Down</em> tab: the down-script is the two-statement caller, parse <code>tg-send</code> into a local, call it. The <em>Up</em> tab holds the same line with the WAN UP text.</figcaption>
+  </figure>
+
+  <p class="wb-only">In the lab this script sent its message when the host went down. The same entry calling a global <code>$tgSend</code> sent nothing.</p>
   <div class="callout defender">
     <span class="callout-label">💡 Pro Tip — Watch the Internet, Not Your Own Gateway</span>
     <p>If you point <code>host</code> at the next-hop gateway, you'll catch a dead cable but miss the far more common failure: the link is up but the internet is gone (upstream outage, PPPoE down, CGNAT black hole). Ping something past your ISP — a public resolver — to alert on <em>reachability</em>. For a dual-WAN box, set <code>src-address</code> to pin the probe to the uplink you actually want to test, so a healthy backup doesn't mask a failed primary.</p>
@@ -280,7 +311,8 @@
     <pre class="term"><span class="cmt"># A script the scheduler runs every minute. The flag turns a level into an edge.</span>
 <span class="pc">[admin@edge] &gt;</span> <span class="out">/system/script/add name=tg-health dont-require-permissions=yes \</span>
 <span class="pc"></span> <span class="out">  policy=read,test source={</span>
-<span class="out">    :global tgSend; :global tgCpuHot</span>
+<span class="out">    :local tgSend [:parse [/system/script/get tg-send source]]</span>
+<span class="out">    :global tgCpuHot; :global tgTempHot</span>
 <span class="out">    :local cpu [/system/resource/get cpu-load]</span>
 <span class="out">    :if ($cpu &gt; 90) do={</span>
 <span class="out">      :if ($tgCpuHot != true) do={</span>
@@ -292,23 +324,34 @@
 <span class="cmt">    # Temperature only if the board has a sensor (many small hAPs don't).</span>
 <span class="out">    :if ([:len [/system/health/find where name=temperature]] &gt; 0) do={</span>
 <span class="out">      :local t [/system/health/get [find where name=temperature] value]</span>
-<span class="out">      :if ($t &gt; 70) do={ $tgSend ("TEMP HIGH - " . $t . "C") }</span>
+<span class="out">      :if ($t &gt; 70 and $tgTempHot != true) do={</span>
+<span class="out">        $tgSend ("TEMP HIGH - " . $t . "C"); :set tgTempHot true }</span>
+<span class="out">      :if ($t &lt; 60) do={ :set tgTempHot false }</span>
 <span class="out">    }</span>
 <span class="out">  }</span>
+<span class="cmt"># write+policy on the scheduler keep the flags between runs; without them</span>
+<span class="cmt"># each run starts with empty globals and a hot CPU alerts every minute.</span>
 <span class="pc">[admin@edge] &gt;</span> <span class="out">/system/scheduler/add name=tg-health interval=1m \</span>
-<span class="pc"></span> <span class="out">  on-event="/system/script/run tg-health" policy=read,test</span></pre>
+<span class="pc"></span> <span class="out">  on-event="/system/script/run tg-health" policy=read,write,policy,test</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-telegram-alerts/ui-scripts.webp" type="image/webp"><img src="assets/mikrotik-telegram-alerts/ui-scripts.png" alt="WinBox System Scripts: tg-health owner admin, run count 3; tg-send owner admin, run count 0." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → <strong>Scripts</strong> after a few scheduler minutes: <em>tg-health</em> has run three times, and <em>tg-send</em> shows <strong>0</strong>. It is never run, only parsed, which is why it works from any context.</figcaption>
+  </figure>
+
+  <p class="wb-only">The <em>Environment</em> tab lists the live globals: the two flags show up there, the sender never does.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — A Bare Threshold Floods You at the Boundary</span>
-    <p>Without the flag, a CPU hovering at 89–91% sends an alert every single poll as it jitters across the line. The fix is <strong>two thresholds</strong>: fire at <code>&gt; 90</code>, and only re-arm once it drops back under <code>70</code> (<code>tgClear</code>). That gap is the hysteresis band — the same idea as a thermostat's deadband. It's also why <code>temperature</code> needs its own flag, not a shared one: a hot CPU and a hot board are different alarms. And guard the temperature read with <code>find where name=temperature</code> — calling <code>get</code> on a board with no sensor errors out and kills the whole script.</p>
+    <p>Without the flag, a CPU hovering at 89–91% sends an alert every single poll as it jitters across the line. The fix is <strong>two thresholds</strong>: fire at <code>&gt; 90</code>, and only re-arm once it drops back under <code>70</code>. That gap is the hysteresis band — the same idea as a thermostat's deadband. It's also why temperature has its own flag (<code>tgTempHot</code>, re-armed under 60 °C), not a shared one: a hot CPU and a hot board are different alarms. The flags are globals, so the scheduler needs <code>write</code> and <code>policy</code>; at <code>read,test</code> each run starts empty and the edge is lost. And guard the temperature read with <code>find where name=temperature</code> — calling <code>get</code> on a board with no sensor errors out and kills the whole script.</p>
   </div>
 
   <p class="section-num">05</p>
   <h2 class="section-title">Verify <span class="safe-badge">Safe to Run</span></h2>
   <div class="term-wrap">
     <span class="term-label">RouterOS — prove each layer before you trust it</span>
-    <pre class="term"><span class="cmt"># 1. The function itself — you should get a Telegram message instantly.</span>
-<span class="pc">[admin@edge] &gt;</span> <span class="out">:global tgSend; $tgSend ("test alert from edge")</span>
+    <pre class="term"><span class="cmt"># 1. The sender itself — you should get a Telegram message instantly.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">:local tg [:parse [/system/script/get tg-send source]]; $tg "test alert from edge"</span>
 
 <span class="cmt"># 2. Device-mode actually enabled (fetch: yes, scheduler: yes).</span>
 <span class="pc">[admin@edge] &gt;</span> <span class="out">/system/device-mode/print</span>
@@ -324,12 +367,12 @@
   <div class="takeaways">
     <p class="takeaways-title">Takeaways</p>
     <ol>
-      <li><strong>Write the notifier once</strong> as a global <code>$tgSend</code> function; wire every trigger to it. Re-register it at startup, because globals don't survive a reboot.</li>
+      <li><strong>Write the notifier once</strong> as a script, and have every trigger <code>:parse</code> it. A global function looks the same in the terminal but is invisible to netwatch and to a <code>read,test</code> scheduler, so the alerts never fire.</li>
       <li><strong>POST a JSON body</strong>, not a GET query string — you escape three characters instead of URL-encoding the whole message.</li>
       <li><strong>Device-mode gates <code>fetch</code> and <code>scheduler</code></strong> on RouterOS 7.13+; enabling them needs a physical power-cycle. It can't be fully provisioned over SSH alone.</li>
       <li><strong>RouterOS trusts no CA by default</strong> and a wrong clock breaks TLS — import the CA and sync NTP, or accept an unverified link only in a lab.</li>
       <li><strong>Edge-trigger, don't level-trigger</strong>: netwatch already fires on transitions; for polled CPU/temp add a hysteresis flag so a value jittering at the threshold doesn't flood you.</li>
-      <li><strong>Keep the bot token out of your configs</strong> — set it as a global from a file you never commit.</li>
+      <li><strong>Keep the bot token out of your configs</strong> — read it from a file on the router; files aren't part of <code>/export</code>.</li>
     </ol>
   </div>
 
