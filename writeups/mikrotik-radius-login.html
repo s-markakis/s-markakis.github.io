@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="terminal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -87,8 +87,22 @@
   .cta-btn:hover{opacity:.88;text-decoration:none;}
   footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
   footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
 </style>
 <script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
 <style>
   body.dark {
     --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
@@ -156,6 +170,14 @@
     </ul>
   </div>
 
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Follow along in</span>
+    <div class="view-toggle" role="tablist" aria-label="Choose Terminal or WinBox view">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
   <p class="section-num">01</p>
   <h2 class="section-title">Point RouterOS at RADIUS — Keep the Local Admin</h2>
   <p class="section-thesis"><em>Add a RADIUS client entry with the <code>login</code> service, then flip <code>use-radius</code> on <code>/user aaa</code>. The local database stays as the fallback — do not delete it.</em></p>
@@ -171,6 +193,13 @@
 <span class="cmt"># Turn on RADIUS for AAA. accounting logs sessions; the local db is the fallback.</span>
 <span class="pc">/user aaa</span> <span class="out">set use-radius=yes accounting=yes interim-update=5m default-group=read</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-radius-login/ui-radius.webp" type="image/webp"><img src="assets/mikrotik-radius-login/ui-radius.png" alt="WinBox RADIUS Server 10.0.0.11 dialog, General tab: Enabled, Service login only, Address 10.0.0.11, Protocol udp, Secret masked, ports 1812/1813, Timeout 1000 ms." loading="lazy" width="1400" height="738"></picture>
+    <figcaption><strong>RADIUS</strong> → the server entry: only <em>login</em> is ticked, so PPP, hotspot and dot1x never ask this server. Timeout 1000 ms is the block's <code>timeout=1s</code>; <em>Src. Address</em> sits further down the same tab.</figcaption>
+  </figure>
+
+  <p class="wb-only"><code>use-radius</code>, accounting and the default group are under System → Users → <strong>AAA</strong>.</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — RADIUS Only Falls Back to an EXISTING Local User</span>
     <p>When the RADIUS server is unreachable RouterOS drops to the local database — but only a local account that actually exists will get you in. If you enabled <code>use-radius</code> and never kept a local admin, an outage locks you out completely. Always keep <code>breakglass</code> (group <code>full</code>), and set a short <code>timeout</code> so a dead server fails over to local in a second rather than hanging the login.</p>
@@ -235,6 +264,13 @@
 <span class="cmt"># Real test: log in as a RADIUS user from a NEW session, confirm the group,</span>
 <span class="cmt"># then block the server and confirm 'breakglass' still gets in.</span></pre>
   </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-radius-login/ui-status.webp" type="image/webp"><img src="assets/mikrotik-radius-login/ui-status.png" alt="WinBox RADIUS Server 10.0.0.11, Status tab: Pending 0, Requests 5, Accepts 0, Rejects 0, Resends 0, Timeouts 5, Bad Replies 0." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>The server's <strong>Status</strong> tab, the same counters as <code>/radius monitor 0</code>. The lab has no server at 10.0.0.11, so all five requests timed out, and the local admin kept logging in the whole time: the break-glass path working.</figcaption>
+  </figure>
+
+  <p class="wb-only">Accepts and Rejects both at 0 means the router never heard back. Check reachability and the shared secret before the users file.</p>
 
   <div class="takeaways">
     <p class="takeaways-title">Takeaways</p>
