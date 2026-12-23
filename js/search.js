@@ -44,7 +44,7 @@
     if (!url) return 'Page';
     if (/\/writeups\//.test(url)) return 'Writeup';
     if (/services\.html/.test(url)) return 'Page · Services';
-    if (/projects\.html/.test(url)) return 'Page · Projects';
+    if (/projects\.html/.test(url)) return 'Page · Tools';
     if (/blog\.html/.test(url)) return 'Page · Blog';
     if (/privacy\.html/.test(url)) return 'Page · Privacy';
     return 'Page';

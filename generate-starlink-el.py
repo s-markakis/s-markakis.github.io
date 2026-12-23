@@ -24,15 +24,15 @@ SRC = Path('starlink.html')
 OUT = Path('starlink-el.html')
 I18N = Path('js/i18n.js')
 
-TITLE = 'Εγκατάσταση Starlink στην Κρήτη — S. Markakis'
-DESCRIPTION = ('Επαγγελματική εγκατάσταση Starlink σε όλη την Κρήτη — Ηράκλειο, Χανιά, '
-               'Ρέθυμνο, Λασίθι. Δωρεάν αυτοψία εντός Χανίων, στέρεη τοποθέτηση, Wi-Fi σε όλο τον χώρο '
-               'και εφεδρική σύνδεση, για να μη μένετε ποτέ χωρίς ίντερνετ.')
-OG_DESC = ('Εγκατάσταση Starlink σε όλη την Κρήτη — αυτοψία, τοποθέτηση, Wi-Fi σε κάθε '
+TITLE = 'Εγκατάσταση Starlink σε Χανιά & Ρέθυμνο, Κρήτη — S. Markakis'
+DESCRIPTION = ('Επαγγελματική εγκατάσταση Starlink σε Χανιά και Ρέθυμνο, Κρήτη. '
+               'Δωρεάν αυτοψία εντός Χανίων, στέρεη τοποθέτηση, Wi-Fi σε όλο τον χώρο '
+               'και εφεδρική σύνδεση.')
+OG_DESC = ('Εγκατάσταση Starlink σε Χανιά και Ρέθυμνο — αυτοψία, τοποθέτηση, Wi-Fi σε κάθε '
            'χώρο και υποστήριξη μετά την εγκατάσταση.')
 KEYWORDS = ('Starlink Κρήτη, εγκατάσταση Starlink, Starlink εγκατάσταση Κρήτη, '
-            'δορυφορικό ίντερνετ Κρήτη, Starlink Ηράκλειο, Starlink Χανιά, '
-            'Starlink Ρέθυμνο, Starlink Λασίθι, ίντερνετ σε χωριό, Wi-Fi βίλας')
+            'δορυφορικό ίντερνετ Κρήτη, Starlink Χανιά, '
+            'Starlink Ρέθυμνο, ίντερνετ σε χωριό, Wi-Fi βίλας')
 
 
 def load_el_translations():
@@ -107,7 +107,7 @@ def main():
     t = re.sub(r'<meta name="twitter:title" content="[^"]*">',
                f'<meta name="twitter:title" content="{esc_attr(TITLE)}">', t, count=1)
     t = re.sub(r'<meta name="twitter:description" content="[^"]*">',
-               '<meta name="twitter:description" content="Επαγγελματική εγκατάσταση Starlink &amp; υποστήριξη σε όλη την Κρήτη.">', t, count=1)
+               '<meta name="twitter:description" content="Επαγγελματική εγκατάσταση Starlink &amp; υποστήριξη σε Χανιά και Ρέθυμνο.">', t, count=1)
     t = t.replace('og/starlink.png', 'og/starlink-el.png')
     t = t.replace('<meta property="og:type" content="website">',
                   '<meta property="og:type" content="website">\n<meta property="og:locale" content="el_GR">', 1)
@@ -127,7 +127,7 @@ def main():
         "@context": "https://schema.org",
         "@type": "Service",
         "serviceType": "Εγκατάσταση Starlink & Υποστήριξη",
-        "name": "Εγκατάσταση Starlink στην Κρήτη",
+        "name": "Εγκατάσταση Starlink σε Χανιά & Ρέθυμνο",
         "description": OG_DESC,
         "inLanguage": "el",
         "url": f"{SITE}/starlink-el.html",
@@ -138,14 +138,11 @@ def main():
             "image": f"{SITE}/avatar.jpeg",
             "email": "sp1r4.work@gmail.com",
             "address": {"@type": "PostalAddress", "addressRegion": "Crete", "addressCountry": "GR"},
-            "areaServed": {"@type": "AdministrativeArea", "name": "Crete, Greece"},
+            "areaServed": [{"@type": "City", "name": "Χανιά"}, {"@type": "City", "name": "Ρέθυμνο"}],
         },
         "areaServed": [
-            {"@type": "AdministrativeArea", "name": "Κρήτη"},
-            {"@type": "City", "name": "Ηράκλειο"},
             {"@type": "City", "name": "Χανιά"},
             {"@type": "City", "name": "Ρέθυμνο"},
-            {"@type": "City", "name": "Λασίθι"},
         ],
         "hasOfferCatalog": {
             "@type": "OfferCatalog",

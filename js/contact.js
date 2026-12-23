@@ -1,4 +1,4 @@
-// Single source of truth for contact details + the shared "Free network check"
+// Single source of truth for contact details + the shared Viber
 // CTA and contact pill. Change a number/handle here and it updates everywhere.
 //
 // ── TO EDIT LATER ────────────────────────────────────────────────────────────
@@ -6,7 +6,7 @@
 //  • baseUrl    → switch to a custom domain (e.g. https://markakis.gr) in ONE spot.
 //  • email      → the address is also mirrored in config.json (homepage) + JSON-LD.
 // Renders into placeholders on the page (no inline JS, CSP-safe):
-//   <div data-contact-cta></div>    → the Viber-first "free network check" CTA
+//   <div data-contact-cta></div>    → the Viber-first CTA
 //   <div data-contact-pill></div>   → segmented Email · Viber · Telegram · LinkedIn
 // Re-renders on language change.
 
@@ -29,16 +29,16 @@
   // carry a prefilled message, so the prompt text lives on the email fallback.)
   const COPY = {
     en: {
-      cta: 'Free network check',
+      cta: 'Message me on Viber',
       or: 'or email me',
       email: 'Email', viber: 'Viber', telegram: 'Telegram', linkedin: 'LinkedIn',
-      emailSubject: 'Free network check',
+      emailSubject: 'Enquiry from the website',
     },
     el: {
-      cta: 'Δωρεάν έλεγχος δικτύου',
+      cta: 'Στείλτε μου στο Viber',
       or: 'ή στείλτε μου email',
       email: 'Email', viber: 'Viber', telegram: 'Telegram', linkedin: 'LinkedIn',
-      emailSubject: 'Δωρεάν έλεγχος δικτύου',
+      emailSubject: 'Ερώτηση από την ιστοσελίδα',
     },
   };
 

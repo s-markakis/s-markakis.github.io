@@ -29,6 +29,8 @@ static = [
     ('/managed-el.html', '0.9'),
     ('/starlink.html', '0.9'),
     ('/starlink-el.html', '0.9'),
+    ('/nas-backup.html', '0.9'),
+    ('/nas-backup-el.html', '0.9'),
     ('/starlink-rethymno.html', '0.8'),
     ('/starlink-rethymno-el.html', '0.8'),
     ('/wifi-airbnb-chania.html', '0.8'),

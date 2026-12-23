@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate the Greek editions of the service pages — services-el.html,
-consulting-el.html, pentest-el.html — as static twins of their English sources.
+consulting-el.html, pentest-el.html, nas-backup-el.html — as static twins of their English sources.
 
 Why static: the site's i18n is client-side, so crawlers mostly index the English
 strings and the root pages' hreflang pointed at `?lang=el` (same HTML per param =
@@ -41,13 +41,13 @@ PAGES = [
         'name': 'services',
         'title': 'Υπηρεσίες — S. Markakis',
         'description': ('Εγκατάσταση Starlink, Wi-Fi και καμερών ασφαλείας, μηνιαία υποστήριξη '
-                        'δικτύου, συμβουλευτική IT και δοκιμές διείσδυσης (penetration testing). '
+                        'δικτύου, τοπικά αντίγραφα ασφαλείας με Synology NAS και συμβουλευτική IT. '
                         'Έδρα στην Κρήτη· και εξ αποστάσεως.'),
-        'og_desc': ('Starlink, Wi-Fi, κάμερες ασφαλείας, υποστήριξη δικτύου και έλεγχοι '
-                    'ασφάλειας — στην Κρήτη.'),
-        'keywords': ('υπηρεσίες IT Κρήτη, penetration testing, δικτύωση, network engineering, '
+        'og_desc': ('Starlink, Wi-Fi, κάμερες ασφαλείας, υποστήριξη δικτύου και '
+                    'αντίγραφα ασφαλείας στην Κρήτη.'),
+        'keywords': ('υπηρεσίες IT Κρήτη, δικτύωση, network engineering, '
                      'εγκατάσταση Starlink Κρήτη, κάμερες CCTV Κρήτη, IT consulting, Cisco, '
-                     'MikroTik, UniFi'),
+                     'MikroTik, UniFi, Synology NAS, αντίγραφα ασφαλείας'),
         'service': None,
         'faq_keys': [],
         'extra_faq': [],
@@ -110,6 +110,29 @@ PAGES = [
         )],
         'rich_keys': ['pentest.authz'],
     },
+    {
+        'name': 'nas-backup',
+        'title': 'Αντίγραφα Ασφαλείας με Synology NAS σε Χανιά & Ρέθυμνο — S. Markakis',
+        'description': ('Εγκατάσταση Synology NAS και τοπικά αντίγραφα ασφαλείας για σπίτια και '
+                        'επιχειρήσεις σε Χανιά και Ρέθυμνο, Κρήτη. Αυτόματο αντίγραφο κάθε μέρα, '
+                        'δύο δίσκοι και δοκιμή ότι τα αρχεία επιστρέφουν.'),
+        'og_desc': ('Μια συσκευή Synology στον χώρο σας που κρατάει αντίγραφο των αρχείων σας '
+                    'κάθε μέρα. Εγκατάσταση σε Χανιά και Ρέθυμνο.'),
+        'keywords': ('Synology NAS Χανιά, Synology NAS Ρέθυμνο, αντίγραφα ασφαλείας, backup '
+                     'επιχείρησης, εγκατάσταση NAS Κρήτη, τοπικό backup'),
+        'service': {
+            'serviceType': 'Local Backup & NAS Installation',
+            'name': 'Τοπικά Αντίγραφα Ασφαλείας με Synology NAS',
+            'description': ('Εγκατάσταση Synology NAS με αυτόματα αντίγραφα κάθε μέρα και δοκιμή '
+                            'επαναφοράς, για σπίτια και επιχειρήσεις σε Χανιά και Ρέθυμνο.'),
+            'catalog_name': 'Πακέτα αντιγράφων ασφαλείας',
+            'offer_keys': ['nas.pkg.install.t', 'nas.pkg.managed.t', 'nas.pkg.second.t'],
+            'area': [{"@type": "City", "name": "Χανιά"}, {"@type": "City", "name": "Ρέθυμνο"}],
+        },
+        'faq_keys': [(f'nas.faq.q{i}', f'nas.faq.a{i}') for i in range(1, 6)],
+        'extra_faq': [],
+        'rich_keys': [],
+    },
 ]
 
 
@@ -150,7 +173,7 @@ def build_jsonld(cfg, el):
         "inLanguage": "el",
         "url": f"{SITE}/{name}-el.html",
         "provider": PROVIDER,
-        "areaServed": AREA_REMOTE,
+        "areaServed": svc.get('area', AREA_REMOTE),
         "hasOfferCatalog": {
             "@type": "OfferCatalog",
             "name": svc['catalog_name'],

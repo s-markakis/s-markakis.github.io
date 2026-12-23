@@ -16,6 +16,8 @@ const PRECACHE = [
   '/managed-el.html',
   '/starlink.html',
   '/starlink-el.html',
+  '/nas-backup.html',
+  '/nas-backup-el.html',
   '/starlink-rethymno.html',
   '/starlink-rethymno-el.html',
   '/wifi-airbnb-chania.html',
