@@ -23,8 +23,8 @@
     copy: 'COPY', copied: 'COPIED', wrap: 'WRAP',
     copyAria: 'Αντιγραφή κώδικα', wrapAria: 'Αναδίπλωση μεγάλων γραμμών',
     writtenBy: 'Γράφτηκε από',
-    authorBio: 'Penetration tester και μηχανικός δικτύων με βάση την Κρήτη. Αν θέλεις έλεγχο αυτού του είδους στο δικό σου περιβάλλον, με υπογεγραμμένο scope, επικοινώνησε.',
-    authorPentest: 'Penetration testing →', authorMore: 'Περισσότερα writeups →',
+    authorBio: 'Μηχανικός δικτύων με βάση την Κρήτη. Ασχολείται με δίκτυα και ασφάλεια.',
+    authorServices: 'Υπηρεσίες →', authorMore: 'Περισσότερα writeups →',
     locale: 'el-GR',
   } : {
     toc: 'On this page', share: 'Share', related: 'Related writeups',
@@ -33,8 +33,8 @@
     copy: 'COPY', copied: 'COPIED', wrap: 'WRAP',
     copyAria: 'Copy code to clipboard', wrapAria: 'Wrap long lines',
     writtenBy: 'Written by',
-    authorBio: 'Penetration tester and network engineer based in Crete. If you want this kind of testing run against your own environment, under a signed scope, get in touch.',
-    authorPentest: 'Penetration testing →', authorMore: 'More writeups →',
+    authorBio: 'Network engineer based in Crete, working on networks and security.',
+    authorServices: 'Services →', authorMore: 'More writeups →',
     locale: 'en-US',
   };
 
@@ -962,8 +962,8 @@
     const links = document.createElement('div');
     links.className = 'sp1r4-author-links';
     const a1 = document.createElement('a');
-    a1.href = IS_EL ? '/pentest-el.html' : '/pentest.html';
-    a1.textContent = STR.authorPentest;
+    a1.href = IS_EL ? '/services-el.html' : '/services.html';
+    a1.textContent = STR.authorServices;
     const a2 = document.createElement('a');
     a2.href = '/blog.html';
     a2.textContent = STR.authorMore;

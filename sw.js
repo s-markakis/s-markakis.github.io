@@ -24,7 +24,6 @@ const PRECACHE = [
   '/wifi-airbnb-chania-el.html',
   '/cctv-villas-crete.html',
   '/cctv-villas-crete-el.html',
-  '/pentest.html',
   '/consulting.html',
   '/projects.html',
   '/blog.html',

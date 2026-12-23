@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate the Greek editions of the service pages — services-el.html,
-consulting-el.html, pentest-el.html, nas-backup-el.html — as static twins of their English sources.
+consulting-el.html, nas-backup-el.html — as static twins of their English sources.
 
 Why static: the site's i18n is client-side, so crawlers mostly index the English
 strings and the root pages' hreflang pointed at `?lang=el` (same HTML per param =
@@ -77,38 +77,6 @@ PAGES = [
         'faq_keys': [(f'consulting.faq.q{i}', f'consulting.faq.a{i}') for i in range(1, 6)],
         'extra_faq': [],
         'rich_keys': [],
-    },
-    {
-        'name': 'pentest',
-        'title': 'Penetration Testing — S. Markakis',
-        'description': ('Ανεξάρτητο, χειροκίνητο penetration testing για web εφαρμογές, APIs '
-                        'και δίκτυα — με μεθοδολογία (OWASP, PTES), σαφή και ιεραρχημένη '
-                        'αναφορά εστιασμένη στις διορθώσεις, και δωρεάν επανέλεγχο. '
-                        'Εξ αποστάσεως, για πελάτες οπουδήποτε.'),
-        'og_desc': ('Χειροκίνητο penetration testing για web, API και δίκτυα — '
-                    'μεθοδολογία OWASP/PTES, σαφής αναφορά και δωρεάν επανέλεγχος.'),
-        'keywords': ('penetration testing Κρήτη, έλεγχος διείσδυσης, pentest, web application '
-                     'testing, API security, δοκιμές ασφάλειας, OWASP, PTES, ethical hacking, '
-                     'red team, Ελλάδα'),
-        'service': {
-            'serviceType': 'Penetration Testing & Offensive Security',
-            'name': 'Υπηρεσίες Penetration Testing',
-            'description': ('Ανεξάρτητο, χειροκίνητο penetration testing για web εφαρμογές, '
-                            'APIs και δίκτυα — με μεθοδολογία (OWASP, PTES), σαφή και '
-                            'ιεραρχημένη αναφορά εστιασμένη στις διορθώσεις, και δωρεάν '
-                            'επανέλεγχο. Απομακρυσμένα παγκοσμίως.'),
-            'catalog_name': 'Αναθέσεις penetration testing',
-            'offer_keys': ['pentest.pkg.focused.t', 'pentest.pkg.full.t', 'pentest.pkg.cont.t'],
-        },
-        'faq_keys': [(f'pentest.faq.q{i}', f'pentest.faq.a{i}') for i in range(1, 6)],
-        'extra_faq': [(
-            'Βρήκατε ευπάθεια σε αυτό το site ή στα open-source εργαλεία μου;',
-            'Αναφέρετέ τη απευθείας — καλόπιστη έρευνα στο s-markakis.github.io, στον '
-            'Cloudflare Worker του ή στα δημοσιευμένα open-source projects είναι ευπρόσδεκτη. '
-            'Δεν υπάρχει πρόγραμμα bounty αυτή τη στιγμή, αλλά γρήγορη απόκριση και αναφορά '
-            '(credit) κατόπιν αιτήματος, υπό ένα τυπικό καλόπιστο safe harbor.'
-        )],
-        'rich_keys': ['pentest.authz'],
     },
     {
         'name': 'nas-backup',
