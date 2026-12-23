@@ -81,17 +81,17 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -m "CI: regenerate artifacts + bump SW cache [skip ci]"
-          # A later push can advance master while this run works; rebase onto it and
-          # retry so the run doesn't red-fail on a non-fast-forward push (the harmless
-          # race seen when commits land back-to-back). HEAD:master works whether the
-          # checkout is a branch or detached. A real conflict still fails loudly.
-          pushed=0
+          # A later push can advance master while this run works. These artifacts are
+          # then stale, and rebasing them conflicts (pagefind-entry.json changes every
+          # time) — so yield: that push has its own run queued behind this one, which
+          # regenerates everything. A push that fails with master unmoved is a real error.
           for i in 1 2 3; do
-            if git pull --rebase origin master && git push origin HEAD:master; then
-              pushed=1; break
+            git push origin HEAD:master && exit 0
+            git fetch origin master
+            if [ "$(git rev-parse FETCH_HEAD)" != "$(git rev-parse HEAD~1)" ]; then
+              echo "::notice::master advanced during this run — leaving artifacts to the newer run"
+              exit 0
             fi
-            git rebase --abort 2>/dev/null || true
-            echo "push attempt $i failed (likely a race) — retrying"
-            sleep $((RANDOM % 4 + 3))
+            sleep 3
           done
-          [ "$pushed" = 1 ]
+          exit 1
