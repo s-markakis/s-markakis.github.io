@@ -89,8 +89,10 @@ add name=MGMT
 /interface list member
 add list=MGMT interface=v99-mgmt
 /ip firewall address-list
-# egress pinned to the vendor by the rules below
-add list=VENDOR address=10.60.30.0/24
+# names, not addresses: the router keeps resolving them. Put your own vendors' here
+add list=VENDOR address=cloud.controller-vendor.example
+add list=LNS address=eu1.cloud.thethings.network
+add list=CAM-CLOUD address=cloud.camera-vendor.example
 # input = TO the router; forward = THROUGH it. First match wins; the end drop = default-deny
 /ip firewall filter
 add chain=input action=accept connection-state=established,related,untracked
@@ -108,11 +110,14 @@ add chain=forward action=drop connection-state=invalid
 add chain=forward action=accept in-interface=v10-ops out-interface=v30-control comment="staff run the irrigation dashboards"
 add chain=forward action=accept in-interface=v10-ops out-interface=v40-cctv comment="staff view cameras"
 add chain=forward action=accept in-interface=v10-ops out-interface-list=WAN
-add chain=forward action=accept in-interface=v35-lns out-interface-list=WAN comment="gateway → The Things Stack only"
-add chain=forward action=accept in-interface=v30-control out-interface-list=WAN comment="controllers → their vendor cloud (DNS-pinned)"
+add chain=forward action=accept in-interface=v35-lns out-interface-list=WAN \
+    dst-address-list=LNS comment="gateway → The Things Stack only"
+add chain=forward action=accept in-interface=v30-control out-interface-list=WAN \
+    dst-address-list=VENDOR comment="controllers → their vendor cloud (DNS-pinned)"
 add chain=forward action=accept in-interface=v20-staff out-interface-list=WAN
 add chain=forward action=accept in-interface=v50-guest out-interface-list=WAN
-add chain=forward action=accept in-interface=v40-cctv out-interface-list=WAN comment="camera vendor cloud"
+add chain=forward action=accept in-interface=v40-cctv out-interface-list=WAN \
+    dst-address-list=CAM-CLOUD comment="camera vendor cloud"
 add chain=forward action=accept in-interface-list=MGMT
 # default-deny: a PLC reaches the internet, never the office/cameras
 add chain=forward action=drop log=yes log-prefix=FWD-DROP

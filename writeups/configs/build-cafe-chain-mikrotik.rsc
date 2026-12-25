@@ -110,7 +110,8 @@ add chain=forward in-interface=v10-pos action=drop log=yes log-prefix=POS-DROP
 # cameras record to the HQ NVR over the tunnel; office reaches HQ + internet; guest internet only
 add chain=forward in-interface=v40-cctv out-interface=wg-hq dst-address=10.0.30.20 action=accept comment="cameras -> HQ NVR"
 add chain=forward in-interface=v50-guest out-interface-list=WAN action=accept comment="guest -> internet only"
-add chain=forward in-interface=v20-office action=accept
+add chain=forward in-interface=v20-office out-interface-list=WAN action=accept
+add chain=forward in-interface=v20-office out-interface=wg-hq dst-address=10.0.0.0/16 action=accept
 add chain=forward in-interface=v30-iot out-interface-list=WAN protocol=tcp dst-port=443 action=accept comment="music/KDS cloud"
 add chain=forward action=drop log=yes log-prefix=FWD-DROP
 # ===== SHOP-R1 — captive-portal guest Wi-Fi; the tills always win =====
@@ -141,7 +142,10 @@ add name=guest-up parent=up packet-mark=guest max-limit=40M queue=guest-pcq prio
 # HQ — the NOC watches the fleet. A shop that goes dark pages before a barista calls.
 # argus stack (VictoriaMetrics + Grafana + vmalert + Alertmanager) scrapes each shop over the overlay
 /snmp set enabled=yes contact=noc@cafe.example
-/snmp community set [find default=yes] addresses=10.255.0.0/24 comment="poll only over the tunnel"
+/snmp community set [find default=yes] disabled=yes
+/snmp community add name=noc addresses=10.0.99.20/32 security=private \
+    authentication-protocol=SHA1 authentication-password=******** \
+    encryption-protocol=AES encryption-password=********
 /system logging action add name=noc target=remote remote=10.0.99.20
 /system logging add topics=warning action=noc
 /system logging add topics=error action=noc
