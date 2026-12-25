@@ -63,14 +63,15 @@ add address=10.80.99.1/24 interface=v99-mgmt
 /interface bridge port
 # fibre back to SW-CORE: no copper over the water, so no galvanic path
 add bridge=bridge interface=sfp1 frame-types=admit-only-vlan-tagged comment="fibre to core"
-# the sector AP rides a trunk: mgmt V99 untagged, berth SSID on V20
+# the sector AP rides a trunk: mgmt V99 untagged, staff SSID on V10, berth SSID on V20
 add bridge=bridge interface=ether1 pvid=99 comment="sector AP (PoE, trunk)"
 # wired pontoon plant: shore-power pedestals (OT) and the pontoon-head camera
 add bridge=bridge interface=ether2 pvid=30 comment="shore-power pedestals A"
 add bridge=bridge interface=ether3 pvid=40 comment="pontoon-head camera"
 /interface bridge vlan
-add bridge=bridge vlan-ids=20,99 tagged=sfp1,ether1
+add bridge=bridge vlan-ids=10,20 tagged=sfp1,ether1
 add bridge=bridge vlan-ids=30,40 tagged=sfp1
+add bridge=bridge vlan-ids=99 tagged=bridge,sfp1
 /interface vlan add name=v99-mgmt interface=bridge vlan-id=99
 /ip address add address=10.80.99.21/24 interface=v99-mgmt
 /ip route add gateway=10.80.99.1
@@ -78,7 +79,8 @@ add bridge=bridge vlan-ids=30,40 tagged=sfp1
 /interface bridge set bridge vlan-filtering=yes
 # ===== R1 — CAPsMAN: an open berth SSID over the water, a hidden staff SSID =====
 /interface wifi datapath
-add name=dp-berth bridge=bridge vlan-id=20
+# client-isolation: boats on the same AP can't reach each other
+add name=dp-berth bridge=bridge vlan-id=20 client-isolation=yes
 add name=dp-staff bridge=bridge vlan-id=10
 /interface wifi security
 # berth SSID is OPEN — the hotspot (step 5) does the authentication, not WPA
@@ -122,14 +124,28 @@ add name=WAN
 add name=MGMT
 /interface list member
 add list=MGMT interface=v99-mgmt
+# what the operator may support, as in the matrix
+/interface list add name=SUPPORT
+/interface list member add list=SUPPORT interface=v10-staff
+/interface list member add list=SUPPORT interface=v30-ot
+/interface list member add list=SUPPORT interface=v40-cctv
 # a named host group: where the card terminals are allowed to talk
 /ip firewall address-list
 add list=ACQUIRER address=203.0.113.0/24 comment="card acquirer (example)"
+# names, not addresses: the router keeps resolving them. Put your own vendors' here
+add list=OT-CLOUD address=cloud.meter-vendor.example
+add list=CAM-CLOUD address=cloud.camera-vendor.example
 /ip firewall filter
 # input = TO the router; established back in, then judge only NEW
 add chain=input action=accept connection-state=established,related,untracked
 add chain=input action=drop connection-state=invalid
+add chain=input action=accept protocol=icmp
 add chain=input action=accept in-interface-list=MGMT
+# the office, meters, cameras and tills use the router for DNS and DHCP
+add chain=input action=accept in-interface=v10-staff protocol=udp dst-port=53,67
+add chain=input action=accept in-interface=v30-ot protocol=udp dst-port=53,67
+add chain=input action=accept in-interface=v40-cctv protocol=udp dst-port=53,67
+add chain=input action=accept in-interface=v50-pay protocol=udp dst-port=53,67
 # berths reach the router only for DNS/DHCP and the hotspot portal
 add chain=input action=accept in-interface=v20-berth protocol=udp dst-port=53,67
 add chain=input action=accept in-interface=v20-berth protocol=tcp dst-port=53,64872,64873
@@ -145,21 +161,27 @@ add chain=forward action=accept in-interface=v10-staff out-interface=v30-ot
 add chain=forward action=accept in-interface=v10-staff out-interface=v40-cctv
 add chain=forward action=accept in-interface=v10-staff out-interface-list=WAN
 # OT and cameras reach only their own clouds (step 8 shapes them), never the LAN
-add chain=forward action=accept in-interface=v30-ot out-interface-list=WAN
-add chain=forward action=accept in-interface=v40-cctv out-interface-list=WAN
+add chain=forward action=accept in-interface=v30-ot out-interface-list=WAN dst-address-list=OT-CLOUD
+add chain=forward action=accept in-interface=v40-cctv out-interface-list=WAN dst-address-list=CAM-CLOUD
 # berths: the internet and nothing else — and never each other
 add chain=forward action=accept in-interface=v20-berth out-interface-list=WAN
-add chain=forward action=accept in-interface-list=MGMT
+add chain=forward action=accept in-interface-list=MGMT out-interface-list=SUPPORT \
+    comment="support reaches these, not the boats or the card terminals"
+add chain=forward action=accept in-interface-list=MGMT out-interface-list=MGMT
+add chain=forward action=accept in-interface-list=MGMT out-interface-list=WAN
 add chain=forward action=drop log=yes log-prefix=FWD-DROP
 # ===== R1 — fibre primary, 5G backup, failover by recursive route =====
 /interface list member add list=WAN interface=ether1
 /interface list member add list=WAN interface=ether2
-/ip dhcp-client add interface=ether1 add-default-route=no use-peer-dns=no comment="fibre"
+# the lease tells us the gateway; the script keeps the probe route pointed at it
+/ip dhcp-client add interface=ether1 add-default-route=no use-peer-dns=no comment="fibre" script={
+  :if ($bound=1) do={ /ip route set [find comment="probe via fibre"] gateway=$"gateway-address" }
+}
 # 5G as a passthrough modem; its default route sits at a worse distance (backup)
 /ip dhcp-client add interface=ether2 default-route-distance=2 use-peer-dns=no comment="5G"
 /ip route
 # recursive main route: reachable only while the probe through fibre answers
-add dst-address=1.1.1.1/32 gateway=ether1 scope=10 comment="probe via fibre"
+add dst-address=1.1.1.1/32 gateway=100.64.0.1 scope=10 comment="probe via fibre"
 add dst-address=0.0.0.0/0 gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1 \
     comment="main: fibre"
 /ip firewall nat add chain=srcnat action=masquerade out-interface-list=WAN
@@ -198,3 +220,47 @@ add name=wan-down parent=global packet-mark=from-fibre queue=cake-down max-limit
     down-script=":log warning \"fibre DOWN\"" up-script=":log warning \"fibre UP\""
 /tool netwatch add host=10.80.99.21 interval=60s type=simple \
     down-script=":log warning \"Pontoon A offline\""
+# ===== R1, SW-CORE and the pontoon boxes — hardening and the nightly backup =====
+# every device; R1 alone also gets the routes and the update check
+# SSH and WinBox only, and only from the management addresses
+/ip service disable telnet,ftp,www,api,api-ssl
+/ip service set ssh,winbox address=10.80.99.0/24,10.251.0.0/24
+/user add name=netadmin group=full password=********
+/user disable admin
+# the list the lines below use; created only on devices that don't have it yet
+:if ([:len [/interface list find name=MGMT]] = 0) do={
+  /interface list add name=MGMT
+  /interface list member add list=MGMT interface=v99-mgmt
+}
+# RouterOS also answers below IP, on every port, until told otherwise
+/tool mac-server set allowed-interface-list=MGMT
+/tool mac-server mac-winbox set allowed-interface-list=MGMT
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=MGMT
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
+# nightly: an encrypted full backup, sent off the box. Use an upload-only account on the
+# server: its password can be read in this router's own exports and log
+/system scheduler add name=nightly start-time=03:30:00 interval=1d on-event={
+  /system backup save name=marina-r1 encryption=aes-sha256 password=********
+  :delay 5s
+  /tool fetch upload=yes url="sftp://10.251.0.1/backups/marina-r1.backup" \
+      src-path=marina-r1.backup user=backup password=********
+}
+# a private address with no route here ends here: it never leaves by a WAN
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# updates: a weekly check that only writes a warning. You install, in a quiet hour
+/system scheduler add name=update-check start-time=06:00:00 interval=7d on-event={
+  /system package update check-for-updates once ; :delay 20s
+  :local new [/system package update get latest-version]
+  :local now [/system package update get installed-version]
+  :if ([:len $new] > 0 && $new != $now) do={ :log warning "RouterOS $new is available" }
+}
+# on SW-CORE (sfp1 on a pontoon box): only the uplink may answer DHCP or announce an IPv6
+# router (7.22+)
+/interface bridge set bridge dhcp-snooping=yes ra-guard=yes
+/interface bridge port set [find interface=sfp-sfpplus1] trusted=yes trusted-ra=yes

@@ -103,20 +103,20 @@ zone security PROD
 zone security PRESS
 zone security PUBLIC
 zone security WAN
-interface Vlan10
+interface GigabitEthernet0/0/1.10
  zone-member security STAFF
-interface Vlan20
+interface GigabitEthernet0/0/1.20
  zone-member security TICKET
-interface Vlan25
+interface GigabitEthernet0/0/1.25
  zone-member security PAY
-interface Vlan30
+interface GigabitEthernet0/0/1.30
  zone-member security PROD
-interface Vlan40
+interface GigabitEthernet0/0/1.40
  zone-member security PRESS
-interface Vlan50
+interface GigabitEthernet0/0/1.50
  zone-member security PUBLIC
 ! both WAN uplinks (Starlink + 5G) join the WAN zone
-interface range Cellular0/1/0, GigabitEthernet0/0/0
+interface range GigabitEthernet0/0/0 , GigabitEthernet0/0/2 , Cellular0/1/0
  zone-member security WAN
 ! generic "TCP/UDP/ICMP out" inspect policy, reused by the open zones
 class-map type inspect match-any CM-GENERAL
@@ -173,55 +173,119 @@ zone-pair security ZP-PUBLIC-WAN source PUBLIC destination WAN
  service-policy type inspect PM-OUT
 ! traffic to the router itself (DNS/DHCP/NTP from the LAN, mgmt from V99) is the
 ! self zone, locked down in the hardening step
+! management is a zone too: an interface outside every zone is cut off from all of them
+zone security MGMT
+interface GigabitEthernet0/0/1.99
+ zone-member security MGMT
+zone-pair security ZP-MGMT-STAFF source MGMT destination STAFF
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-TICKET source MGMT destination TICKET
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-PAY source MGMT destination PAY
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-PROD source MGMT destination PROD
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-PRESS source MGMT destination PRESS
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-PUBLIC source MGMT destination PUBLIC
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-WAN source MGMT destination WAN
+ service-policy type inspect PM-OUT
 ! ===== R1 — WAN interfaces, probe routes kept current by DHCP scripts =====
-! R1 — three WANs (two Starlinks + 5G); IP SLA + tracked routes, not DHCP probe scripts
+! R1 — three WANs (two Starlinks + 5G); IP SLA + tracked routes, not DHCP probe scripts.
+! Each line keeps its own router, so its LAN address never changes (the next step needs that)
 interface GigabitEthernet0/0/0
  description Starlink A
- ip address dhcp
+ ip address 192.168.1.2 255.255.255.0
+ ip nat outside
 interface GigabitEthernet0/0/2
  description Starlink B
- ip address dhcp
+ ip address 192.168.2.2 255.255.255.0
+ ip nat outside
 interface Cellular0/1/0
  description 5G
+ ip nat outside
+! one probe per line, each pinned to its own line
+ip route 1.1.1.1 255.255.255.255 192.168.1.1
+ip route 9.9.9.9 255.255.255.255 192.168.2.1
+ip route 149.112.112.112 255.255.255.255 Cellular0/1/0
 ip sla 1
- icmp-echo 1.1.1.1
+ icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0/0
  frequency 5
 ip sla 2
- icmp-echo 9.9.9.9
+ icmp-echo 9.9.9.9 source-interface GigabitEthernet0/0/2
+ frequency 5
+ip sla 3
+ icmp-echo 149.112.112.112 source-interface Cellular0/1/0
  frequency 5
 ip sla schedule 1 life forever start-time now
 ip sla schedule 2 life forever start-time now
+ip sla schedule 3 life forever start-time now
 track 1 ip sla 1 reachability
 track 2 ip sla 2 reachability
-ip route 0.0.0.0 0.0.0.0 dhcp 10 track 1
-ip route 0.0.0.0 0.0.0.0 dhcp 20 track 2
-! critical traffic is pinned to 5G by PBR in the per-job-table step
-ip nat inside source list NAT-ALL interface GigabitEthernet0/0/0 overload
+track 3 ip sla 3 reachability
+ip route 0.0.0.0 0.0.0.0 192.168.1.1 10 track 1
+ip route 0.0.0.0 0.0.0.0 192.168.2.1 20 track 2
+! NAT follows the exit: one rule per line
+ip access-list standard NAT-ALL
+ permit 10.80.0.0 0.0.255.255
+route-map NAT-A permit 10
+ match ip address NAT-ALL
+ match interface GigabitEthernet0/0/0
+route-map NAT-B permit 10
+ match ip address NAT-ALL
+ match interface GigabitEthernet0/0/2
+route-map NAT-5G permit 10
+ match ip address NAT-ALL
+ match interface Cellular0/1/0
+ip nat inside source route-map NAT-A interface GigabitEthernet0/0/0 overload
+ip nat inside source route-map NAT-B interface GigabitEthernet0/0/2 overload
+ip nat inside source route-map NAT-5G interface Cellular0/1/0 overload
+interface GigabitEthernet0/0/1.10
+ ip nat inside
+! … the other zone subinterfaces the same way
 ! ===== R1 — one table per job, and rules that pick the table =====
 ! R1 — C8300: policy routing with tracked next hops instead of routing tables.
 ! IOS PBR needs fixed next hops, so each Starlink keeps its own router (not bypass mode)
-! and hands R1 a stable LAN address: A = 192.168.1.1, B = 192.168.2.1, 5G = 192.168.8.1.
+! and hands R1 a stable LAN address: A = 192.168.1.1, B = 192.168.2.1. 5G is R1's own modem.
+! "deny" = leave it to the normal table: traffic that stays on site is never policy-routed
+ip access-list extended CRIT-SRC
+ deny   ip any 10.80.0.0 0.0.255.255
+ permit ip 10.80.10.0 0.0.0.255 any
+ permit ip 10.80.20.0 0.0.0.255 any
+ permit ip 10.80.25.0 0.0.0.255 any
+ip access-list extended PROD-SRC
+ deny   ip any 10.80.0.0 0.0.255.255
+ permit ip 10.80.30.0 0.0.0.255 any
+ip access-list extended PUBLIC-SRC
+ deny   ip any 10.80.0.0 0.0.255.255
+ permit ip 10.80.40.0 0.0.0.255 any
+ permit ip 10.80.48.0 0.0.7.255 any
 route-map PBR-ZONES permit 10
- match ip address CRIT-SRC                     ! staff, scanners, tills
+ ! staff, scanners, tills: Starlink A, then 5G
+ match ip address CRIT-SRC
  set ip next-hop verify-availability 192.168.1.1 1 track 1
- set ip next-hop verify-availability 192.168.8.1 2 track 3
+ set interface Cellular0/1/0
 route-map PBR-ZONES permit 20
- match ip address PROD-SRC                     ! the stream
+ ! the stream: Starlink B, then A
+ match ip address PROD-SRC
  set ip next-hop verify-availability 192.168.2.1 1 track 2
  set ip next-hop verify-availability 192.168.1.1 2 track 1
 route-map PBR-ZONES permit 30
- match ip address PUBLIC-SRC                   ! public and press
+ ! public and press: A or nothing
+ match ip address PUBLIC-SRC
  set ip next-hop verify-availability 192.168.1.1 1 track 1
- set interface Null0                           ! A down: no other line for them
-interface GigabitEthernet0/0/2.900
+ set interface Null0
+interface GigabitEthernet0/0/1.10
  ip policy route-map PBR-ZONES
+! … .20, .25, .30, .40 and .50 the same way
 ! ===== R1 — one simple queue, per-phone limits inside it =====
 ! R1 — the total cap is a policer on the public subinterface;
 ! the 2 Mb/s per phone moves to the wireless controller (per-client rate limit)
 policy-map PUBLIC-CAP
  class class-default
   police cir 60000000
-interface GigabitEthernet0/0/2.50
+interface GigabitEthernet0/0/1.50
  service-policy output PUBLIC-CAP
 ! ===== R1 — a watch per zone and per line, logged to the NOC laptop =====
 ! R1 — IP SLA per zone switch, EEM turns state changes into syslog warnings
@@ -235,6 +299,69 @@ event manager applet ZONE-GATES
  action 1.0 syslog priority warnings msg "ZONE GATES changed state"
 ! … the same for FOOD-SW (.12), STAGE-SW (.13) and each internet line
 logging host 10.80.99.5
+! ===== R1 and every zone switch — lock the boxes before the gates open =====
+! every node
+! SSH only, and only from the management addresses
+no ip http server
+no ip http secure-server
+ip ssh version 2
+username netadmin privilege 15 secret 0 ********
+ip access-list standard MGMT-IN
+ permit 10.80.99.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ access-class MGMT-IN in
+ exec-timeout 10 0
+ login local
+! log every config command with its user, but never the keys typed in it
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+! on R1 only
+! with no pair to "self", IOS lets the internet talk to the router itself, DNS included
+ip access-list extended WAN-TO-SELF
+ deny   udp any any eq domain
+ permit udp any eq bootps any eq bootpc
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-WAN-SELF source WAN destination self
+ service-policy type inspect PM-WAN-SELF
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! the provider learns nothing about the router
+interface GigabitEthernet0/0/0
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+interface GigabitEthernet0/0/2
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+! on the zone switches (use each node's own trunk port): only the uplink may answer DHCP
+ip dhcp snooping vlan 10,20,25,30,40,50
+! no option 82: an IOS DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
+ip dhcp snooping
+interface GigabitEthernet1/0/16
+ ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/3 - 15
+ ipv6 nd raguard attach-policy CLIENTS
 ! ===== Every node — keep the lessons, then return to the staging config =====
 ! every node — keep the evidence, then return to the staging config
 show logging | redirect flash:festival-log.txt

@@ -33,7 +33,7 @@ interface range GigabitEthernet1/0/1 - 16
  switchport mode access
  switchport access vlan 10
  ! caps the MACs a port may learn; a violation locks it — no swapping a camera for a laptop
-switchport port-security maximum 1
+ switchport port-security maximum 1
  switchport port-security mac-address sticky
  switchport port-security violation shutdown
  switchport port-security
@@ -351,6 +351,10 @@ ip access-list extended STORE-TO-HQ
  permit ip 10.50.30.0 0.0.0.255 172.16.0.0 0.0.255.255
  permit ip 10.50.40.0 0.0.0.255 172.16.40.0 0.0.0.255
  permit tcp host 10.50.45.10 host 172.16.45.20 eq 443
+ remark the switches and the core: time, logs, admin logins
+ permit udp 10.50.99.0 0.0.0.255 host 172.16.0.123 eq ntp
+ permit udp 10.50.99.0 0.0.0.255 host 172.16.50.5 eq syslog
+ permit tcp 10.50.99.0 0.0.0.255 172.16.0.0 0.0.255.255 eq tacacs
 ip access-list extended HQ-TO-STORE
  remark HQ is not trusted blindly
  permit tcp 172.16.10.0 0.0.0.255 10.50.10.0 0.0.0.255 eq 443       ! POS management
@@ -474,3 +478,32 @@ archive
   logging enable
   notify syslog contenttype plaintext
   hidekeys
+! ===== All devices — management access, rogue DHCP and leaks =====
+! SSH only, and only from the management addresses
+no ip http server
+no ip http secure-server
+ip ssh version 2
+username netadmin privilege 15 secret 0 ********
+ip access-list standard MGMT-IN
+ permit 10.50.99.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ access-class MGMT-IN in
+ exec-timeout 10 0
+ login local
+! on ACC-FRONT and ACC-BACK: only the uplink may answer DHCP (the CDE is static)
+ip dhcp snooping vlan 20,30,40
+! no option 82: an IOS DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
+ip dhcp snooping
+interface Port-channel1
+ ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 22
+ ipv6 nd raguard attach-policy CLIENTS
+! on R1 only: with the tunnels down, HQ traffic stops here
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250

@@ -20,10 +20,11 @@ add bridge=bridge interface=ether12 pvid=99 comment="SXT to greenhouses (trunk)"
 /interface bridge vlan
 # each VLAN tagged only on ports that must carry it (LoRa trunk never sees the camera VLAN)
 add bridge=bridge vlan-ids=10,40 tagged=sfp-sfpplus1
-add bridge=bridge vlan-ids=20,50,99 tagged=sfp-sfpplus1,ether11
-add bridge=bridge vlan-ids=30,99 tagged=sfp-sfpplus1,ether12
-add bridge=bridge vlan-ids=35,99 tagged=sfp-sfpplus1,ether10
-add bridge=bridge vlan-ids=99 tagged=bridge
+add bridge=bridge vlan-ids=20,50 tagged=sfp-sfpplus1,ether11
+add bridge=bridge vlan-ids=30 tagged=sfp-sfpplus1,ether12
+add bridge=bridge vlan-ids=35 tagged=sfp-sfpplus1,ether10
+# one row per VLAN; ether10-12 get 99 untagged, from their pvid
+add bridge=bridge vlan-ids=99 tagged=bridge,sfp-sfpplus1
 /interface vlan add name=v99-mgmt interface=bridge vlan-id=99
 /ip address add address=10.60.99.11/24 interface=v99-mgmt
 # just a default gateway (R1) so the switch is reachable
@@ -57,8 +58,12 @@ add address=10.60.40.1/24 interface=v40-cctv
 add address=10.60.50.1/24 interface=v50-guest
 add address=10.60.99.1/24 interface=v99-mgmt
 # staff/guest get short leases; controllers + gateway get reservations
+/ip pool add name=p-staff ranges=10.60.20.20-10.60.20.199
+/ip pool add name=p-guest ranges=10.60.50.20-10.60.50.250
 /ip dhcp-server add name=d-staff interface=v20-staff address-pool=p-staff lease-time=4h
 /ip dhcp-server add name=d-guest interface=v50-guest address-pool=p-guest lease-time=2h
+/ip dhcp-server network add address=10.60.20.0/24 gateway=10.60.20.1 dns-server=10.60.20.1
+/ip dhcp-server network add address=10.60.50.0/24 gateway=10.60.50.1 dns-server=10.60.50.1
 # … ops, control (reservations), lns (reservation), cctv networks the same way
 /ip dns set allow-remote-requests=yes servers=9.9.9.9,149.112.112.112
 /system ntp client set enabled=yes servers=time.cloudflare.com
@@ -67,9 +72,9 @@ add address=10.60.99.1/24 interface=v99-mgmt
 /system identity set name=LORA-GW
 # ether1 is the trunk from SW-SHED
 /interface vlan add name=v35-lns interface=ether1 vlan-id=35
-/interface vlan add name=v99-mgmt interface=ether1 vlan-id=99
 /ip address add address=10.60.35.10/24 interface=v35-lns
-/ip address add address=10.60.99.12/24 interface=v99-mgmt
+# management arrives untagged on the same cable
+/ip address add address=10.60.99.12/24 interface=ether1
 /ip route add gateway=10.60.35.1
 /ip dns set servers=10.60.35.1
 # Semtech UDP packet-forwarder to The Things Stack (EU868)
@@ -99,6 +104,9 @@ add chain=input action=accept connection-state=established,related,untracked
 add chain=input action=drop connection-state=invalid
 add chain=input action=accept protocol=icmp
 add chain=input action=accept in-interface-list=MGMT
+# DNS and DHCP for every VLAN: the cameras and controllers need names too
+add chain=input action=accept in-interface=v10-ops protocol=udp dst-port=53,67
+add chain=input action=accept in-interface=v40-cctv protocol=udp dst-port=53,67
 add chain=input action=accept in-interface=v35-lns protocol=udp dst-port=53,67
 add chain=input action=accept in-interface=v30-control protocol=udp dst-port=53,67
 add chain=input action=accept in-interface=v20-staff protocol=udp dst-port=53,67
@@ -162,3 +170,38 @@ add dst-address=0.0.0.0/0 gateway=1.1.1.1 target-scope=11 check-gateway=ping dis
   /export file=r1-latest ; /tool fetch upload=yes url="sftp://10.250.0.1/backups/r1-latest.rsc" src-path=r1-latest.rsc
 }
 /tool netwatch add host=1.1.1.1 interval=30s type=simple down-script=":log warning \"Starlink DOWN\"" up-script=":log warning \"Starlink UP\""
+# ===== R1 and SW-SHED — close the side doors =====
+# R1 (and SW-SHED, without the routes)
+# SSH and WinBox only, and only from the management addresses
+/ip service disable telnet,ftp,www,api,api-ssl
+/ip service set ssh,winbox address=10.60.99.0/24,10.250.0.0/24
+/user add name=netadmin group=full password=********
+/user disable admin
+# the list the lines below use; created only on devices that don't have it yet
+:if ([:len [/interface list find name=MGMT]] = 0) do={
+  /interface list add name=MGMT
+  /interface list member add list=MGMT interface=v99-mgmt
+}
+# RouterOS also answers below IP, on every port, until told otherwise
+/tool mac-server set allowed-interface-list=MGMT
+/tool mac-server mac-winbox set allowed-interface-list=MGMT
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=MGMT
+# a private address with no route here ends here: it never leaves by a WAN
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
+# updates: a weekly check that only writes a warning. You install, in a quiet hour
+/system scheduler add name=update-check start-time=06:00:00 interval=7d on-event={
+  /system package update check-for-updates once ; :delay 20s
+  :local new [/system package update get latest-version]
+  :local now [/system package update get installed-version]
+  :if ([:len $new] > 0 && $new != $now) do={ :log warning "RouterOS $new is available" }
+}
+# on SW-SHED: only the uplink may answer DHCP or announce an IPv6 router (7.22+)
+/interface bridge set bridge dhcp-snooping=yes ra-guard=yes
+/interface bridge port set [find interface=sfp-sfpplus1] trusted=yes trusted-ra=yes

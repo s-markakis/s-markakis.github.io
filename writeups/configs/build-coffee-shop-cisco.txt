@@ -137,11 +137,14 @@ zone security POS
 zone security IOT
 zone security CCTV
 zone security GUEST
+zone security PAY
 zone security WAN
 interface Vlan10
  zone-member security OFFICE
 interface Vlan20
  zone-member security POS
+interface Vlan25
+ zone-member security PAY
 interface Vlan30
  zone-member security IOT
 interface Vlan40
@@ -159,14 +162,37 @@ policy-map type inspect PM-OUT
   inspect
  class class-default
   drop
-! every inside zone may start sessions to the internet (PAY is handled in step 4)
+! every inside zone may start sessions to the internet (PAY too:
+! step 4's ACL already limits it to the acquirer)
 zone-pair security ZP-OFFICE-WAN source OFFICE destination WAN
  service-policy type inspect PM-OUT
 zone-pair security ZP-POS-WAN source POS destination WAN
  service-policy type inspect PM-OUT
+zone-pair security ZP-PAY-WAN source PAY destination WAN
+ service-policy type inspect PM-OUT
 ! … IOT, CCTV, GUEST -> WAN the same way
 ! the owner views the cameras on site
 zone-pair security ZP-OFFICE-CCTV source OFFICE destination CCTV
+ service-policy type inspect PM-OUT
+! tablets and the owner control the music and the menu screen
+zone-pair security ZP-POS-IOT source POS destination IOT
+ service-policy type inspect PM-OUT
+zone-pair security ZP-OFFICE-IOT source OFFICE destination IOT
+ service-policy type inspect PM-OUT
+! management is a zone too, or it is cut off from everything. No pair to PAY: not even IT
+! reaches the card terminals
+zone security MGMT
+interface Vlan99
+ zone-member security MGMT
+zone-pair security ZP-MGMT-OFFICE source MGMT destination OFFICE
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-POS source MGMT destination POS
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-IOT source MGMT destination IOT
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-CCTV source MGMT destination CCTV
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-WAN source MGMT destination WAN
  service-policy type inspect PM-OUT
 ! ===== R1 — hotspot on the guest VLAN, click-through ("trial") login =====
 ! Embedded wireless controller (Catalyst 9800/EWC syntax): web consent instead of a router hotspot
@@ -219,6 +245,22 @@ track 1 ip sla 1 reachability
 ip route 1.1.1.1 255.255.255.255 Dialer1
 ip route 0.0.0.0 0.0.0.0 Dialer1 track 1
 ip route 0.0.0.0 0.0.0.0 Cellular0/1/0 250
+ip access-list standard NAT-ALL
+ permit 10.40.0.0 0.0.255.255
+interface Cellular0/1/0
+ ip nat outside
+! NAT follows the exit: without the second rule the backup line carries nothing
+route-map NAT-MAIN permit 10
+ match ip address NAT-ALL
+ match interface Dialer1
+route-map NAT-BACKUP permit 10
+ match ip address NAT-ALL
+ match interface Cellular0/1/0
+ip nat inside source route-map NAT-MAIN interface Dialer1 overload
+ip nat inside source route-map NAT-BACKUP interface Cellular0/1/0 overload
+interface Vlan10
+ ip nat inside
+! … every other VLAN with a WAN pair the same way
 ! ===== R1 — the expensive line is for the tills =====
 ! R1 — the LTE interface gets its own zone; only the tills and payments get a pair to it
 zone security LTE
@@ -231,6 +273,28 @@ zone-pair security ZP-PAY-LTE source PAY destination LTE
 zone-pair security ZP-OFFICE-LTE source OFFICE destination LTE
  service-policy type inspect PM-OUT
 ! no GUEST, IOT or CCTV → LTE pairs: those zones have no path to 4G at all
+! with no pair to "self", IOS lets the internet talk to the router itself, DNS included
+ip access-list extended WAN-TO-SELF
+ deny   udp any any eq domain
+ permit udp any eq bootps any eq bootpc
+ permit udp any any eq isakmp
+ permit udp any any eq non500-isakmp
+ permit esp any any
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-WAN-SELF source WAN destination self
+ service-policy type inspect PM-WAN-SELF
+zone-pair security ZP-LTE-SELF source LTE destination self
+ service-policy type inspect PM-WAN-SELF
 ! ===== R1 — mDNS repeater (RouterOS 7.16+) and the matching forward rules =====
 ! R1 — IOS-XE Service Discovery Gateway: learn the speaker on V30, announce it on V20
 mdns-sd gateway
@@ -256,6 +320,7 @@ crypto ikev2 client flexvpn HUB
  client connect Tunnel1
 interface Tunnel1
  ip address negotiated
+ zone-member security MGMT
  tunnel source Dialer1
  tunnel destination dynamic
  tunnel protection ipsec profile TO-HUB-IPSEC
@@ -269,20 +334,39 @@ no username admin
 ip access-list standard MGMT-IN
  permit 10.40.99.0 0.0.0.255
  permit 10.250.0.0 0.0.0.255
-line vty 0 4
+line vty 0 15
  transport input ssh
  access-class MGMT-IN in
  login local
 ntp server time.cloudflare.com
+logging host 10.250.0.1
+logging trap warnings
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
 ! nightly config backup over SCP (archive + kron)
 archive
- path scp://backup@10.250.0.1/cafe-r1
+ ! upload-only account: its password is readable in this config
+ path scp://backup:********@10.250.0.1/cafe-r1
+ ! who changed what, without the keys
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
 kron occurrence NIGHTLY at 3:30 recurring
  policy-list BACKUP
 kron policy-list BACKUP
- cli show running-config | redirect scp://backup@10.250.0.1/cafe-r1-latest.cfg
+ cli show running-config | redirect scp://backup:********@10.250.0.1/cafe-r1-latest.cfg
 ! on SW-COUNTER: DHCP snooping, only the uplink to R1 is trusted
 ip dhcp snooping vlan 20,25,30,50
+! no option 82: an IOS DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
 ip dhcp snooping
 interface GigabitEthernet1/0/9
  ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 8
+ ipv6 nd raguard attach-policy CLIENTS

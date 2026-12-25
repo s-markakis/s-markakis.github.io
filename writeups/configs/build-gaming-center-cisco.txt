@@ -187,6 +187,24 @@ policy-map type inspect PM-CCCTV
   inspect
 zone-pair security ZP-COUNTER-CCTV source COUNTER destination CCTV
  service-policy type inspect PM-CCCTV
+! management is a zone too: an interface outside every zone is cut off from all of them
+zone security MGMT
+interface Te0/0/0.99
+ zone-member security MGMT
+zone-pair security ZP-MGMT-SEATS source MGMT destination SEATS
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-CONSOLES source MGMT destination CONSOLES
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-SRV source MGMT destination SRV
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-COUNTER source MGMT destination COUNTER
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-GUEST source MGMT destination GUEST
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-CCTV source MGMT destination CCTV
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-WAN source MGMT destination WAN
+ service-policy type inspect PM-OUT
 ! ===== R1 — seats use the cache's DNS, nothing else =====
 ! R1 — seats may only use the cache server's DNS; block all other DNS leaving the VLAN
 ip access-list extended ACL-SEATS-NODNS
@@ -208,8 +226,15 @@ ip nat inside source static 10.30.20.12 203.0.113.18      ! booth 2
 ! … booths 3-6
 interface GigabitEthernet0/0/0
  ip nat outside
+ zone-member security WAN
+interface Te0/0/0.10
+ ip nat inside
+! … the other inside subinterfaces the same way
 ! ===== R1 — WAN2, recursive failover, and a routing table for the cache =====
 ! R1 — IP SLA + track instead of recursive routes, PBR instead of a routing table
+interface GigabitEthernet0/0/1
+ ip nat outside
+ zone-member security WAN
 ip sla 1
  icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0/0
  frequency 5
@@ -223,6 +248,16 @@ ip route 1.1.1.1 255.255.255.255 203.0.113.9
 ip route 9.9.9.9 255.255.255.255 198.51.100.1     ! VDSL modem in router mode, /30 to R1
 ip route 0.0.0.0 0.0.0.0 203.0.113.9 track 1
 ip route 0.0.0.0 0.0.0.0 198.51.100.1 250
+! NAT follows the exit: with step 7's single rule, WAN2 would carry nothing
+no ip nat inside source list NAT-ALL interface GigabitEthernet0/0/0 overload
+route-map NAT-MAIN permit 10
+ match ip address NAT-ALL
+ match interface GigabitEthernet0/0/0
+route-map NAT-BACKUP permit 10
+ match ip address NAT-ALL
+ match interface GigabitEthernet0/0/1
+ip nat inside source route-map NAT-MAIN interface GigabitEthernet0/0/0 overload
+ip nat inside source route-map NAT-BACKUP interface GigabitEthernet0/0/1 overload
 ! cache downloads ride WAN2 while it's healthy; LAN traffic is excluded first
 ! read top-down, first match wins; wildcard masks inverted. Deny RFC1918, then permit internet
 ip access-list extended CACHE-OUT
@@ -231,7 +266,7 @@ ip access-list extended CACHE-OUT
 route-map PBR-LAN permit 10
  match ip address CACHE-OUT
  set ip next-hop verify-availability 198.51.100.1 1 track 2
-interface Vlan10
+interface Te0/0/0.10
  ip policy route-map PBR-LAN
 ! ===== R1 — mangle and queue tree (WAN1) =====
 ! R1 — NBAR2 classifies by application instead of by size
@@ -304,22 +339,57 @@ username netadmin privilege 15 secret 0 ********
 no username admin
 ip access-list standard MGMT-IN
  permit 10.30.99.0 0.0.0.255
-line vty 0 4
+line vty 0 15
  transport input ssh
  access-class MGMT-IN in
  login local
 logging host 10.30.99.20
 logging trap warnings
 ntp server time.cloudflare.com
+! log every config command with its user, but never the keys typed in it
 archive
- path scp://backup@10.30.99.20/game
+ ! upload-only account: its password is readable in this config
+ path scp://backup:********@10.30.99.20/game
+ write-memory
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
 kron occurrence NIGHTLY at 4:00 recurring
  policy-list SAVE
 kron policy-list SAVE
  cli write memory
+! on R1 only
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! with no pair to "self", IOS lets the internet talk to the router itself
+ip access-list extended WAN-TO-SELF
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-WAN-SELF source WAN destination self
+ service-policy type inspect PM-WAN-SELF
 ! ===== SW-SEATS + SW-FRONT — DHCP snooping =====
 ! SW-SEATS + SW-FRONT — DHCP snooping; only the uplink to R1 is trusted
 ip dhcp snooping vlan 10,20,30,40,50,60
+! no option 82: R1's DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
 ip dhcp snooping
+! SW-FRONT's uplink; on SW-SEATS it is TenGigabitEthernet1/1/3 (1/1/1-2 are the servers)
 interface TenGigabitEthernet1/1/1
  ip dhcp snooping trust
+! no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 21
+ ipv6 nd raguard attach-policy CLIENTS

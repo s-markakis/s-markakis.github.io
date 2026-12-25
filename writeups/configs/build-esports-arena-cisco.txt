@@ -17,7 +17,7 @@ interface range TenGigabitEthernet1/0/1 - 5
  switchport mode access
  switchport access vlan 10
  ! caps the MACs a port may learn; a violation locks it — no swapping a camera for a laptop
-switchport port-security maximum 1
+ switchport port-security maximum 1
  switchport port-security mac-address sticky
  switchport port-security
  no power efficient-ethernet
@@ -54,6 +54,8 @@ ip route 0.0.0.0 0.0.0.0 10.90.255.1
 hostname BOOTCAMP-SW
 vlan 11
  name BOOTCAMP
+vlan 99
+ name MGMT
 interface range GigabitEthernet1/0/1 - 42
  description BOOTCAMP PCs + practice servers
  switchport mode access
@@ -68,6 +70,8 @@ interface TenGigabitEthernet1/1/1
 hostname PROD-SW
 vlan 30
  name PRODUCTION
+vlan 99
+ name MGMT
 ip igmp snooping
 ip igmp snooping querier                              ! no multicast router in this VLAN
 interface range TenGigabitEthernet1/0/1 - 14
@@ -84,6 +88,7 @@ interface Port-channel3
  switchport trunk allowed vlan 30,99
 ! ===== FOH-SW — C9200L-24P =====
 hostname FOH-SW
+vlan 40,50,99
 interface range GigabitEthernet1/0/1 - 8
  description ARENA APs (FlexConnect local switching)
  switchport mode trunk
@@ -104,6 +109,8 @@ interface TenGigabitEthernet1/1/1
 ! ===== CORE — C9300-48T · links, SVIs, routes =====
 hostname CORE
 ip routing
+! a trunk only carries VLANs that exist here, the public's included
+vlan 11,30,40,50,99,900
 interface TenGigabitEthernet1/1/2
  description STAGE-SW (routed)
  no switchport
@@ -180,6 +187,39 @@ interface Vlan15
  ip access-group V15-IN in
 interface TenGigabitEthernet1/1/1
  ip access-group UPLINK-IN in
+! ===== CORE — what the bootcamp, production and press may reach =====
+! CORE — read top-down, first match wins; each list ends by dropping what isn't named
+ip access-list extended V11-IN
+ remark BOOTCAMP: answers Ops, reaches the internet, nothing else inside
+ permit udp any any eq bootps
+ permit tcp 10.90.11.0 0.0.0.255 10.90.20.0 0.0.0.255 established
+ permit icmp 10.90.11.0 0.0.0.255 10.90.20.0 0.0.0.255 echo-reply
+ deny   ip any 10.0.0.0 0.255.255.255 log
+ deny   ip any 172.16.0.0 0.15.255.255
+ deny   ip any 192.168.0.0 0.0.255.255
+ permit ip 10.90.11.0 0.0.0.255 any
+ip access-list extended V30-IN
+ remark PRODUCTION: the delayed feed, answers to Ops, and SRT from the two encoders
+ permit udp 10.90.30.0 0.0.0.255 10.90.15.0 0.0.0.255 eq 27020
+ permit tcp 10.90.30.0 0.0.0.255 10.90.20.0 0.0.0.255 established
+ permit icmp 10.90.30.0 0.0.0.255 10.90.20.0 0.0.0.255 echo-reply
+ ! the cloud ingest: use your provider's address and port
+ permit udp host 10.90.30.21 host 192.0.2.50 eq 9000
+ permit udp host 10.90.30.22 host 192.0.2.50 eq 9000
+ deny   ip any any log
+ip access-list extended V40-IN
+ remark PRESS: the internet only
+ permit udp any any eq bootps
+ deny   ip any 10.0.0.0 0.255.255.255 log
+ deny   ip any 172.16.0.0 0.15.255.255
+ deny   ip any 192.168.0.0 0.0.255.255
+ permit ip 10.90.40.0 0.0.0.255 any
+interface Vlan11
+ ip access-group V11-IN in
+interface Vlan30
+ ip access-group V30-IN in
+interface Vlan40
+ ip access-group V40-IN in
 ! ===== STAGE-SW — SPAN all player and server ports to the capture box =====
 monitor session 1 source interface TenGigabitEthernet1/0/1 - 12 both
 monitor session 1 destination interface TenGigabitEthernet1/0/24
@@ -259,6 +299,23 @@ zone-pair security ZP-IN-B source INSIDE destination OUTSIDE-B
 zone-pair security ZP-PUB-A source PUBLIC destination OUTSIDE-A
  service-policy type inspect PM-OUT
 ! no PUBLIC → OUTSIDE-B pair: when ISP A fails, spectators simply have no internet
+! with no pair to "self", IOS lets the internet talk to the router itself
+ip access-list extended WAN-TO-SELF
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-OUTSIDE-A-SELF source OUTSIDE-A destination self
+ service-policy type inspect PM-WAN-SELF
+zone-pair security ZP-OUTSIDE-B-SELF source OUTSIDE-B destination self
+ service-policy type inspect PM-WAN-SELF
 ! ===== EDGE — classify on the way in, queue on the way out =====
 ip access-list extended CRIT
  permit ip 10.90.10.0 0.0.0.255 any
@@ -297,3 +354,47 @@ archive
 copy running-config flash:matchday-baseline.cfg
 ! if a change on match day goes wrong:
 configure replace flash:matchday-baseline.cfg list
+! ===== All devices — who may log in, and what may leave =====
+! SSH only, and only from the management addresses
+no ip http server
+no ip http secure-server
+ip ssh version 2
+username netadmin privilege 15 secret 0 ********
+ip access-list standard MGMT-IN
+ permit 10.90.99.0 0.0.0.255
+ permit 10.90.20.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ access-class MGMT-IN in
+ exec-timeout 10 0
+ login local
+! BOOTCAMP-SW (.14), PROD-SW (.12) and FOH-SW (.13): an address to log in to
+interface Vlan99
+ ip address 10.90.99.14 255.255.255.0
+ip default-gateway 10.90.99.1
+! EDGE only
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! the provider learns nothing about the router
+interface GigabitEthernet0/0/0
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+interface GigabitEthernet0/0/1
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+! on BOOTCAMP-SW and FOH-SW: only the uplink may answer DHCP
+ip dhcp snooping vlan 11,40,50
+! no option 82: an IOS DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
+ip dhcp snooping
+interface TenGigabitEthernet1/1/1
+ ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 16
+ ipv6 nd raguard attach-policy CLIENTS

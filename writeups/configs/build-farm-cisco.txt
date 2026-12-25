@@ -47,6 +47,7 @@ ip default-gateway 10.60.99.1
 ! ===== R1 — RB5009 · bridge, trunk, VLAN interfaces, DHCP =====
 ! R1 — C1121X: SVIs route between the VLANs; one trunk to SW-SHED
 ip routing
+vlan 10,20,30,35,40,50,99
 interface GigabitEthernet0/0/1
  description SW-SHED trunk
  switchport mode trunk
@@ -144,6 +145,24 @@ zone-pair security ZP-GUEST-WAN source GUEST destination WAN
 zone-pair security ZP-CCTV-WAN source CCTV destination WAN
  service-policy type inspect PM-OUT
 ! a greenhouse PLC can reach the internet, never the office or the cameras
+! management is a zone too: an interface outside every zone is cut off from all of them
+zone security MGMT
+interface Vlan99
+ zone-member security MGMT
+zone-pair security ZP-MGMT-OPS source MGMT destination OPS
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-STAFF source MGMT destination STAFF
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-CONTROL source MGMT destination CONTROL
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-LNS source MGMT destination LNS
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-CCTV source MGMT destination CCTV
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-GUEST source MGMT destination GUEST
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-WAN source MGMT destination WAN
+ service-policy type inspect PM-OUT
 ! ===== R1 — Starlink in bypass, recursive route kept by the DHCP client =====
 ! R1 — Starlink in bypass: the WAN takes the carrier-NAT address; IP SLA tracks it
 interface GigabitEthernet0/0/0
@@ -153,8 +172,11 @@ interface GigabitEthernet0/0/0
 interface Cellular0/1/0
  description 4G backup
  ip nat outside
+ zone-member security WAN
+! pin the probe to the main line, or it answers over the backup and the route flaps
+ip route 1.1.1.1 255.255.255.255 GigabitEthernet0/0/0 dhcp
 ip sla 1
- icmp-echo 1.1.1.1
+ icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0/0
  frequency 5
 ip sla schedule 1 life forever start-time now
 track 1 ip sla 1 reachability
@@ -162,7 +184,18 @@ ip route 0.0.0.0 0.0.0.0 dhcp 1 track 1
 ip route 0.0.0.0 0.0.0.0 Cellular0/1/0 2
 ip access-list standard NAT-ALL
  permit 10.60.0.0 0.0.255.255
-ip nat inside source list NAT-ALL interface GigabitEthernet0/0/0 overload
+! NAT follows the exit: without the second rule the backup line carries nothing
+route-map NAT-MAIN permit 10
+ match ip address NAT-ALL
+ match interface GigabitEthernet0/0/0
+route-map NAT-BACKUP permit 10
+ match ip address NAT-ALL
+ match interface Cellular0/1/0
+ip nat inside source route-map NAT-MAIN interface GigabitEthernet0/0/0 overload
+ip nat inside source route-map NAT-BACKUP interface Cellular0/1/0 overload
+interface Vlan10
+ ip nat inside
+! … every other VLAN with a WAN pair the same way
 ! ===== Solar node — LtAP LR8 LTE · camera + LoRa repeater =====
 ! No single Cisco box is a solar-powered LoRa repeater + LTE camera node. The
 ! closest is an IR1101 industrial router: DIN-rail, wide-temperature, built-in LTE,
@@ -183,6 +216,7 @@ crypto ipsec profile TO-HUB
  set ikev2-profile TO-HUB
 interface Tunnel1
  ip address 10.250.0.31 255.255.255.0
+ zone-member security MGMT
  tunnel source GigabitEthernet0/0/0
  tunnel destination dynamic
  tunnel protection ipsec profile TO-HUB
@@ -195,3 +229,65 @@ logging trap warnings
 event manager applet WAN-DOWN
  event track 1 state down
  action 1 syslog msg "Starlink path DOWN"
+! ===== R1 and SW-SHED — close the side doors =====
+! R1
+! with no pair to "self", IOS lets the internet talk to the router itself, DNS included
+ip access-list extended WAN-TO-SELF
+ deny   udp any any eq domain
+ permit udp any eq bootps any eq bootpc
+ permit udp any any eq isakmp
+ permit udp any any eq non500-isakmp
+ permit esp any any
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-WAN-SELF source WAN destination self
+ service-policy type inspect PM-WAN-SELF
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! SSH only, and only from the management addresses
+no ip http server
+no ip http secure-server
+ip ssh version 2
+username netadmin privilege 15 secret 0 ********
+ip access-list standard MGMT-IN
+ permit 10.60.99.0 0.0.0.255
+ permit 10.250.0.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ access-class MGMT-IN in
+ exec-timeout 10 0
+ login local
+! log every config command with its user, but never the keys typed in it
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+! the provider learns nothing about the router
+interface GigabitEthernet0/0/0
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+! on SW-SHED: only the uplink may answer DHCP
+ip dhcp snooping vlan 10,20,30,35,40,50
+! no option 82: an IOS DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
+ip dhcp snooping
+interface TenGigabitEthernet1/1/1
+ ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 9
+ ipv6 nd raguard attach-policy CLIENTS

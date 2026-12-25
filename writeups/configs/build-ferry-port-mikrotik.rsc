@@ -162,3 +162,32 @@ add chain=forward action=drop comment="everything else, both directions"
     encryption-protocol=AES authentication-password="********" \
     encryption-password="********"
 /snmp set enabled=yes trap-target=10.10.12.20 trap-version=3 trap-community=noc
+# ===== All routers and access stacks — who may log in, and what may leave =====
+# every router (EDGE1 and EDGE2 have no VLAN 115: use their LAN port, ether2)
+:if ([:len [/interface list find name=MGMT]] = 0) do={
+  /interface list add name=MGMT
+  /interface list member add list=MGMT interface=vl115-mgmt
+}
+# SSH and WinBox only, and only from the management addresses
+/ip service disable telnet,ftp,www,api,api-ssl
+/ip service set ssh,winbox address=10.10.15.0/24,10.20.15.0/24,10.30.15.0/24,\
+    10.40.15.0/24,10.50.15.0/24,10.255.0.0/16
+/user add name=netadmin group=full password=********
+/user disable admin
+# RouterOS also answers below IP, on every port, until told otherwise
+/tool mac-server set allowed-interface-list=MGMT
+/tool mac-server mac-winbox set allowed-interface-list=MGMT
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=MGMT
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
+# EDGE1 and EDGE2 only: a private address with no route here ends here
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# on each building's access stack: only the uplink may answer DHCP or announce an IPv6
+# router (7.22+)
+/interface bridge set bridge dhcp-snooping=yes ra-guard=yes
+/interface bridge port set [find interface=sfp-sfpplus1] trusted=yes trusted-ra=yes

@@ -29,7 +29,7 @@ add bridge=bridge vlan-ids=99 tagged=bridge,sfp-sfpplus1
 /interface bridge set bridge vlan-filtering=yes
 # ===== SW-SEATS — port isolation in the switch chip =====
 :for i from=1 to=40 do={
-  /interface ethernet switch port-isolation add port=("ether" . $i) \
+  /interface ethernet switch port-isolation set ("ether" . $i) \
       forwarding-override=sfp-sfpplus1,sfp-sfpplus2,sfp-sfpplus3
 }
 # ===== SW-FRONT — CRS328-24P-4S+ (PoE) =====
@@ -48,7 +48,8 @@ add bridge=bridge interface=ether22 pvid=99 comment="cAP 1 (trunk)"
 add bridge=bridge interface=ether23 pvid=99 comment="cAP 2 (trunk)"
 add bridge=bridge interface=ether24 pvid=99 comment="cAP 3 (trunk)"
 /interface bridge vlan
-add bridge=bridge vlan-ids=20,40,60 tagged=sfp-sfpplus1
+# one row per VLAN: 40 is also on the APs, so it goes in their row
+add bridge=bridge vlan-ids=20,60 tagged=sfp-sfpplus1
 add bridge=bridge vlan-ids=40,50 tagged=sfp-sfpplus1,ether22,ether23,ether24
 add bridge=bridge vlan-ids=99 tagged=bridge,sfp-sfpplus1
 /interface vlan add name=v99-mgmt interface=bridge vlan-id=99
@@ -112,6 +113,8 @@ add server=d-seats mac-address=58:11:22:00:00:01 address=10.30.10.101 comment="S
 # … one reservation per seat; the diskless platform maps the same MAC to the seat number
 /ip dns set allow-remote-requests=yes servers=1.1.1.2,1.0.0.2
 # ===== R1 — address lists and filter rules =====
+# the rules below name this list; the lines join it in steps 7 and 8
+/interface list add name=WAN
 /ip firewall address-list
 add list=CACHE address=10.30.10.20
 add list=BOOT address=10.30.10.10
@@ -149,7 +152,6 @@ add chain=forward action=drop in-interface=v10-seats protocol=udp dst-port=53,85
 add chain=forward action=drop in-interface=v10-seats protocol=tcp dst-port=53,853 \
     place-before=[find comment="seats -> internet"]
 # ===== R1 — WAN1, masquerade, UPnP on the console VLAN only =====
-/interface list add name=WAN
 /interface list member add list=WAN interface=ether1
 /ip address add address=203.0.113.10/29 interface=ether1 comment="WAN1 fibre"
 /ip route add gateway=203.0.113.9 comment="temporary, replaced in step 8"
@@ -201,13 +203,13 @@ add name=tournament-on source={
   :local bracket "sfp-sfpplus1,sfp-sfpplus2,sfp-sfpplus3"
   :for i from=1 to=10 do={ :set bracket ($bracket . ",ether" . $i) }
   :for i from=1 to=10 do={
-    /interface ethernet switch port-isolation set [find port=("ether" . $i)] forwarding-override=$bracket
+    /interface ethernet switch port-isolation set ("ether" . $i) forwarding-override=$bracket
   }
   :log warning "TOURNAMENT ON: seats 1-10 can reach each other"
 }
 add name=tournament-off source={
   :for i from=1 to=10 do={
-    /interface ethernet switch port-isolation set [find port=("ether" . $i)] \
+    /interface ethernet switch port-isolation set ("ether" . $i) \
         forwarding-override=sfp-sfpplus1,sfp-sfpplus2,sfp-sfpplus3
   }
   :log warning "TOURNAMENT OFF: seats 1-10 isolated again"
@@ -243,7 +245,11 @@ add action=create-dynamic-enabled supported-bands=2ghz-ax master-configuration=c
 /ip service set winbox address=10.30.99.0/24
 /tool mac-server set allowed-interface-list=MGMT
 /tool mac-server mac-winbox set allowed-interface-list=MGMT
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
 /ip neighbor discovery-settings set discover-interface-list=MGMT
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
 /user add name=netadmin group=full password=********
 /user disable admin
 /system ntp client set enabled=yes servers=time.cloudflare.com
@@ -252,6 +258,21 @@ add action=create-dynamic-enabled supported-bands=2ghz-ax master-configuration=c
 /system logging add topics=firewall action=remote
 /system scheduler add name=nightly-export interval=1d start-time=04:00:00 \
     on-event="/export show-sensitive file=nightly"
+# on R1 only: nothing private leaves by a WAN, and a weekly look for updates
+# a private address with no route here ends here: it never leaves by a WAN
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# updates: a weekly check that only writes a warning. You install, on the slowest
+# morning of the week
+/system scheduler add name=update-check start-time=06:00:00 interval=7d on-event={
+  /system package update check-for-updates once ; :delay 20s
+  :local new [/system package update get latest-version]
+  :local now [/system package update get installed-version]
+  :if ([:len $new] > 0 && $new != $now) do={ :log warning "RouterOS $new is available" }
+}
 # ===== SW-SEATS + SW-FRONT — DHCP snooping =====
-/interface bridge set bridge dhcp-snooping=yes
-/interface bridge port set [find interface=sfp-sfpplus1] trusted=yes
+# only the uplink may answer DHCP or announce an IPv6 router (ra-guard: 7.22+)
+/interface bridge set bridge dhcp-snooping=yes ra-guard=yes
+/interface bridge port set [find interface=sfp-sfpplus1] trusted=yes trusted-ra=yes

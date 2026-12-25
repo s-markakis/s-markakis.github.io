@@ -46,8 +46,10 @@ add name=v99-mgmt interface=bridge vlan-id=99
 /ip dhcp-server add name=d-public interface=v50-public address-pool=p-public lease-time=15m
 /ip dhcp-server network add address=10.80.48.0/21 gateway=10.80.48.1 dns-server=10.80.48.1
 # critical zones: small pools, reservations for every scanner and known till
+/ip pool add name=p-ticket ranges=10.80.20.100-10.80.20.199
 /ip dhcp-server add name=d-ticket interface=v20-ticket address-pool=p-ticket lease-time=12h
 /ip dhcp-server lease add server=d-ticket mac-address=00:24:2B:00:00:01 address=10.80.20.41 comment="scanner G-A-01"
+/ip dhcp-server network add address=10.80.20.0/24 gateway=10.80.20.1 dns-server=10.80.20.1
 # … the other zones the same way
 /ip dns set allow-remote-requests=yes servers=208.67.222.222,208.67.220.220 cache-size=8192KiB \
     max-concurrent-queries=500
@@ -69,6 +71,16 @@ add action=create-dynamic-enabled identity-regexp="^GATE-AP" master-configuratio
 add action=create-dynamic-enabled identity-regexp="^FOOD-AP" master-configuration=cfg-public slave-configurations=cfg-pay,cfg-staff
 add action=create-dynamic-enabled identity-regexp="^STAGE-AP" master-configuration=cfg-press slave-configurations=cfg-staff
 # ===== R1 — address lists and the forward chain =====
+/interface list
+add name=LAN
+add name=WAN comment="the three lines join in step 7"
+/interface list member
+add list=LAN interface=v10-staff
+add list=LAN interface=v20-ticket
+add list=LAN interface=v25-pay
+add list=LAN interface=v30-prod
+add list=LAN interface=v40-press
+add list=LAN interface=v50-public
 /ip firewall address-list
 add list=TICKET-API address=api.tickets.example comment="from the ticketing company"
 add list=PRESS-RX address=10.80.40.50 comment="feed receiver in the press tent"
@@ -80,7 +92,7 @@ add chain=input action=accept protocol=icmp
 add chain=input action=accept in-interface=v99-mgmt
 add chain=input action=accept in-interface-list=LAN protocol=udp dst-port=53,67,123
 add chain=input action=accept in-interface-list=LAN protocol=tcp dst-port=53
-add chain=input action=drop
+add chain=input action=drop log=yes log-prefix=IN-DROP
 add chain=forward action=accept connection-state=established,related,untracked
 add chain=forward action=drop connection-state=invalid
 add chain=forward action=accept in-interface=v20-ticket dst-address-list=TICKET-API protocol=tcp dst-port=443
@@ -99,16 +111,21 @@ add chain=forward action=drop log=yes log-prefix=FWD-DROP
 add list=WAN interface=ether1
 add list=WAN interface=ether2
 add list=WAN interface=ether3
+# every dish hands out the same gateway, 100.64.0.1: name the port too, or both probes
+# may leave by one dish
 /ip route
-add dst-address=1.1.1.1/32 gateway=100.64.0.1 scope=10 comment="probe A"
-add dst-address=9.9.9.9/32 gateway=100.64.0.1 scope=10 comment="probe B"
+add dst-address=1.1.1.1/32 gateway=100.64.0.1%ether1 scope=10 comment="probe A"
+add dst-address=9.9.9.9/32 gateway=100.64.0.1%ether2 scope=10 comment="probe B"
 /ip dhcp-client
 add interface=ether1 add-default-route=no use-peer-dns=no comment="Starlink A" \
-    script={ :if ($bound=1) do={ /ip route set [find comment="probe A"] gateway=$"gateway-address" } }
+    script={ :if ($bound=1) do={ /ip route set [find comment="probe A"] \
+    gateway=($"gateway-address" . "%ether1") } }
 add interface=ether2 add-default-route=no use-peer-dns=no comment="Starlink B" \
-    script={ :if ($bound=1) do={ /ip route set [find comment="probe B"] gateway=$"gateway-address" } }
+    script={ :if ($bound=1) do={ /ip route set [find comment="probe B"] \
+    gateway=($"gateway-address" . "%ether2") } }
 add interface=ether3 add-default-route=no use-peer-dns=no comment="5G" \
-    script={ :if ($bound=1) do={ /ip route set [find comment="crit via 5G"] gateway=$"gateway-address" } }
+    script={ :if ($bound=1) do={ /ip route set [find comment="crit via 5G"] \
+    gateway=($"gateway-address" . "%ether3") } }
 /ip firewall nat add chain=srcnat action=masquerade out-interface-list=WAN
 # ===== R1 — one table per job, and rules that pick the table =====
 /routing table
@@ -119,7 +136,7 @@ add name=prod fib
 add dst-address=0.0.0.0/0 gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1
 # crit (staff, scanners, tills): Starlink A, then 5G
 add dst-address=0.0.0.0/0 gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1 routing-table=crit
-add dst-address=0.0.0.0/0 gateway=100.64.0.1 distance=2 routing-table=crit comment="crit via 5G"
+add dst-address=0.0.0.0/0 gateway=100.64.0.1%ether3 distance=2 routing-table=crit comment="crit via 5G"
 # prod (live stream): Starlink B, then Starlink A
 add dst-address=0.0.0.0/0 gateway=9.9.9.9 target-scope=11 check-gateway=ping distance=1 routing-table=prod
 add dst-address=0.0.0.0/0 gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=2 routing-table=prod
@@ -146,6 +163,38 @@ add host=1.1.1.1 interval=15s down-script=":log warning \"STARLINK A DOWN\"" up-
 add host=9.9.9.9 interval=15s down-script=":log warning \"STARLINK B DOWN\"" up-script=":log warning \"STARLINK B UP\""
 /system logging action add name=noc target=remote remote=10.80.99.5
 /system logging add topics=warning action=noc
+# ===== R1 and every zone switch — lock the boxes before the gates open =====
+# every node
+# the list the lines below use; created only on devices that don't have it yet
+:if ([:len [/interface list find name=MGMT]] = 0) do={
+  /interface list add name=MGMT
+  /interface list member add list=MGMT interface=v99-mgmt
+}
+# SSH and WinBox only, and only from the management addresses
+/ip service disable telnet,ftp,www,api,api-ssl
+/ip service set ssh,winbox address=10.80.99.0/24
+/user add name=netadmin group=full password=********
+/user disable admin
+# RouterOS also answers below IP, on every port, until told otherwise
+/tool mac-server set allowed-interface-list=MGMT
+/tool mac-server mac-winbox set allowed-interface-list=MGMT
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=MGMT
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
+# the known-good file for the NOC laptop, taken after the rehearsal
+/export file=bench-good
+# on R1 only
+# a private address with no route here ends here: it never leaves by a WAN
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# on the zone switches (each node's own trunk port): only the backhaul may answer DHCP or
+# announce an IPv6 router (7.22+)
+/interface bridge set bridge dhcp-snooping=yes ra-guard=yes
+/interface bridge port set [find interface=ether16] trusted=yes trusted-ra=yes
 # ===== Every node — keep the lessons, then return to the staging config =====
 # on R1, before anything is unplugged
 /log print file=festival-r1-log

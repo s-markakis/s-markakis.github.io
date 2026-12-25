@@ -506,3 +506,47 @@ archive
  log config
   logging enable
   notify syslog contenttype plaintext
+  hidekeys
+! ===== SW1, SW2 and R1 — who may log in, and what may leave =====
+! SSH only, and only from the management VLAN
+no ip http server
+no ip http secure-server
+ip ssh version 2
+ip access-list standard MGMT-IN
+ permit 10.60.99.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ access-class MGMT-IN in
+ exec-timeout 10 0
+! R1 only: the switches already use the local account through AAA (step 4)
+username netadmin privilege 15 algorithm-type scrypt secret ********
+line vty 0 15
+ login local
+! R1 only: the internet may not start anything with the router itself
+ip access-list extended OUTSIDE-SELF
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit icmp any any time-exceeded
+class-map type inspect match-any OUTSIDE-SELF
+ match access-group name OUTSIDE-SELF
+policy-map type inspect OUTSIDE-SELF
+ class type inspect OUTSIDE-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security OUTSIDE-SELF source OUTSIDE destination self
+ service-policy type inspect OUTSIDE-SELF
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! the provider learns nothing about the router
+interface GigabitEthernet0/0/0
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+! SW1 and SW2: no desk may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 20
+ ipv6 nd raguard attach-policy CLIENTS

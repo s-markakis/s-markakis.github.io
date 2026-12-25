@@ -41,7 +41,10 @@ add name=v99-mgmt interface=bridge vlan-id=99
 # the fleet plan: 10.<SITE>.<vlan>.1/24 — identical everywhere but the SITE octet
 /ip address add address=("10." . $SITE . ".10.1/24") interface=v10-pos
 # … .20 / .30 / .40 / .50 / .99 the same way
+/ip pool add name=p-guest ranges=("10." . $SITE . ".50.10-10." . $SITE . ".50.250")
 /ip dhcp-server add name=d-guest interface=v50-guest address-pool=p-guest lease-time=2h
+/ip dhcp-server network add address=("10." . $SITE . ".50.0/24") \
+    gateway=("10." . $SITE . ".50.1") dns-server=("10." . $SITE . ".50.1")
 /ip dhcp-server add name=d-pos interface=v10-pos address-pool=static-only lease-time=1d
 # … office + iot pools; the tills and card terminals are reserved by MAC
 /ip dns set allow-remote-requests=yes servers=9.9.9.9,1.1.1.1
@@ -58,8 +61,9 @@ add bridge=bridge interface=ether5 pvid=40 comment="camera"
 add bridge=bridge interface=ether8 pvid=99 comment="cAP ax (trunk)"
 /interface bridge vlan
 add bridge=bridge vlan-ids=10,30,40 tagged=ether1
-add bridge=bridge vlan-ids=20,50,99 tagged=ether1,ether8
-add bridge=bridge vlan-ids=99 tagged=bridge
+add bridge=bridge vlan-ids=20,50 tagged=ether1,ether8
+# one row per VLAN; the AP gets 99 untagged, from its port's pvid
+add bridge=bridge vlan-ids=99 tagged=bridge,ether1
 # ===== SHOP-R1 — one WireGuard tunnel up to HQ (spoke isolation) =====
 # SHOP-R1 — one tunnel up to HQ. A shop reaches HQ and central services, never another shop.
 /interface wireguard add name=wg-hq listen-port=51820
@@ -101,6 +105,16 @@ add chain=output protocol=udp dst-port=51820 action=mark-routing new-routing-mar
 add list=ACQUIRER address=pay.acquirer.example
 add list=POS address=10.3.10.0/24
 /ip firewall filter
+# input = TO the router: the NOC manages it, the VLANs get DNS and DHCP, the street gets nothing
+add chain=input connection-state=established,related,untracked action=accept
+add chain=input connection-state=invalid action=drop
+add chain=input protocol=icmp action=accept
+add chain=input in-interface=v99-mgmt action=accept
+add chain=input in-interface=wg-hq src-address=10.0.99.0/24 action=accept comment="NOC"
+add chain=input in-interface-list=!WAN protocol=udp dst-port=53,67 action=accept
+add chain=input in-interface-list=!WAN protocol=tcp dst-port=53 action=accept
+add chain=input action=drop log=yes log-prefix=IN-DROP
+# forward = THROUGH the router
 add chain=forward connection-state=established,related,untracked action=accept
 add chain=forward connection-state=invalid action=drop
 # tills: the acquirer (card, 443) + the HQ POS/ERP over the tunnel, nothing else
@@ -113,7 +127,36 @@ add chain=forward in-interface=v50-guest out-interface-list=WAN action=accept co
 add chain=forward in-interface=v20-office out-interface-list=WAN action=accept
 add chain=forward in-interface=v20-office out-interface=wg-hq dst-address=10.0.0.0/16 action=accept
 add chain=forward in-interface=v30-iot out-interface-list=WAN protocol=tcp dst-port=443 action=accept comment="music/KDS cloud"
+# the NOC reaches the shop's switch and AP; they send it their logs
+add chain=forward in-interface=wg-hq src-address=10.0.99.0/24 out-interface=v99-mgmt action=accept
+add chain=forward in-interface=v99-mgmt out-interface=wg-hq dst-address=10.0.99.0/24 action=accept
 add chain=forward action=drop log=yes log-prefix=FWD-DROP
+# ===== HQ-R1 — the hub's own firewall =====
+# HQ-R1 — the internet reaches WireGuard, shops reach the servers, no shop reaches a shop
+/interface list add name=WAN
+/interface list member add list=WAN interface=ether1
+/ip firewall filter
+# input = TO the hub
+add chain=input connection-state=established,related,untracked action=accept
+add chain=input connection-state=invalid action=drop
+add chain=input protocol=icmp action=accept
+add chain=input in-interface-list=WAN protocol=udp dst-port=51820 action=accept comment="shops dial in"
+add chain=input in-interface=v99-noc action=accept
+add chain=input action=drop log=yes log-prefix=IN-DROP
+# forward = THROUGH the hub
+add chain=forward connection-state=established,related,untracked action=accept
+add chain=forward connection-state=invalid action=drop
+add chain=forward in-interface=wg-hub out-interface=wg-hub action=drop log=yes log-prefix=SHOP2SHOP
+add chain=forward in-interface=wg-hub dst-address=10.0.30.0/24 action=accept comment="shops -> servers"
+add chain=forward in-interface=wg-hub dst-address=10.0.99.20 protocol=udp dst-port=514 action=accept
+add chain=forward in-interface=wg-hub dst-address=10.0.99.20 protocol=tcp dst-port=22 action=accept \
+    comment="nightly configs"
+add chain=forward in-interface=v99-noc action=accept comment="the NOC reaches everything"
+add chain=forward in-interface=v20-office out-interface=v30-srv action=accept
+add chain=forward in-interface=v20-office out-interface-list=WAN action=accept
+add chain=forward in-interface=v30-srv out-interface-list=WAN protocol=tcp dst-port=443 action=accept
+add chain=forward action=drop log=yes log-prefix=FWD-DROP
+/ip firewall nat add chain=srcnat action=masquerade out-interface-list=WAN
 # ===== SHOP-R1 — captive-portal guest Wi-Fi; the tills always win =====
 # SHOP-R1 — captive-portal guest Wi-Fi, fair per device, and a guarantee the tills always transmit.
 /ip hotspot setup
@@ -129,11 +172,15 @@ add name=guest-up parent=up packet-mark=guest max-limit=40M queue=guest-pcq prio
 # priority 1 vs 8: under contention the tills get served first, guests share what is left
 # ===== SHOP-R1 — a new shop self-configures from HQ on first boot =====
 # Opening a shop: plug the router in, it fetches its own config from HQ. No truck roll with a laptop.
-# the factory/default config carries only a bootstrap WAN DHCP + the provisioning key, then runs ztp:
+# the factory/default config carries only a bootstrap WAN DHCP + the provisioning key
+# and the CA that signed provision.cafe.example (imported on the bench), then runs ztp:
 /system script add name=ztp source={
   :global SITE [/system routerboard get serial-number]
-  /tool fetch url=("https://provision.cafe.example/sites/" . $SITE . ".rsc") dst-path=site.rsc
+  /tool fetch url=("https://provision.cafe.example/sites/" . $SITE . ".rsc") \
+      check-certificate=yes dst-path=site.rsc
   /import file-name=site.rsc
+  # reached only if both lines worked; otherwise the next boot tries again
+  /system scheduler remove firstboot
 }
 /system scheduler add name=firstboot start-time=startup interval=0 on-event=ztp
 # HQ renders sites/<serial>.rsc from the ONE template + that site's variables (SITE id, keys, WAN type)
@@ -158,8 +205,33 @@ add name=guest-up parent=up packet-mark=guest max-limit=40M queue=guest-pcq prio
 /ip service set winbox address=10.0.99.0/24,10.255.0.0/24
 /user set admin disabled=yes
 /user add name=netadmin group=full password=********
+# RouterOS also answers below IP, on every port, until told otherwise
+/tool mac-server set allowed-interface-list=none
+/tool mac-server mac-winbox set allowed-interface-list=none
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=none
+# a private address with no route here ends here: it never leaves by a WAN
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
+/system ntp client set enabled=yes servers=time.cloudflare.com
+# updates: a weekly check that only writes a warning. HQ installs: one shop,
+# a quiet week, then the rest
+/system scheduler add name=update-check start-time=06:00:00 interval=7d on-event={
+  /system package update check-for-updates once ; :delay 20s
+  :local new [/system package update get latest-version]
+  :local now [/system package update get installed-version]
+  :if ([:len $new] > 0 && $new != $now) do={ :log warning "RouterOS $new is available" }
+}
 # nightly export up to HQ over the tunnel; rollback = re-render from the template + re-push
 /system scheduler add name=nightly start-time=03:30:00 interval=1d on-event={
   /export file=latest ; /tool fetch upload=yes url="sftp://10.0.99.20/backups/" src-path=latest.rsc user=backup
 }
+# on SHOP-SW: only the uplink may answer DHCP or announce an IPv6 router (7.22+)
+/interface bridge set bridge dhcp-snooping=yes ra-guard=yes
+/interface bridge port set [find interface=ether1] trusted=yes trusted-ra=yes
 # PCI: the card path (tills -> acquirer) sits on its own VLAN, is logged, and never shares with guest or office

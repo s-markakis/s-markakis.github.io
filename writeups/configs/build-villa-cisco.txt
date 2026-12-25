@@ -153,14 +153,27 @@ policy-map type inspect PM-TVS
 zone-pair security ZP-OWNER-GUEST source OWNER destination GUEST
  service-policy type inspect PM-TVS
 ! cross-VLAN mDNS for casting = IOS-XE Service Discovery Gateway (mdns-sd gateway)
+! management is a zone too, or it is cut off from everything. No pair to OWNER or GUEST:
+! support has no business there
+zone security MGMT
+interface Vlan99
+ zone-member security MGMT
+zone-pair security ZP-MGMT-HOME source MGMT destination HOME
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-CCTV source MGMT destination CCTV
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-WAN source MGMT destination WAN
+ service-policy type inspect PM-OUT
 ! ===== R1 — Starlink on ether1, probe route maintained by the DHCP client =====
 ! R1 — Starlink in bypass: the WAN takes the carrier-NAT address; IP SLA tracks the path
 interface GigabitEthernet0/0/0
  description Starlink (bypass)
  ip address dhcp
  ip nat outside
+! pin the probe to the main line, or it answers over the backup and the route flaps
+ip route 1.1.1.1 255.255.255.255 GigabitEthernet0/0/0 dhcp
 ip sla 1
- icmp-echo 1.1.1.1
+ icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0/0
  frequency 5
 ip sla schedule 1 life forever start-time now
 track 1 ip sla 1 reachability
@@ -169,13 +182,26 @@ ip route 0.0.0.0 0.0.0.0 dhcp 1 track 1
 ip route 192.168.100.1 255.255.255.255 GigabitEthernet0/0/0
 ip access-list standard NAT-ALL
  permit 10.70.0.0 0.0.255.255
-ip nat inside source list NAT-ALL interface GigabitEthernet0/0/0 overload
+route-map NAT-MAIN permit 10
+ match ip address NAT-ALL
+ match interface GigabitEthernet0/0/0
+ip nat inside source route-map NAT-MAIN interface GigabitEthernet0/0/0 overload
+interface Vlan10
+ ip nat inside
+! … Vlan20, Vlan30, Vlan40 the same way
 ! ===== R1 — 4G as distance 2, shaped for guests, closed to uploads =====
 ! R1 — ISR 1100 with built-in LTE: the LTE interface is its own zone,
 ! and only the guest and owner zones get a pair to it (cameras and smart home don't)
 zone security LTE
 interface Cellular0/2/0
  zone-member security LTE
+ ip nat outside
+! the backup needs its own default route and its own NAT rule
+ip route 0.0.0.0 0.0.0.0 Cellular0/2/0 2
+route-map NAT-BACKUP permit 10
+ match ip address NAT-ALL
+ match interface Cellular0/2/0
+ip nat inside source route-map NAT-BACKUP interface Cellular0/2/0 overload
 zone-pair security ZP-GUEST-LTE source GUEST destination LTE
  service-policy type inspect PM-OUT
 zone-pair security ZP-OWNER-LTE source OWNER destination LTE
@@ -213,6 +239,7 @@ crypto ipsec profile TO-HUB
  set ikev2-profile TO-HUB
 interface Tunnel1
  ip address 10.250.0.21 255.255.255.0
+ zone-member security MGMT
  tunnel source GigabitEthernet0/0/0
  tunnel destination dynamic
  tunnel protection ipsec profile TO-HUB
@@ -225,3 +252,70 @@ logging trap warnings
 event manager applet WAN-DOWN
  event track 1 state down
  action 1 syslog msg "Starlink path DOWN"
+! ===== R1 and SW-UTIL — hardening and the nightly backup =====
+! R1
+! with no pair to "self", IOS lets the internet talk to the router itself, DNS included
+ip access-list extended WAN-TO-SELF
+ deny   udp any any eq domain
+ permit udp any eq bootps any eq bootpc
+ permit udp any any eq isakmp
+ permit udp any any eq non500-isakmp
+ permit esp any any
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-WAN-SELF source WAN destination self
+ service-policy type inspect PM-WAN-SELF
+zone-pair security ZP-LTE-SELF source LTE destination self
+ service-policy type inspect PM-WAN-SELF
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! SSH only, and only from the management addresses
+no ip http server
+no ip http secure-server
+ip ssh version 2
+username netadmin privilege 15 secret 0 ********
+ip access-list standard MGMT-IN
+ permit 10.70.99.0 0.0.0.255
+ permit 10.250.0.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ access-class MGMT-IN in
+ exec-timeout 10 0
+ login local
+! log every config command with its user, but never the keys typed in it
+archive
+ ! upload-only account: its password is readable in this config
+ path scp://backup:********@10.250.0.1/villa-r1
+ write-memory
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+! the provider learns nothing about the router
+interface GigabitEthernet0/0/0
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+! on SW-UTIL: only the uplink may answer DHCP
+ip dhcp snooping vlan 10,20,30,40
+! no option 82: an IOS DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
+ip dhcp snooping
+interface GigabitEthernet1/0/24
+ ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 13
+ ipv6 nd raguard attach-policy CLIENTS

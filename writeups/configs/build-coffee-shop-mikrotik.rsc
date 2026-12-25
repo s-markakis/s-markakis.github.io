@@ -141,7 +141,7 @@ add chain=forward action=drop log=yes log-prefix=FWD-DROP
 /ip hotspot user profile
 add name=guest rate-limit=5M/5M idle-timeout=15m shared-users=1
 /ip hotspot profile
-add name=hs-cafe hotspot-address=10.40.50.1 dns-name=wifi.cafe.local html-directory=hotspot-cafe \
+add name=hs-cafe hotspot-address=10.40.50.1 dns-name=wifi.cafe.internal html-directory=hotspot-cafe \
     login-by=trial trial-uptime-limit=2h trial-uptime-reset=1d trial-user-profile=guest
 /ip hotspot add name=hs-guest interface=v50-guest address-pool=p-guest profile=hs-cafe disabled=no
 /ip hotspot walled-garden add dst-host=menu.cafe.example comment="our own menu site works before login"
@@ -171,7 +171,8 @@ add list=NO4G interface=v30-iot
 add list=NO4G interface=v40-cctv
 add list=NO4G interface=v50-guest
 /ip firewall filter add chain=forward action=reject reject-with=icmp-network-unreachable \
-    in-interface-list=NO4G out-interface=ether5 place-before=0 comment="guests, cameras, IoT never use 4G"
+    in-interface-list=NO4G out-interface=ether5 \
+    place-before=[:pick [find chain=forward] 0] comment="guests, cameras, IoT never use 4G"
 # ===== R1 — mDNS repeater (RouterOS 7.16+) and the matching forward rules =====
 /ip dns set mdns-repeat-ifaces=v20-pos,v30-iot,v10-office
 /ip firewall address-list
@@ -196,9 +197,23 @@ add chain=forward action=accept src-address-list=MUSIC out-interface=v20-pos pro
 /ip service disable telnet,ftp,www,api,api-ssl
 /ip service set ssh address=10.40.99.0/24,10.250.0.0/24
 /ip service set winbox address=10.40.99.0/24,10.250.0.0/24
+# the list the lines below use; created only on devices that don't have it yet
+:if ([:len [/interface list find name=MGMT]] = 0) do={
+  /interface list add name=MGMT
+  /interface list member add list=MGMT interface=v99-mgmt
+}
 /tool mac-server set allowed-interface-list=MGMT
 /tool mac-server mac-winbox set allowed-interface-list=MGMT
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
 /ip neighbor discovery-settings set discover-interface-list=MGMT
+# a private address with no route here ends here: it never leaves by a WAN
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
 /user add name=netadmin group=full password=********
 /user disable admin
 /system ntp client set enabled=yes servers=time.cloudflare.com
@@ -207,7 +222,20 @@ add chain=forward action=accept src-address-list=MUSIC out-interface=v20-pos pro
   :delay 5s
   /tool fetch upload=yes url="sftp://10.250.0.1/backups/cafe-r1.rsc" src-path=nightly.rsc \
       user=backup password=********
+  # don't leave the passwords lying on the router's flash
+  :delay 5s
+  /file remove nightly.rsc
 }
-# on SW-COUNTER: only the uplink may answer DHCP
-/interface bridge set bridge dhcp-snooping=yes
-/interface bridge port set [find interface=sfp1] trusted=yes
+# warnings to the hub
+/system logging action add name=hub target=remote remote=10.250.0.1
+/system logging add topics=warning action=hub
+# updates: a weekly check that only writes a warning. You install, in a quiet hour
+/system scheduler add name=update-check start-time=06:00:00 interval=7d on-event={
+  /system package update check-for-updates once ; :delay 20s
+  :local new [/system package update get latest-version]
+  :local now [/system package update get installed-version]
+  :if ([:len $new] > 0 && $new != $now) do={ :log warning "RouterOS $new is available" }
+}
+# on SW-COUNTER: only the uplink may answer DHCP or announce an IPv6 router (7.22+)
+/interface bridge set bridge dhcp-snooping=yes ra-guard=yes
+/interface bridge port set [find interface=sfp1] trusted=yes trusted-ra=yes

@@ -104,6 +104,8 @@ interface GigabitEthernet0/0/0
 interface Cellular0/1/0
  description WAN2 4G
  ip nat outside
+! pin the probe to the main line, or it answers over the backup and the route flaps
+ip route 1.1.1.1 255.255.255.255 GigabitEthernet0/0/0 dhcp
 ip sla 1
  icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0/0
  frequency 5
@@ -121,7 +123,20 @@ interface Vlan10
 ! everything else: WAN1 primary, WAN2 floating backup
 ip route 0.0.0.0 0.0.0.0 dhcp 1 track 1
 ip route 0.0.0.0 0.0.0.0 Cellular0/1/0 2
-ip nat inside source list NAT-ALL interface GigabitEthernet0/0/0 overload
+ip access-list standard NAT-ALL
+ permit 10.3.0.0 0.0.255.255
+! NAT follows the exit: without the second rule the backup line carries nothing
+route-map NAT-MAIN permit 10
+ match ip address NAT-ALL
+ match interface GigabitEthernet0/0/0
+route-map NAT-BACKUP permit 10
+ match ip address NAT-ALL
+ match interface Cellular0/1/0
+ip nat inside source route-map NAT-MAIN interface GigabitEthernet0/0/0 overload
+ip nat inside source route-map NAT-BACKUP interface Cellular0/1/0 overload
+interface Vlan10
+ ip nat inside
+! … Vlan20, Vlan30, Vlan50 the same way
 ! ===== SHOP-R1 — tills reach the acquirer + HQ only; guests isolated =====
 ! SHOP-R1 — Zone-Based Firewall. The payment zone reaches the acquirer + HQ only.
 zone security POS
@@ -143,7 +158,12 @@ interface Vlan50
  zone-member security GUEST
 interface Tunnel0
  zone-member security HQ
+! the switch and the AP share the tunnel's zone: the NOC reaches them, nobody in the shop does
+interface Vlan99
+ zone-member security HQ
 interface GigabitEthernet0/0/0
+ zone-member security WAN
+interface Cellular0/1/0
  zone-member security WAN
 class-map type inspect match-any CM-GEN
  match protocol tcp
@@ -172,12 +192,87 @@ zone-pair security ZP-POS-HQ source POS destination HQ
 ! guest -> internet only; cameras -> HQ NVR; office -> HQ + internet
 zone-pair security ZP-GUEST-WAN source GUEST destination WAN
  service-policy type inspect PM-OUT
+! music and the kitchen screens' cloud
+zone-pair security ZP-IOT-WAN source IOT destination WAN
+ service-policy type inspect PM-OUT
 zone-pair security ZP-CCTV-HQ source CCTV destination HQ
  service-policy type inspect PM-OUT
 zone-pair security ZP-OFFICE-WAN source OFFICE destination WAN
  service-policy type inspect PM-OUT
 zone-pair security ZP-OFFICE-HQ source OFFICE destination HQ
  service-policy type inspect PM-OUT
+! with no pair to "self", IOS lets the internet talk to the router itself
+ip access-list extended WAN-TO-SELF
+ permit udp any eq bootps any eq bootpc
+ permit udp any any eq isakmp
+ permit udp any any eq non500-isakmp
+ permit esp any any
+ permit gre any any
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-WAN-SELF source WAN destination self
+ service-policy type inspect PM-WAN-SELF
+! ===== HQ-R1 — the hub's own firewall =====
+! HQ-R1 — the internet reaches the tunnel, shops reach the servers, no shop reaches a shop
+zone security INSIDE
+zone security WAN
+interface Vlan20
+ zone-member security INSIDE
+! … Vlan30, Vlan99 and Tunnel0 the same way
+interface GigabitEthernet0/0/0
+ zone-member security WAN
+class-map type inspect match-any CM-GEN
+ match protocol tcp
+ match protocol udp
+ match protocol icmp
+policy-map type inspect PM-OUT
+ class type inspect CM-GEN
+  inspect
+ class class-default
+  drop log
+zone-pair security ZP-IN-WAN source INSIDE destination WAN
+ service-policy type inspect PM-OUT
+! with no pair to "self", IOS lets the internet talk to the router itself
+ip access-list extended WAN-TO-SELF
+ permit udp any any eq isakmp
+ permit udp any any eq non500-isakmp
+ permit esp any any
+ permit gre any any
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-WAN-SELF source WAN destination self
+ service-policy type inspect PM-WAN-SELF
+! what a shop may send up the tunnel: routing, the servers, logs and its nightly config
+ip access-list extended SHOPS-IN
+ permit eigrp any any
+ permit ip any 10.0.30.0 0.0.0.255
+ permit udp any host 10.0.99.20 eq syslog
+ permit tcp any host 10.0.99.20 eq 22
+ ! answers to the NOC's own sessions, polls and pings
+ permit tcp any 10.0.99.0 0.0.0.255 established
+ permit udp any eq snmp host 10.0.99.20
+ permit icmp any 10.0.99.0 0.0.0.255 echo-reply
+ deny   ip any any log
+interface Tunnel0
+ ip access-group SHOPS-IN in
 ! ===== SHOP-R1 — captive-portal guest Wi-Fi; the tills always win =====
 ! SHOP-R1 — MQC gives the tills priority and shares the rest to guests; guest portal is CWA on the EWC.
 class-map match-all CM-TILLS
@@ -225,14 +320,42 @@ no username admin
 ip access-list standard MGMT-IN
  permit 10.0.99.0 0.0.0.255
  permit 10.255.0.0 0.0.0.255
-line vty 0 4
+line vty 0 15
  transport input ssh
  access-class MGMT-IN in
  login local
+! log every config command with its user, but never the keys typed in it
 archive
- path scp://backup@10.0.99.20/cafe-shop
+ ! upload-only account: its password is readable in this config
+ path scp://backup:********@10.0.99.20/cafe-shop
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+ntp server time.cloudflare.com
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! the provider learns nothing about the router
+interface GigabitEthernet0/0/0
+ no cdp enable
+ no lldp transmit
+ no lldp receive
 kron occurrence NIGHTLY at 3:30 recurring
  policy-list SAVE
 kron policy-list SAVE
- cli show running-config | redirect scp://backup@10.0.99.20/shop-latest.cfg
+ cli show running-config | redirect scp://backup:********@10.0.99.20/shop-latest.cfg
+! on SHOP-SW: only the uplink may answer DHCP
+ip dhcp snooping vlan 10,20,30,40,50
+! no option 82: an IOS DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
+ip dhcp snooping
+interface GigabitEthernet1/0/10
+ ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 4
+ ipv6 nd raguard attach-policy CLIENTS
 ! PCI: the card path stays on VLAN 10 end to end, logged, never shared with guest or office

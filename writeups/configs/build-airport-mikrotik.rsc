@@ -1605,7 +1605,8 @@ add chain=prerouting in-interface=ether1 connection-mark=PAX \
     action=mark-routing new-routing-mark=PAX passthrough=no
 # eight addresses for thousands of phones; must sit above the masquerade rule
 /ip firewall nat add chain=srcnat src-address=10.107.0.0/16 out-interface=ether1 \
-    action=src-nat to-addresses=203.0.113.16-203.0.113.23 place-before=0
+    action=src-nat to-addresses=203.0.113.16-203.0.113.23 \
+    place-before=[:pick [find chain=srcnat] 0]
 # unanswered traffic to the pool stops here instead of bouncing back to the ISP
 /ip route add dst-address=203.0.113.16/29 blackhole
 /ip firewall filter

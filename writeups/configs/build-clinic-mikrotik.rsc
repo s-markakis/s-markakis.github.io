@@ -78,12 +78,20 @@ add name=v99-mgmt interface=bridge vlan-id=99
 /ip address
 add address=10.60.10.1/24 interface=v10-clinical
 # … .1 on every VLAN interface
+/ip pool
+add name=p-clinical ranges=10.60.10.50-10.60.10.199
+add name=p-reception ranges=10.60.20.50-10.60.20.199
+add name=p-voice ranges=10.60.40.50-10.60.40.199
+add name=p-patients ranges=10.60.50.20-10.60.50.250
 /ip dhcp-server
 add name=d-clinical interface=v10-clinical address-pool=p-clinical lease-time=1d
 add name=d-reception interface=v20-reception address-pool=p-reception lease-time=1d
 add name=d-voice interface=v40-voice address-pool=p-voice lease-time=1d
 add name=d-print interface=v45-print address-pool=static-only lease-time=1d
 add name=d-patients interface=v50-patients address-pool=p-patients lease-time=1h
+/ip dhcp-server network
+add address=10.60.50.0/24 gateway=10.60.50.1 dns-server=10.60.50.1
+# … 10.60.10.0, .20.0, .40.0 and .45.0 the same way
 # MEDDEV, SERVERS and CCTV: static addresses, no DHCP server at all
 /ip dns set allow-remote-requests=yes servers=9.9.9.9,149.112.112.112
 /system ntp client set enabled=yes servers=time.cloudflare.com
@@ -173,7 +181,8 @@ add dst-address=0.0.0.0/0 gateway=1.1.1.1 target-scope=11 check-gateway=ping dis
 add list=NO5G interface=v50-patients
 add list=NO5G interface=v35-srv
 /ip firewall filter add chain=forward action=reject reject-with=icmp-network-unreachable \
-    in-interface-list=NO5G out-interface=ether8 place-before=0 comment="patients and archive uploads never use 5G"
+    in-interface-list=NO5G out-interface=ether8 \
+    place-before=[:pick [find chain=forward] 0] comment="patients and archive uploads never use 5G"
 # the archive upload may leave via the fibre
 /ip firewall filter add chain=forward action=accept in-interface=v35-srv out-interface=ether1 protocol=tcp dst-port=443 \
     place-before=[find log-prefix=FWD-DROP] comment="PACS/NAS archive to the cloud"
@@ -222,3 +231,52 @@ add chain=input action=accept in-interface=ether1 protocol=udp dst-port=13231 \
     place-before=[find log-prefix=IN-DROP] comment="WireGuard on the fibre address"
 add chain=forward action=accept in-interface=wg-oncall dst-address-list=PACS protocol=tcp dst-port=443 \
     place-before=[find log-prefix=FWD-DROP] comment="on-call: PACS viewer only"
+# ===== R1, SW-CLINIC and SW-MED — hardening and the nightly backup =====
+# every device; R1 alone also gets the routes and the update check
+# SSH and WinBox only, and only from the management addresses
+/ip service disable telnet,ftp,www,api,api-ssl
+/ip service set ssh,winbox address=10.60.99.0/24
+/user add name=netadmin group=full password=********
+/user disable admin
+# the list the lines below use; created only on devices that don't have it yet
+:if ([:len [/interface list find name=MGMT]] = 0) do={
+  /interface list add name=MGMT
+  /interface list member add list=MGMT interface=v99-mgmt
+}
+# RouterOS also answers below IP, on every port, until told otherwise
+/tool mac-server set allowed-interface-list=MGMT
+/tool mac-server mac-winbox set allowed-interface-list=MGMT
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+# not on SW-CLINIC: its phones learn VLAN 40 from discovery
+/ip neighbor discovery-settings set discover-interface-list=MGMT
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
+# warnings to the monitoring box
+/system logging action add name=mon target=remote remote=10.60.99.20
+/system logging add topics=warning action=mon
+# nightly: an encrypted full backup, sent off the box. Use an upload-only account on the
+# server: its password can be read in this router's own exports and log
+/system scheduler add name=nightly start-time=03:30:00 interval=1d on-event={
+  /system backup save name=clinic-r1 encryption=aes-sha256 password=********
+  :delay 5s
+  /tool fetch upload=yes url="sftp://10.60.35.20/backups/clinic-r1.backup" \
+      src-path=clinic-r1.backup user=backup password=********
+}
+# a private address with no route here ends here: it never leaves by a WAN
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# updates: a weekly check that only writes a warning. You install, with the
+# clinic closed
+/system scheduler add name=update-check start-time=06:00:00 interval=7d on-event={
+  /system package update check-for-updates once ; :delay 20s
+  :local new [/system package update get latest-version]
+  :local now [/system package update get installed-version]
+  :if ([:len $new] > 0 && $new != $now) do={ :log warning "RouterOS $new is available" }
+}
+# on SW-CLINIC (sfp-sfpplus1 on SW-MED): only the uplink may answer DHCP or announce an
+# IPv6 router (7.22+)
+/interface bridge set bridge dhcp-snooping=yes ra-guard=yes
+/interface bridge port set [find interface=ether24] trusted=yes trusted-ra=yes

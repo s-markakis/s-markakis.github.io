@@ -386,3 +386,38 @@ archive
  log config
   logging enable
   notify syslog contenttype plaintext
+  hidekeys
+! ===== All routers and access stacks — who may log in, and what may leave =====
+! SSH only, and only from the management addresses
+no ip http server
+no ip http secure-server
+ip ssh version 2
+username netadmin privilege 15 secret 0 ********
+ip access-list standard MGMT-IN
+ permit 10.0.15.0 0.255.0.255
+ permit 10.255.0.0 0.0.255.255
+line vty 0 15
+ transport input ssh
+ access-class MGMT-IN in
+ exec-timeout 10 0
+ login local
+! EDGE1 and EDGE2: step 5 stops 10/8; these stop the other private ranges
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! the provider learns nothing about the router
+interface GigabitEthernet0/0/0
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+! on each building's access stack: only the uplink may answer DHCP
+ip dhcp snooping vlan 101-106
+! no option 82: the core's relay drops requests that carry it without a relay address
+no ip dhcp snooping information option
+ip dhcp snooping
+interface TenGigabitEthernet1/1/1
+ ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 24
+ ipv6 nd raguard attach-policy CLIENTS

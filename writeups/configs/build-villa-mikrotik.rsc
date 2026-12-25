@@ -63,6 +63,7 @@ add address=10.70.40.1/24 interface=v40-cctv
 add address=10.70.99.1/24 interface=v99-mgmt
 # one pool + server + network per VLAN; guests get short leases
 # 2h lease: a guest who leaves frees their address fast
+/ip pool add name=p-guest ranges=10.70.20.50-10.70.20.250
 /ip dhcp-server add name=d-guest interface=v20-guest address-pool=p-guest lease-time=2h
 /ip dhcp-server network add address=10.70.20.0/24 gateway=10.70.20.1 dns-server=10.70.20.1
 # … owner, smart home (reservations), CCTV (reservations), mgmt
@@ -104,6 +105,10 @@ add name=MGMT
 /interface list member
 add list=MGMT interface=v99-mgmt
 # … every v* interface into LAN
+# what the operator may support, as in the matrix
+/interface list add name=SUPPORT
+/interface list member add list=SUPPORT interface=v30-home
+/interface list member add list=SUPPORT interface=v40-cctv
 /ip firewall address-list
 # a named IP group (the four TVs) a rule can point at
 add list=TVS address=10.70.20.31-10.70.20.34
@@ -131,7 +136,10 @@ add chain=forward action=accept in-interface=v10-owner out-interface-list=WAN
 add chain=forward action=accept in-interface=v20-guest out-interface-list=WAN
 add chain=forward action=accept in-interface=v30-home out-interface-list=WAN
 add chain=forward action=accept in-interface=v40-cctv out-interface-list=WAN
-add chain=forward action=accept in-interface-list=MGMT
+add chain=forward action=accept in-interface-list=MGMT out-interface-list=SUPPORT \
+    comment="support reaches these, not the owner or the guests"
+add chain=forward action=accept in-interface-list=MGMT out-interface-list=MGMT
+add chain=forward action=accept in-interface-list=MGMT out-interface-list=WAN
 # default-deny between VLANs — this line is the isolation
 add chain=forward action=drop log=yes log-prefix=FWD-DROP
 # let the owner's phone discover the TVs across VLANs (RouterOS 7.16+)
@@ -157,7 +165,8 @@ add dst-address=192.168.100.1/32 gateway=ether1 comment="dish status page"
 add list=NO4G interface=v30-home
 add list=NO4G interface=v40-cctv
 /ip firewall filter add chain=forward action=reject reject-with=icmp-network-unreachable \
-    in-interface-list=NO4G out-interface=ether2 place-before=0 comment="no camera or IoT uploads on 4G"
+    in-interface-list=NO4G out-interface=ether2 \
+    place-before=[:pick [find chain=forward] 0] comment="no camera or IoT uploads on 4G"
 # guests on 4G: 10 Mb/s down, 3 Mb/s up, shared fairly
 /ip firewall mangle
 add chain=forward action=mark-packet new-packet-mark=g4-down in-interface=ether2 out-interface=v20-guest passthrough=no
@@ -195,3 +204,46 @@ add name=starlink-down parent=global packet-mark=from-starlink queue=cake-down m
 /system logging add topics=warning action=hub
 /tool netwatch add host=1.1.1.1 interval=30s type=simple \
     down-script=":log warning \"Starlink path DOWN\"" up-script=":log warning \"Starlink path UP\""
+# ===== R1 and SW-UTIL — hardening and the nightly backup =====
+# every device; R1 alone also gets the routes and the update check
+# SSH and WinBox only, and only from the management addresses
+/ip service disable telnet,ftp,www,api,api-ssl
+/ip service set ssh,winbox address=10.70.99.0/24,10.250.0.0/24
+/user add name=netadmin group=full password=********
+/user disable admin
+# the list the lines below use; created only on devices that don't have it yet
+:if ([:len [/interface list find name=MGMT]] = 0) do={
+  /interface list add name=MGMT
+  /interface list member add list=MGMT interface=v99-mgmt
+}
+# RouterOS also answers below IP, on every port, until told otherwise
+/tool mac-server set allowed-interface-list=MGMT
+/tool mac-server mac-winbox set allowed-interface-list=MGMT
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=MGMT
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
+# nightly: an encrypted full backup, sent off the box. Use an upload-only account on the
+# server: its password can be read in this router's own exports and log
+/system scheduler add name=nightly start-time=03:30:00 interval=1d on-event={
+  /system backup save name=villa-r1 encryption=aes-sha256 password=********
+  :delay 5s
+  /tool fetch upload=yes url="sftp://10.250.0.1/backups/villa-r1.backup" \
+      src-path=villa-r1.backup user=backup password=********
+}
+# a private address with no route here ends here: it never leaves by a WAN
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# updates: a weekly check that only writes a warning. You install, in a quiet hour
+/system scheduler add name=update-check start-time=06:00:00 interval=7d on-event={
+  /system package update check-for-updates once ; :delay 20s
+  :local new [/system package update get latest-version]
+  :local now [/system package update get installed-version]
+  :if ([:len $new] > 0 && $new != $now) do={ :log warning "RouterOS $new is available" }
+}
+# on SW-UTIL: only the uplink may answer DHCP or announce an IPv6 router (7.22+)
+/interface bridge set bridge dhcp-snooping=yes ra-guard=yes
+/interface bridge port set [find interface=sfp-sfpplus1] trusted=yes trusted-ra=yes

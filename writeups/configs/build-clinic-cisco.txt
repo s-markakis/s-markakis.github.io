@@ -37,6 +37,8 @@ ip default-gateway 10.60.99.1
 ! ===== SW-MED — CRS326-24G-2S+ =====
 ! SW-MED — Catalyst 9200L-24T-4X: sticky MAC with "restrict", not "shutdown":
 ! an unknown device is dropped and logged, the modality is never err-disabled mid-exam
+vtp mode transparent
+vlan 30,35,99
 interface range GigabitEthernet1/0/1 - 5
  description MEDICAL DEVICES
  switchport mode access
@@ -55,6 +57,9 @@ interface TenGigabitEthernet1/1/1
  description R1 (10G)
  switchport mode trunk
  switchport trunk allowed vlan 30,35,99
+interface Vlan99
+ ip address 10.60.99.12 255.255.255.0
+ip default-gateway 10.60.99.1
 ! ===== R1 — RB5009 · trunks and VLAN interfaces =====
 ! R1 — ISR: two trunks (one per switch), dot1Q subinterfaces are the VLAN gateways
 ip routing
@@ -197,6 +202,57 @@ zone-pair security ZP-VOICE-WAN source VOICE destination WAN
  service-policy type inspect PM-OUT
 zone-pair security ZP-PAT-WAN source PATIENTS destination WAN
  service-policy type inspect PM-OUT
+! printing, and reception's view of the door camera
+zone security PRINT
+zone security CCTV
+interface Gi0/0/1.45
+ zone-member security PRINT
+interface Gi0/0/1.60
+ zone-member security CCTV
+ip access-list extended ACL-PRINT
+ permit tcp any 10.60.45.0 0.0.0.255 eq 9100
+class-map type inspect match-all CM-PRINT
+ match access-group name ACL-PRINT
+policy-map type inspect PM-PRINT
+ class type inspect CM-PRINT
+  inspect
+ class class-default
+  drop log
+zone-pair security ZP-CLIN-PRINT source CLINICAL destination PRINT
+ service-policy type inspect PM-PRINT
+zone-pair security ZP-RECEP-PRINT source RECEPTION destination PRINT
+ service-policy type inspect PM-PRINT
+ip access-list extended ACL-NVR
+ permit tcp any host 10.60.60.10 eq 443
+class-map type inspect match-all CM-NVR
+ match access-group name ACL-NVR
+policy-map type inspect PM-NVR
+ class type inspect CM-NVR
+  inspect
+ class class-default
+  drop log
+zone-pair security ZP-RECEP-CCTV source RECEPTION destination CCTV
+ service-policy type inspect PM-NVR
+! management is a zone too: an interface outside every zone is cut off from all of them
+zone security MGMT
+interface Gi0/0/1.99
+ zone-member security MGMT
+zone-pair security ZP-MGMT-CLINICAL source MGMT destination CLINICAL
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-RECEPTION source MGMT destination RECEPTION
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-MEDDEV source MGMT destination MEDDEV
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-SERVERS source MGMT destination SERVERS
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-VOICE source MGMT destination VOICE
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-PRINT source MGMT destination PRINT
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-CCTV source MGMT destination CCTV
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-WAN source MGMT destination WAN
+ service-policy type inspect PM-OUT
 ! ===== R1 — fibre, 5G passthrough, recursive failover, NAT =====
 ! R1 — fibre primary, 5G floating backup; IP SLA + track, not recursive routes
 interface GigabitEthernet0/0/0
@@ -206,6 +262,9 @@ interface GigabitEthernet0/0/0
 interface Cellular0/1/0
  description 5G backup
  ip nat outside
+ zone-member security WAN
+! pin the probe to the fibre, or it answers over 5G and the route flaps
+ip route 1.1.1.1 255.255.255.255 203.0.113.49
 ip sla 1
  icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0/0
  frequency 5
@@ -215,16 +274,44 @@ ip route 0.0.0.0 0.0.0.0 203.0.113.49 1 track 1
 ip route 0.0.0.0 0.0.0.0 Cellular0/1/0 2
 ip access-list standard NAT-ALL
  permit 10.60.0.0 0.0.255.255
-ip nat inside source list NAT-ALL interface GigabitEthernet0/0/0 overload
+! NAT follows the exit: without the second rule the backup line carries nothing
+route-map NAT-MAIN permit 10
+ match ip address NAT-ALL
+ match interface GigabitEthernet0/0/0
+route-map NAT-BACKUP permit 10
+ match ip address NAT-ALL
+ match interface Cellular0/1/0
+ip nat inside source route-map NAT-MAIN interface GigabitEthernet0/0/0 overload
+ip nat inside source route-map NAT-BACKUP interface Cellular0/1/0 overload
+interface GigabitEthernet0/0/1.10
+ ip nat inside
+! … the other inside subinterfaces the same way
 ! patients and the archive never ride the metered 5G: PBR pins them to the fibre
 ip access-list extended NO-5G
+ deny   ip any 10.60.0.0 0.0.255.255
  permit ip 10.60.50.0 0.0.0.255 any
  permit ip 10.60.35.0 0.0.0.255 any
 route-map PBR-NO5G permit 10
  match ip address NO-5G
- set interface GigabitEthernet0/0/0
+ set ip next-hop verify-availability 203.0.113.49 1 track 1
+ ! fibre down: dropped, not sent over 5G
+ set interface Null0
 interface Gi0/0/1.50
  ip policy route-map PBR-NO5G
+interface Gi0/0/2.35
+ ip policy route-map PBR-NO5G
+! the archive upload is the servers' only way out: HTTPS
+ip access-list extended ACL-ARCHIVE
+ permit tcp 10.60.35.0 0.0.0.255 any eq 443
+class-map type inspect match-all CM-ARCHIVE
+ match access-group name ACL-ARCHIVE
+policy-map type inspect PM-ARCHIVE
+ class type inspect CM-ARCHIVE
+  inspect
+ class class-default
+  drop log
+zone-pair security ZP-SRV-WAN source SERVERS destination WAN
+ service-policy type inspect PM-ARCHIVE
 ! ===== R1 — mark real-time traffic, queue tree on the fibre =====
 ! R1 — C8200L: LLQ under a shaper on the fibre
 ! read top-down, first match wins; wildcard masks inverted. Deny RFC1918, then permit internet
@@ -266,6 +353,7 @@ crypto ikev2 profile ONCALL
  pki trustpoint CLINIC-CA
  aaa authorization group cert list ONCALL-AUTH ONCALL
  virtual-template 1
+zone security VPN
 interface Virtual-Template1 type tunnel
  ip unnumbered GigabitEthernet0/0/0
  zone-member security VPN
@@ -282,3 +370,69 @@ policy-map type inspect PM-ONCALL
   drop
 zone-pair security ZP-VPN-SRV source VPN destination SERVERS
  service-policy type inspect PM-ONCALL
+! ===== R1, SW-CLINIC and SW-MED — hardening and the nightly backup =====
+! R1
+! with no pair to "self", IOS lets the internet talk to the router itself, DNS included
+ip access-list extended WAN-TO-SELF
+ deny   udp any any eq domain
+ permit udp any eq bootps any eq bootpc
+ permit udp any any eq isakmp
+ permit udp any any eq non500-isakmp
+ permit esp any any
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-WAN-SELF source WAN destination self
+ service-policy type inspect PM-WAN-SELF
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! SSH only, and only from the management addresses
+no ip http server
+no ip http secure-server
+ip ssh version 2
+username netadmin privilege 15 secret 0 ********
+ip access-list standard MGMT-IN
+ permit 10.60.99.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ access-class MGMT-IN in
+ exec-timeout 10 0
+ login local
+! log every config command with its user, but never the keys typed in it
+archive
+ ! upload-only account: its password is readable in this config
+ path scp://backup:********@10.60.35.20/clinic-r1
+ write-memory
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging host 10.60.99.20
+logging trap warnings
+! the provider learns nothing about the router
+interface GigabitEthernet0/0/0
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+! on SW-CLINIC (SW-MED has static addresses only, so nothing to snoop): only the uplink may answer DHCP
+ip dhcp snooping vlan 10,20,40,45
+! no option 82: an IOS DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
+ip dhcp snooping
+interface GigabitEthernet1/0/48
+ ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 18
+ ipv6 nd raguard attach-policy CLIENTS

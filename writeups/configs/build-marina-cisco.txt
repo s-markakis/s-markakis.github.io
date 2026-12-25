@@ -52,16 +52,16 @@ ip dns server
 ntp server time.cloudflare.com
 ! ===== Pontoon A head — netPower 16P, fed by single-mode fibre =====
 ! Pontoon A head — Catalyst IE3300 (IP-rated): SFP fibre uplink, PoE to the sector AP
-vlan 20,30,40,99
+vlan 10,20,30,40,99
 interface GigabitEthernet1/1 (SFP)
  description fibre to core
  switchport mode trunk
- switchport trunk allowed vlan 20,30,40,99
+ switchport trunk allowed vlan 10,20,30,40,99
 interface GigabitEthernet1/0/1
  description sector AP (PoE trunk)
  switchport mode trunk
  switchport trunk native vlan 99
- switchport trunk allowed vlan 20,99
+ switchport trunk allowed vlan 10,20,99
 interface GigabitEthernet1/0/2
  description shore-power pedestals A
  switchport access vlan 30
@@ -74,6 +74,7 @@ interface Vlan99
 ! Catalyst 9800 embedded controller: an open 'webauth' WLAN + a hidden staff WLAN
 wlan Marina-WiFi 1 Marina-WiFi
  no security wpa
+ peer-blocking drop
  security web-auth
  security web-auth authentication-list GUEST-RADIUS
  no shutdown
@@ -104,7 +105,18 @@ zone security OT
 zone security CCTV
 zone security PAY
 zone security WAN
-! each inside VLAN joins its zone (interface VlanXX / zone-member security ...)
+interface Vlan10
+ zone-member security STAFF
+interface Vlan20
+ zone-member security BERTH
+interface Vlan30
+ zone-member security OT
+interface Vlan40
+ zone-member security CCTV
+interface Vlan50
+ zone-member security PAY
+interface GigabitEthernet0/0/0
+ zone-member security WAN
 class-map type inspect match-any CM-GEN
  match protocol tcp
  match protocol udp
@@ -127,7 +139,58 @@ zone-pair security ZP-PAY-WAN source PAY destination WAN
 ! staff -> OT, CCTV, WAN ; OT/CCTV/BERTH -> WAN only ; no pair = no path
 zone-pair security ZP-STAFF-OT source STAFF destination OT
  service-policy type inspect PM-OUT
+zone-pair security ZP-STAFF-CCTV source STAFF destination CCTV
+ service-policy type inspect PM-OUT
+zone-pair security ZP-STAFF-WAN source STAFF destination WAN
+ service-policy type inspect PM-OUT
+! meters and cameras: HTTPS out. IOS can't pin a cloud by name; add your vendor's ranges
+ip access-list extended ACL-CLOUD
+ permit tcp any any eq 443
+class-map type inspect match-all CM-CLOUD
+ match access-group name ACL-CLOUD
+policy-map type inspect PM-CLOUD
+ class type inspect CM-CLOUD
+  inspect
+ class class-default
+  drop log
+zone-pair security ZP-OT-WAN source OT destination WAN
+ service-policy type inspect PM-CLOUD
+zone-pair security ZP-CCTV-WAN source CCTV destination WAN
+ service-policy type inspect PM-CLOUD
 zone-pair security ZP-BERTH-WAN source BERTH destination WAN
+ service-policy type inspect PM-OUT
+! with no pair to "self", IOS lets the internet talk to the router itself, DNS included
+ip access-list extended WAN-TO-SELF
+ deny   udp any any eq domain
+ permit udp any eq bootps any eq bootpc
+ permit udp any any eq isakmp
+ permit udp any any eq non500-isakmp
+ permit esp any any
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit udp any eq domain any
+ permit udp any eq ntp any
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security ZP-WAN-SELF source WAN destination self
+ service-policy type inspect PM-WAN-SELF
+! management is a zone too, or it is cut off from everything. No pair to BERTH or PAY:
+! support has no business there
+zone security MGMT
+interface Vlan99
+ zone-member security MGMT
+zone-pair security ZP-MGMT-STAFF source MGMT destination STAFF
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-OT source MGMT destination OT
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-CCTV source MGMT destination CCTV
+ service-policy type inspect PM-OUT
+zone-pair security ZP-MGMT-WAN source MGMT destination WAN
  service-policy type inspect PM-OUT
 ! ===== R1 — fibre primary, 5G backup, failover by recursive route =====
 ! R1 — fibre on Gi0/0/0 (DHCP), 5G on the cellular interface as the backup
@@ -135,8 +198,10 @@ interface GigabitEthernet0/0/0
  description fibre
  ip address dhcp
  ip nat outside
+! pin the probe to the main line, or it answers over the backup and the route flaps
+ip route 1.1.1.1 255.255.255.255 GigabitEthernet0/0/0 dhcp
 ip sla 1
- icmp-echo 1.1.1.1
+ icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0/0
  frequency 5
 ip sla schedule 1 life forever start-time now
 track 1 ip sla 1 reachability
@@ -144,7 +209,21 @@ ip route 0.0.0.0 0.0.0.0 dhcp 1 track 1
 ip route 0.0.0.0 0.0.0.0 Cellular0/2/0 2
 ip access-list standard NAT-ALL
  permit 10.80.0.0 0.0.255.255
-ip nat inside source list NAT-ALL interface GigabitEthernet0/0/0 overload
+interface Cellular0/2/0
+ ip nat outside
+ zone-member security WAN
+! NAT follows the exit: without the second rule the backup line carries nothing
+route-map NAT-MAIN permit 10
+ match ip address NAT-ALL
+ match interface GigabitEthernet0/0/0
+route-map NAT-BACKUP permit 10
+ match ip address NAT-ALL
+ match interface Cellular0/2/0
+ip nat inside source route-map NAT-MAIN interface GigabitEthernet0/0/0 overload
+ip nat inside source route-map NAT-BACKUP interface Cellular0/2/0 overload
+interface Vlan10
+ ip nat inside
+! … every other VLAN with a WAN pair the same way
 ! police the berth VLAN down hard when it rides the cellular backup
 ! ===== R1 — CAKE for the berths, priority for VoIP and card auth =====
 ! IOS: no CAKE. A shaper with fair-queue + an LLQ priority class for VoIP and card auth.
@@ -172,6 +251,7 @@ crypto ikev2 profile TO-HUB
  pki trustpoint OP-CA
 interface Tunnel1
  ip address 10.251.0.31 255.255.255.0
+ zone-member security MGMT
  tunnel source GigabitEthernet0/0/0
  tunnel destination dynamic
  tunnel protection ipsec profile TO-HUB
@@ -180,3 +260,48 @@ logging trap warnings
 event manager applet WAN-DOWN
  event track 1 state down
  action 1 syslog msg "fibre DOWN"
+! ===== R1, SW-CORE and the pontoon boxes — hardening and the nightly backup =====
+! R1
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250
+! SSH only, and only from the management addresses
+no ip http server
+no ip http secure-server
+ip ssh version 2
+username netadmin privilege 15 secret 0 ********
+ip access-list standard MGMT-IN
+ permit 10.80.99.0 0.0.0.255
+ permit 10.251.0.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ access-class MGMT-IN in
+ exec-timeout 10 0
+ ! AAA is on since the guest portal: its default login list is the local user
+! log every config command with its user, but never the keys typed in it
+archive
+ ! upload-only account: its password is readable in this config
+ path scp://backup:********@10.251.0.1/marina-r1
+ write-memory
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+! the provider learns nothing about the router
+interface GigabitEthernet0/0/0
+ no cdp enable
+ no lldp transmit
+ no lldp receive
+! on SW-CORE (on a pontoon box the uplink is the fibre port): only the uplink may answer DHCP
+ip dhcp snooping vlan 10,20,30,40,50
+! no option 82: an IOS DHCP server drops requests that carry it without a relay address
+no ip dhcp snooping information option
+ip dhcp snooping
+interface TenGigabitEthernet1/1/1
+ ip dhcp snooping trust
+! and no client port may announce itself as an IPv6 router
+ipv6 nd raguard policy CLIENTS
+ device-role host
+interface range GigabitEthernet1/0/1 - 8
+ ipv6 nd raguard attach-policy CLIENTS

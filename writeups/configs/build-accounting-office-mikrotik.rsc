@@ -80,6 +80,9 @@ add name=meeting ssid=MEETING security=meeting datapath.vlan-id=50 \
 add list=TO-INTERNET interface=v10-partners
 add list=TO-INTERNET interface=v20-staff
 add list=TO-INTERNET interface=v50-guest
+/interface list add name=PRINTING
+/interface list member add list=PRINTING interface=v10-partners
+/interface list member add list=PRINTING interface=v20-staff
 /ip firewall address-list
 add list=servers address=10.60.12.0/24
 add list=printers address=10.60.40.0/24
@@ -97,6 +100,22 @@ add chain=forward in-interface=v40-print dst-address=10.60.12.20 protocol=tcp \
 add chain=forward in-interface=v60-crit dst-address=10.60.12.10 action=accept
 add chain=forward in-interface=v60-crit dst-address=10.60.12.20 action=accept
 add chain=forward out-interface=ether1 in-interface-list=TO-INTERNET action=accept
+# switches and APs: RADIUS, time and logs. Without this line nobody can log in to the network
+add chain=forward in-interface=v99-mgmt dst-address=10.60.12.10 protocol=udp \
+    dst-port=1812,1813,123,514 action=accept
+add chain=forward in-interface=v25-temp dst-address=10.60.12.10 protocol=udp dst-port=53 \
+    action=accept
+add chain=forward in-interface=v40-print dst-address=10.60.12.10 protocol=udp dst-port=53 \
+    action=accept
+add chain=forward in-interface-list=PRINTING dst-address-list=printers protocol=tcp \
+    dst-port=9100,631,443 action=accept
+# the temps' web, the phones' SIP provider, the servers' updates and off-site backup
+add chain=forward in-interface=v25-temp out-interface=ether1 protocol=tcp dst-port=80,443 \
+    action=accept
+add chain=forward in-interface=v30-voice out-interface=ether1 dst-address=192.0.2.0/24 \
+    protocol=udp action=accept
+add chain=forward in-interface=v12-servers out-interface=ether1 protocol=tcp dst-port=443 \
+    action=accept
 add chain=forward action=drop comment="every other zone pair"
 # ===== SW1, SW2 and the EWC — interim accounting, session logging, time =====
 /system clock set time-zone-name=Europe/Athens
@@ -104,3 +123,48 @@ add chain=forward action=drop comment="every other zone pair"
 /system logging action add name=dc target=remote remote=10.60.12.10
 /system logging add topics=dot1x action=dc
 /system logging add topics=info,!debug action=dc
+# ===== SW1, SW2 and R1 — who may log in, and what may leave =====
+# on SW1 and SW2 the interface is called mgmt
+:if ([:len [/interface list find name=MGMT]] = 0) do={
+  /interface list add name=MGMT
+  /interface list member add list=MGMT interface=v99-mgmt
+}
+# SSH and WinBox only, and only from the management addresses
+/ip service disable telnet,ftp,www,api,api-ssl
+/ip service set ssh,winbox address=10.60.99.0/24
+/user add name=netadmin group=full password=********
+/user disable admin
+# RouterOS also answers below IP, on every port, until told otherwise
+/tool mac-server set allowed-interface-list=MGMT
+/tool mac-server mac-winbox set allowed-interface-list=MGMT
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+# R1 only: on SW1 and SW2 the phones learn VLAN 30 from discovery
+/ip neighbor discovery-settings set discover-interface-list=MGMT
+# this design has no IPv6, so it is off, not merely unfiltered
+/ipv6 settings set disable-ipv6=yes
+# R1 only: what may talk to the router itself
+/ip firewall filter
+add chain=input action=accept connection-state=established,related,untracked
+add chain=input action=drop connection-state=invalid
+add chain=input action=accept protocol=icmp
+add chain=input action=accept in-interface-list=MGMT
+add chain=input action=accept in-interface=!ether1 protocol=udp dst-port=67 \
+    comment="guest DHCP and the relay"
+add chain=input action=drop log=yes log-prefix=IN-DROP
+# a private address with no route here ends here: it never leaves by a WAN
+/ip route
+add blackhole dst-address=10.0.0.0/8 distance=250
+add blackhole dst-address=172.16.0.0/12 distance=250
+add blackhole dst-address=192.168.0.0/16 distance=250
+# updates: a weekly check that only writes a warning. You install, never
+# between March and May
+/system scheduler add name=update-check start-time=06:00:00 interval=7d on-event={
+  /system package update check-for-updates once ; :delay 20s
+  :local new [/system package update get latest-version]
+  :local now [/system package update get installed-version]
+  :if ([:len $new] > 0 && $new != $now) do={ :log warning "RouterOS $new is available" }
+}
+# SW1 and SW2: only the two fibre ports may announce an IPv6 router (7.22+)
+/interface bridge set bridge ra-guard=yes
+/interface bridge port set [find comment~"LINK to"] trusted-ra=yes
