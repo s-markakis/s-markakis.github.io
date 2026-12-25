@@ -283,10 +283,10 @@
     <pre class="term"><span class="cmt"># Named extended ACL — use names for anything permanent</span>
 <span class="pc">R1(config)#</span> <span class="out">ip access-list extended GUEST-IN</span>
 
-<span class="cmt"># Allow DNS and web to the internet, block everything toward the LAN</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit udp 192.168.20.0 0.0.0.255 any eq 53</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit tcp 192.168.20.0 0.0.0.255 any eq 443</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit tcp 192.168.20.0 0.0.0.255 any eq 80</span>
+<span class="cmt"># What guests need from this router: an address and DNS</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit udp any eq bootpc any eq bootps</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit udp 192.168.20.0 0.0.0.255 host 192.168.20.1 eq 53</span>
+<span class="cmt"># Internal networks BEFORE any broad permit, then the internet</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">deny   ip  192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">deny   ip  192.168.20.0 0.0.0.255 192.168.99.0 0.0.0.255</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit ip  192.168.20.0 0.0.0.255 any</span>
@@ -299,8 +299,8 @@
   </div>
 
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Gotcha — Order Is Policy: Permits Before the Deny They'd Hit</span>
-    <p>First match wins, so a rule's <em>position</em> is part of the policy. In <code>GUEST-IN</code>, the web/DNS permits sit above the LAN denies — swap them and guests lose DNS if your DNS server lives in the LAN range. When an ACL misbehaves, read it top-down as the packet would: <code>show access-lists</code> shows per-line match counters, and the line soaking up the hits is where your traffic is actually landing — often not the line you thought.</p>
+    <span class="callout-label">⚠ Gotcha — Order Is Policy: Internal Denies Before the Broad Permit</span>
+    <p>First match wins, so a rule's <em>position</em> is part of the policy. In <code>GUEST-IN</code>, the LAN and management denies sit above every permit that says <code>any</code>. Put <code>permit tcp … any eq 443</code> on top instead and <em>any</em> includes your LAN: guests can open the web pages of the NAS, the NVR and the switches. If guests must use a DNS server inside the LAN, permit that one host on port 53 above the denies. When an ACL misbehaves, read it top-down as the packet would: <code>show access-lists</code> shows per-line match counters, and the line soaking up the hits is where your traffic is actually landing — often not the line you thought.</p>
   </div>
 
   <div class="callout defender">
@@ -318,17 +318,18 @@
     <pre class="term"><span class="cmt"># The lines are numbered 10, 20, 30... — gaps are for insertions</span>
 <span class="pc">R1#</span> <span class="out">show access-lists GUEST-IN</span>
 <span class="out">Extended IP access list GUEST-IN
-    10 permit udp 192.168.20.0 0.0.0.255 any eq domain
-    20 permit tcp 192.168.20.0 0.0.0.255 any eq 443
-    30 permit tcp 192.168.20.0 0.0.0.255 any eq www
-    40 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255</span>
+    10 permit udp any eq bootpc any eq bootps
+    20 permit udp 192.168.20.0 0.0.0.255 host 192.168.20.1 eq domain
+    30 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255
+    40 deny ip 192.168.20.0 0.0.0.255 192.168.99.0 0.0.0.255
+    50 permit ip 192.168.20.0 0.0.0.255 any</span>
 
 <span class="cmt"># Insert a new rule BETWEEN 10 and 20 — give it sequence 15</span>
 <span class="pc">R1(config)#</span> <span class="out">ip access-list extended GUEST-IN</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">15 permit udp 192.168.20.0 0.0.0.255 any eq 123</span>   <span class="cmt"># NTP</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">15 permit udp 192.168.20.0 0.0.0.255 host 192.168.20.1 eq 123</span>   <span class="cmt"># NTP</span>
 
 <span class="cmt"># Delete one line by its sequence number — the rest stay untouched</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">no 30</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">no 15</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">exit</span>
 
 <span class="cmt"># Out of gaps? Renumber: start at 10, step by 10</span>
@@ -394,9 +395,9 @@
 <span class="cmt"># 3. Read which line moved</span>
 <span class="pc">R1#</span> <span class="out">show access-lists GUEST-IN</span>
 <span class="out">    ...
-    40 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 (17 matches)</span>
-<span class="cmt"># 17 new matches on line 40 — the traffic is being eaten by the LAN deny.
-# Decision is now informed: insert a permit above 40, or confirm it's policy.</span></pre>
+    30 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 (17 matches)</span>
+<span class="cmt"># 17 new matches on line 30 — the traffic is being eaten by the LAN deny.
+# Decision is now informed: insert a permit above 30, or confirm it's policy.</span></pre>
   </div>
 
   <!-- 08 -->

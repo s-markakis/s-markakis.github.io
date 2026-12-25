@@ -169,12 +169,18 @@
   <p class="section-thesis"><em>Injecting routes needs a starting metric the target protocol understands, and control over route type. Never redistribute blindly — always through a route-map.</em></p>
   <div class="term-wrap">
     <span class="term-label">IOS — OSPF into BGP, and static into OSPF, controlled</span>
-    <pre class="term"><span class="cmt"># Static routes into OSPF as external type-1 (metric increases along the path):</span>
+    <pre class="term"><span class="cmt"># Name exactly which statics may enter OSPF:</span>
+<span class="pc">R1(config)#</span> <span class="out">ip prefix-list STATIC-NETS permit 10.50.0.0/16 le 24</span>
+<span class="pc">R1(config)#</span> <span class="out">route-map STATIC-IN permit 10</span>
+<span class="pc">R1(config-route-map)#</span> <span class="out">match ip address prefix-list STATIC-NETS</span>
+
+<span class="cmt"># Static routes into OSPF as external type-1 (metric increases along the path):</span>
 <span class="pc">R1(config)#</span> <span class="out">router ospf 1</span>
 <span class="pc">R1(config-router)#</span> <span class="out">redistribute static subnets metric 50 metric-type 1 route-map STATIC-IN</span>
 
 <span class="cmt"># OSPF into BGP (advertise internal networks to the ISP edge):</span>
 <span class="pc">R1(config)#</span> <span class="out">router bgp 65001</span>
+<span class="pc">R1(config-router)#</span> <span class="out">address-family ipv4 unicast</span>
 <span class="pc">R1(config-router-af)#</span> <span class="out">redistribute ospf 1 route-map OSPF-TO-BGP</span></pre>
   </div>
   <div class="callout gotcha">
@@ -183,19 +189,31 @@
   </div>
 
   <p class="section-num">02</p>
-  <h2 class="section-title">Tag to Prevent Loops — the Non-Negotiable Part</h2>
-  <p class="section-thesis"><em>With redistribution at two or more points between the same pair of protocols, a route can leak out one and back in another, looping. Tag on the way out, deny the tag on the way back.</em></p>
+  <h2 class="section-title">Mark Routes to Prevent Loops — the Non-Negotiable Part</h2>
+  <p class="section-thesis"><em>With redistribution at two or more points between the same pair of protocols, a route can leak out one and back in another, looping. Mark on the way out, refuse the mark on the way back. The mark must be one the carrying protocol keeps: OSPF carries a route <strong>tag</strong>, BGP does not. In BGP the mark is a <strong>community</strong>.</em></p>
   <div class="term-wrap">
-    <span class="term-label">IOS — tag-and-deny to break mutual-redistribution loops</span>
-    <pre class="term"><span class="cmt"># On redistribution OSPF->BGP, stamp a tag identifying "this came from OSPF".</span>
-<span class="pc">R1(config)#</span> <span class="out">route-map OSPF-TO-BGP permit 10</span>
-<span class="pc">R1(config-route-map)#</span> <span class="out">set tag 111</span>
+    <span class="term-label">IOS — same config on BOTH redistribution routers</span>
+    <pre class="term"><span class="cmt"># OSPF->BGP: refuse what came from BGP (tag 222), mark the rest with a community</span>
+<span class="pc">R1(config)#</span> <span class="out">ip bgp-community new-format</span>
+<span class="pc">R1(config)#</span> <span class="out">route-map OSPF-TO-BGP deny 10</span>
+<span class="pc">R1(config-route-map)#</span> <span class="out">match tag 222</span>
+<span class="pc">R1(config)#</span> <span class="out">route-map OSPF-TO-BGP permit 20</span>
+<span class="pc">R1(config-route-map)#</span> <span class="out">set community 65001:111</span>
 
-<span class="cmt"># On the OTHER redistribution point (BGP->OSPF), REFUSE anything tagged 111
-# so an OSPF route can't loop back into OSPF via BGP.</span>
+<span class="cmt"># BGP->OSPF: refuse what came from OSPF (the community), tag the rest 222</span>
+<span class="pc">R1(config)#</span> <span class="out">ip community-list standard FROM-OSPF permit 65001:111</span>
 <span class="pc">R1(config)#</span> <span class="out">route-map BGP-TO-OSPF deny 10</span>
-<span class="pc">R1(config-route-map)#</span> <span class="out">match tag 111</span>
-<span class="pc">R1(config)#</span> <span class="out">route-map BGP-TO-OSPF permit 20</span>   <span class="cmt"># everything else allowed</span></pre>
+<span class="pc">R1(config-route-map)#</span> <span class="out">match community FROM-OSPF</span>
+<span class="pc">R1(config)#</span> <span class="out">route-map BGP-TO-OSPF permit 20</span>
+<span class="pc">R1(config-route-map)#</span> <span class="out">set tag 222</span>
+
+<span class="cmt"># Apply it, and SEND the community to the other redistribution router (10.0.0.2).
+# Without send-community IOS strips it and the loop guard is gone.</span>
+<span class="pc">R1(config)#</span> <span class="out">router ospf 1</span>
+<span class="pc">R1(config-router)#</span> <span class="out">redistribute bgp 65001 subnets metric-type 1 route-map BGP-TO-OSPF</span>
+<span class="pc">R1(config)#</span> <span class="out">router bgp 65001</span>
+<span class="pc">R1(config-router)#</span> <span class="out">address-family ipv4 unicast</span>
+<span class="pc">R1(config-router-af)#</span> <span class="out">neighbor 10.0.0.2 send-community</span></pre>
   </div>
   <div class="callout defender">
     <span class="callout-label">💡 Watch Administrative Distance Too</span>
@@ -241,7 +259,7 @@
       <li><strong>Redistribution glues protocols together</strong> — essential in any multi-protocol network, and the classic source of routing loops.</li>
       <li><strong>Always redistribute through a route-map with a seed metric,</strong> and use <code>subnets</code> into OSPF or your non-classful routes vanish.</li>
       <li><strong>Prefer E1 over the default E2</strong> when you want the internal cost added along the path — E2 metrics don't increase and cause suboptimal routing.</li>
-      <li><strong>Tag on the way out, deny the tag on the way back</strong> — the non-negotiable defence against mutual-redistribution loops.</li>
+      <li><strong>Mark on the way out, refuse the mark on the way back</strong> — a tag inside OSPF, a community inside BGP. A tag set on the way into BGP is lost there and protects nothing.</li>
       <li><strong>Mind administrative distance</strong> — the lower-AD copy wins regardless of metric; adjust so the native route is preferred.</li>
       <li><strong>BFD detects failure in milliseconds</strong> and tells OSPF/BGP to reconverge — but loosen timers on flaky/wireless links or it flaps.</li>
     </ol>

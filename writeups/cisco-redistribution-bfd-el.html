@@ -171,12 +171,18 @@
   <p class="section-thesis"><em>Η εισαγωγή routes χρειάζεται μια αρχική μετρική που καταλαβαίνει το πρωτόκολλο-προορισμός, και έλεγχο του τύπου route. Ποτέ μην κάνεις redistribute τυφλά — πάντα μέσα από ένα route-map.</em></p>
   <div class="term-wrap">
     <span class="term-label">IOS — OSPF σε BGP, και static σε OSPF, με ελεγχο</span>
-    <pre class="term"><span class="cmt"># Static routes σε OSPF ως external type-1 (η μετρική αυξάνει κατά μήκος της διαδρομής):</span>
+    <pre class="term"><span class="cmt"># Όρισε ακριβώς ποια static μπαίνουν στο OSPF:</span>
+<span class="pc">R1(config)#</span> <span class="out">ip prefix-list STATIC-NETS permit 10.50.0.0/16 le 24</span>
+<span class="pc">R1(config)#</span> <span class="out">route-map STATIC-IN permit 10</span>
+<span class="pc">R1(config-route-map)#</span> <span class="out">match ip address prefix-list STATIC-NETS</span>
+
+<span class="cmt"># Static routes σε OSPF ως external type-1 (η μετρική αυξάνει κατά μήκος της διαδρομής):</span>
 <span class="pc">R1(config)#</span> <span class="out">router ospf 1</span>
 <span class="pc">R1(config-router)#</span> <span class="out">redistribute static subnets metric 50 metric-type 1 route-map STATIC-IN</span>
 
 <span class="cmt"># OSPF σε BGP (διαφήμισε εσωτερικά δίκτυα στο edge του ISP):</span>
 <span class="pc">R1(config)#</span> <span class="out">router bgp 65001</span>
+<span class="pc">R1(config-router)#</span> <span class="out">address-family ipv4 unicast</span>
 <span class="pc">R1(config-router-af)#</span> <span class="out">redistribute ospf 1 route-map OSPF-TO-BGP</span></pre>
   </div>
   <div class="callout gotcha">
@@ -185,19 +191,31 @@
   </div>
 
   <p class="section-num">02</p>
-  <h2 class="section-title">Σημανε με Tag για ν' Αποτρεψεις Βροχους — το Μη Διαπραγματευσιμο Κομματι</h2>
-  <p class="section-thesis"><em>Με redistribution σε δύο ή περισσότερα σημεία ανάμεσα στο ίδιο ζευγάρι πρωτοκόλλων, ένα route μπορεί να διαρρεύσει από το ένα και να ξαναμπεί από το άλλο, κάνοντας βρόχο. Σήμανε με tag στην έξοδο, απόρριψε το tag στην επιστροφή.</em></p>
+  <h2 class="section-title">Σημανε τα Routes για ν' Αποτρεψεις Βροχους — το Μη Διαπραγματευσιμο Κομματι</h2>
+  <p class="section-thesis"><em>Με redistribution σε δύο ή περισσότερα σημεία ανάμεσα στο ίδιο ζευγάρι πρωτοκόλλων, ένα route μπορεί να διαρρεύσει από το ένα και να ξαναμπεί από το άλλο, κάνοντας βρόχο. Σήμανε στην έξοδο, απόρριψε το σημάδι στην επιστροφή. Το σημάδι πρέπει να το κρατάει το πρωτόκολλο που το μεταφέρει: το OSPF μεταφέρει route <strong>tag</strong>, το BGP όχι. Στο BGP το σημάδι είναι <strong>community</strong>.</em></p>
   <div class="term-wrap">
-    <span class="term-label">IOS — tag-and-deny για να σπασεις βροχους αμοιβαιου redistribution</span>
-    <pre class="term"><span class="cmt"># Στο redistribution OSPF->BGP, σφράγισε ένα tag που αναγνωρίζει «αυτό ήρθε από OSPF».</span>
-<span class="pc">R1(config)#</span> <span class="out">route-map OSPF-TO-BGP permit 10</span>
-<span class="pc">R1(config-route-map)#</span> <span class="out">set tag 111</span>
+    <span class="term-label">IOS — ιδιο config και στους ΔΥΟ routers που κανουν redistribution</span>
+    <pre class="term"><span class="cmt"># OSPF->BGP: αρνήσου ό,τι ήρθε από BGP (tag 222), σήμανε τα υπόλοιπα με community</span>
+<span class="pc">R1(config)#</span> <span class="out">ip bgp-community new-format</span>
+<span class="pc">R1(config)#</span> <span class="out">route-map OSPF-TO-BGP deny 10</span>
+<span class="pc">R1(config-route-map)#</span> <span class="out">match tag 222</span>
+<span class="pc">R1(config)#</span> <span class="out">route-map OSPF-TO-BGP permit 20</span>
+<span class="pc">R1(config-route-map)#</span> <span class="out">set community 65001:111</span>
 
-<span class="cmt"># Στο ΑΛΛΟ σημείο redistribution (BGP->OSPF), ΑΡΝΗΣΟΥ οτιδήποτε με tag 111
-# ώστε ένα route OSPF να μην μπορεί να κάνει βρόχο πίσω στο OSPF μέσω BGP.</span>
+<span class="cmt"># BGP->OSPF: αρνήσου ό,τι ήρθε από OSPF (το community), βάλε στα υπόλοιπα tag 222</span>
+<span class="pc">R1(config)#</span> <span class="out">ip community-list standard FROM-OSPF permit 65001:111</span>
 <span class="pc">R1(config)#</span> <span class="out">route-map BGP-TO-OSPF deny 10</span>
-<span class="pc">R1(config-route-map)#</span> <span class="out">match tag 111</span>
-<span class="pc">R1(config)#</span> <span class="out">route-map BGP-TO-OSPF permit 20</span>   <span class="cmt"># όλα τα υπόλοιπα επιτρέπονται</span></pre>
+<span class="pc">R1(config-route-map)#</span> <span class="out">match community FROM-OSPF</span>
+<span class="pc">R1(config)#</span> <span class="out">route-map BGP-TO-OSPF permit 20</span>
+<span class="pc">R1(config-route-map)#</span> <span class="out">set tag 222</span>
+
+<span class="cmt"># Εφάρμοσέ το, και ΣΤΕΙΛΕ το community στον άλλον router (10.0.0.2).
+# Χωρίς send-community το IOS το αφαιρεί και η προστασία χάνεται.</span>
+<span class="pc">R1(config)#</span> <span class="out">router ospf 1</span>
+<span class="pc">R1(config-router)#</span> <span class="out">redistribute bgp 65001 subnets metric-type 1 route-map BGP-TO-OSPF</span>
+<span class="pc">R1(config)#</span> <span class="out">router bgp 65001</span>
+<span class="pc">R1(config-router)#</span> <span class="out">address-family ipv4 unicast</span>
+<span class="pc">R1(config-router-af)#</span> <span class="out">neighbor 10.0.0.2 send-community</span></pre>
   </div>
   <div class="callout defender">
     <span class="callout-label">💡 Προσεξε και το Administrative Distance</span>
@@ -243,7 +261,7 @@
       <li><strong>Το redistribution κολλάει πρωτόκολλα μαζί</strong> — απαραίτητο σε κάθε multi-protocol δίκτυο, και η κλασική πηγή βρόχων δρομολόγησης.</li>
       <li><strong>Κάνε πάντα redistribute μέσα από route-map με seed metric,</strong> και χρησιμοποίησε <code>subnets</code> σε OSPF αλλιώς εξαφανίζονται τα non-classful routes σου.</li>
       <li><strong>Προτίμησε το E1 από το default E2</strong> όταν θέλεις το εσωτερικό κόστος να προστίθεται στην πορεία — τα metrics E2 δεν αυξάνουν και προκαλούν μη βέλτιστη δρομολόγηση.</li>
-      <li><strong>Σήμανε με tag στην έξοδο, απόρριψε το tag στην επιστροφή</strong> — η μη διαπραγματεύσιμη άμυνα κατά βρόχων αμοιβαίου redistribution.</li>
+      <li><strong>Σήμανε στην έξοδο, απόρριψε το σημάδι στην επιστροφή</strong> — tag μέσα στο OSPF, community μέσα στο BGP. Ένα tag που μπαίνει στην πορεία προς BGP χάνεται εκεί και δεν προστατεύει τίποτα.</li>
       <li><strong>Πρόσεξε το administrative distance</strong> — το αντίγραφο με χαμηλότερο AD κερδίζει ανεξάρτητα από τη μετρική· ρύθμισέ το ώστε να προτιμάται το native route.</li>
       <li><strong>Το BFD ανιχνεύει αστοχία σε χιλιοστά του δευτερολέπτου</strong> και λέει στο OSPF/BGP να συγκλίνει ξανά — αλλά χαλάρωσε τους timers σε ασταθή/ασύρματα links αλλιώς κάνει flap.</li>
     </ol>

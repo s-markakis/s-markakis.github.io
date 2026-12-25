@@ -616,14 +616,13 @@
 <span class="out">    protocol=tcp \</span>
 <span class="out">    dst-address=203.0.113.1 \</span>
 <span class="out">    dst-port=8080 \</span>
-<span class="out">    in-interface=ether1 \</span>
 <span class="out">    action=dst-nat \</span>
 <span class="out">    to-addresses=192.168.10.50 \</span>
 <span class="out">    to-ports=80 \</span>
 <span class="out">    comment="Forward 8080 → webserver:80"</span>
-<span class="cmt"># dst-address= is optional but good practice — locks the rule to your WAN IP
-# specifically, not any IP on ether1.
-# in-interface= further narrows it to inbound WAN traffic only.</span></pre>
+<span class="cmt"># dst-address= locks the rule to your WAN IP.
+# No in-interface= here, on purpose: a LAN client that opens the public IP
+# comes in through the bridge, not ether1, and hairpin (section 03) would never match.</span></pre>
   </div>
 
   <h3 class="sub">Rule 2 — Forward Chain Accept</h3>
@@ -661,7 +660,7 @@
 
 <span class="pc">[admin@MikroTik] ></span> <span class="out">/ip firewall connection print where dst-address~"192.168.10.50"</span>
 <span class="cmt"># After a test connection from outside, this should show an active entry.
-# No entry = packet never reached the NAT rule (check in-interface name).
+# No entry = packet never matched the NAT rule (check dst-address and port).
 # Entry present but no response = forward chain drop (check filter rules).</span></pre>
   </div>
 
@@ -800,7 +799,9 @@
 <span class="out">    out-interface=bridge-lan \</span>
 <span class="out">    action=masquerade \</span>
 <span class="out">    comment="Hairpin NAT — LAN clients reaching server via public IP"</span>
-<span class="cmt"># src-address= = your LAN subnet (where the client lives)
+<span class="cmt"># The dst-nat rule must match LAN clients too: no in-interface=ether1 in it, and
+# the forward chain must allow LAN to server.
+# src-address= = your LAN subnet (where the client lives)
 # dst-address= = the server's LAN IP (after DST-NAT has rewritten it)
 # out-interface= = your LAN bridge or VLAN interface
 # This rule only fires AFTER the DST-NAT rule has already rewritten dst-address.
@@ -906,6 +907,8 @@
 <span class="out">    comment="Forward 8080 → webserver:80 (dynamic IP)"</span>
 <span class="cmt"># No dst-address= — rule fires on any IP received on ether1.
 # This is intentional for dynamic IP scenarios.
+# LAN clients don't match it. If they need hairpin, replace in-interface=ether1 with
+#   dst-address-type=local dst-address=!192.168.10.1   (any router IP except the LAN one)
 # The forward chain accept rule from Section 02 remains unchanged.</span></pre>
   </div>
 

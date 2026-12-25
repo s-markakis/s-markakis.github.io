@@ -401,6 +401,28 @@
     <span class="term-label">RouterOS — mangle: ταξινομησε κινηση κατα VLAN</span>
     <pre class="term"><span class="pc">[admin@MikroTik] ></span> <span class="out">/ip firewall mangle</span>
 
+<span class="cmt"># ── DSCP marking — ΠΡΩΤΑ, πριν από τα packet-marks ───────────────────────
+# Το Staff παίρνει DSCP EF (Expedited Forwarding = υψηλότερη κλάση προτεραιότητας)
+# Το Guest παίρνει DSCP AF21 (μεσαίο assured forwarding)
+# Το IoT παίρνει DSCP CS1 (χαμηλότερο από best-effort — «background»)</span>
+<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
+<span class="out">    chain=prerouting in-interface=vlan10 \</span>
+<span class="out">    action=change-dscp new-dscp=46 \</span>
+<span class="out">    passthrough=yes \</span>
+<span class="out">    comment="DSCP EF (46) for Staff"</span>
+
+<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
+<span class="out">    chain=prerouting in-interface=vlan30 \</span>
+<span class="out">    action=change-dscp new-dscp=18 \</span>
+<span class="out">    passthrough=yes \</span>
+<span class="out">    comment="DSCP AF21 (18) for Guest"</span>
+
+<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
+<span class="out">    chain=prerouting in-interface=vlan40 \</span>
+<span class="out">    action=change-dscp new-dscp=8 \</span>
+<span class="out">    passthrough=yes \</span>
+<span class="out">    comment="DSCP CS1 (8) for IoT"</span>
+
 <span class="cmt"># ── STAFF / MGMT — υψηλότερη προτεραιότητα ──────────────────────────────</span>
 <span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
 <span class="out">    chain=prerouting \</span>
@@ -428,45 +450,26 @@
 <span class="out">    passthrough=no \</span>
 <span class="out">    comment="Mark IoT VLAN 40 traffic"</span>
 
-<span class="cmt"># ── DSCP marking — ρυθμίζεται μαζί με το packet-mark ─────────────────────
-# Το Staff παίρνει DSCP EF (Expedited Forwarding = υψηλότερη κλάση προτεραιότητας)
-# Το Guest παίρνει DSCP AF21 (μεσαίο assured forwarding)
-# Το IoT παίρνει DSCP CS1 (χαμηλότερο από best-effort — «background»)</span>
-<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
-<span class="out">    chain=prerouting in-interface=vlan10 \</span>
-<span class="out">    action=change-dscp new-dscp=46 \</span>
-<span class="out">    passthrough=yes \</span>
-<span class="out">    comment="DSCP EF (46) for Staff"</span>
-
-<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
-<span class="out">    chain=prerouting in-interface=vlan30 \</span>
-<span class="out">    action=change-dscp new-dscp=18 \</span>
-<span class="out">    passthrough=yes \</span>
-<span class="out">    comment="DSCP AF21 (18) for Guest"</span>
-
-<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
-<span class="out">    chain=prerouting in-interface=vlan40 \</span>
-<span class="out">    action=change-dscp new-dscp=8 \</span>
-<span class="out">    passthrough=yes \</span>
-<span class="out">    comment="DSCP CS1 (8) for IoT"</span>
-
 <span class="cmt"># Επαλήθευσε ότι τα marks εφαρμόζονται (έλεγξε τους μετρητές bytes αφού ρέει κίνηση):</span>
 <span class="pc">[admin@MikroTik] ></span> <span class="out">/ip firewall mangle print stats</span>
 <span class="out"> #  CHAIN       ACTION       BYTES        PACKETS  COMMENT</span>
-<span class="out"> 0  prerouting  mark-packet  142.3 MiB    398241   Mark Staff VLAN 10</span>
-<span class="out"> 1  prerouting  mark-packet  890.1 MiB    1204821  Mark Guest VLAN 30</span>
-<span class="out"> 2  prerouting  mark-packet  12.4 MiB     84921    Mark IoT VLAN 40</span>
+<span class="out"> 0  prerouting  change-dscp  142.3 MiB    398241   DSCP EF (46) for Staff</span>
+<span class="out"> 1  prerouting  change-dscp  890.1 MiB    1204821  DSCP AF21 (18) for Guest</span>
+<span class="out"> 2  prerouting  change-dscp  12.4 MiB     84921    DSCP CS1 (8) for IoT</span>
+<span class="out"> 3  prerouting  mark-packet  142.3 MiB    398241   Mark Staff VLAN 10</span>
+<span class="out"> 4  prerouting  mark-packet  890.1 MiB    1204821  Mark Guest VLAN 30</span>
+<span class="out"> 5  prerouting  mark-packet  12.4 MiB     84921    Mark IoT VLAN 40</span>
 <span class="cmt"># Μηδέν bytes σε έναν κανόνα = καμία κίνηση από εκείνο το VLAN ή λάθος όνομα interface.</span></pre>
   </div>
 
   <figure class="ui-shot">
     <picture><source srcset="assets/mikrotik-qos/ui-mangle.webp" type="image/webp"><img src="assets/mikrotik-qos/ui-mangle.png" alt="WinBox IP Firewall Mangle tab: three prerouting mark-packet rules, one per VLAN interface." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>IP → Firewall → Mangle — ένας κανόνας mark-packet (prerouting) ανά VLAN· τα packet-marks τροφοδοτούν το queue tree.</figcaption>
+    <figcaption>IP → Firewall → Mangle — ένας κανόνας mark-packet (prerouting) ανά VLAN· τα packet-marks τροφοδοτούν το queue tree. Οι τρεις κανόνες change-dscp, που δεν υπάρχουν σε αυτή τη λήψη, μπαίνουν από πάνω τους.</figcaption>
   </figure>
 
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Παγιδα — passthrough=no στο mark-packet, passthrough=yes στο change-dscp</span>
-    <p>Οι κανόνες <code>mark-packet</code> χρησιμοποιούν <code>passthrough=no</code> — μόλις σημανθεί ένα πακέτο, σταμάτα την επεξεργασία περαιτέρω κανόνων mangle για αυτό. Αυτό αποτρέπει ένα πακέτο staff από το να ταιριάξει κατά λάθος και σε κανόνα guest. Οι κανόνες <code>change-dscp</code> χρησιμοποιούν <code>passthrough=yes</code> — η αλλαγή DSCP εφαρμόζεται και το πακέτο συνεχίζει, γιατί ο κανόνας mark-packet έχει ήδη τρέξει πρώτος (ή τρέχει μετά, ανάλογα με τη σειρά). Αν βάλεις <code>passthrough=no</code> στον κανόνα DSCP, το packet-mark από τον προηγούμενο κανόνα δεν θα έχει εφαρμοστεί ακόμα. Κράτα το mark-packet πρώτο, το DSCP δεύτερο, και τα δύο αναφερόμενα στο ίδιο in-interface.</p>
+    <span class="callout-label">⚠ Παγιδα — Πρωτα το DSCP, Τελευταιο το Packet-Mark</span>
+    <p>Οι κανόνες <code>mark-packet</code> χρησιμοποιούν <code>passthrough=no</code> — μόλις σημανθεί ένα πακέτο, σταμάτα την επεξεργασία περαιτέρω κανόνων mangle για αυτό. Αυτό αποτρέπει ένα πακέτο staff από το να ταιριάξει κατά λάθος και σε κανόνα guest. Σημαίνει επίσης ότι κανένας κανόνας από κάτω δεν βλέπει ποτέ το πακέτο, οπότε οι κανόνες <code>change-dscp</code> πρέπει να είναι <strong>από πάνω</strong>, με <code>passthrough=yes</code> ώστε το πακέτο να συνεχίσει προς το mark του. Αν τους βάλεις από κάτω, οι μετρητές τους μένουν στο μηδέν: οι ουρές δουλεύουν, αλλά το DSCP δεν βγαίνει ποτέ από τον router.</p>
   </div>
 
   <!-- 04 -->
@@ -741,9 +744,9 @@
 
 <span class="cmt"># Έλεγξε ότι το mangle ταξινομεί (τα bytes πρέπει να είναι μη μηδενικά):</span>
 <span class="pc">[admin@MikroTik] ></span> <span class="out">/ip firewall mangle print stats</span>
-<span class="out"> 0  prerouting  mark-packet  142.3 MiB    398241   Mark Staff VLAN 10
- 1  prerouting  mark-packet  890.1 MiB    1204821  Mark Guest VLAN 30
- 2  prerouting  mark-packet  12.4 MiB     84921    Mark IoT VLAN 40</span>
+<span class="out"> 3  prerouting  mark-packet  142.3 MiB    398241   Mark Staff VLAN 10
+ 4  prerouting  mark-packet  890.1 MiB    1204821  Mark Guest VLAN 30
+ 5  prerouting  mark-packet  12.4 MiB     84921    Mark IoT VLAN 40</span>
 
 <span class="cmt"># Ζωντανή ανάλυση ανά IP μέσα σε μια ουρά (ποιος χρησιμοποιεί τι):</span>
 <span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple print stats</span>

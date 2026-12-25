@@ -224,6 +224,7 @@
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">authentication local pre-share</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">authentication remote pre-share</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">keyring local KR-1</span>
+<span class="pc">R1(config-ikev2-profile)#</span> <span class="out">dpd 10 3 on-demand</span>          <span class="cmt"># κατάλαβε έναν νεκρό peer</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">exit</span></pre>
   </div>
 
@@ -248,6 +249,7 @@
 # Με αυτό θα «προστατεύεται» το Tunnel interface.</span>
 <span class="pc">R1(config)#</span> <span class="out">crypto ipsec profile IPSEC-PROF</span>
 <span class="pc">R1(ipsec-profile)#</span> <span class="out">set transform-set TS-1</span>
+<span class="pc">R1(ipsec-profile)#</span> <span class="out">set pfs group14</span>                <span class="cmt"># νέα κλειδιά σε κάθε rekey</span>
 <span class="pc">R1(ipsec-profile)#</span> <span class="out">set ikev2-profile IKEV2-PROF</span>
 <span class="pc">R1(ipsec-profile)#</span> <span class="out">exit</span></pre>
   </div>
@@ -264,11 +266,15 @@
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel source GigabitEthernet0/0</span>        <span class="cmt"># το δικό μας interface WAN</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel destination 198.51.100.2</span>         <span class="cmt"># public IP του peer</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel mode ipsec ipv4</span>
+<span class="pc">R1(config-if)#</span> <span class="out">ip mtu 1400</span>                              <span class="cmt"># χώρος για το IPsec header</span>
+<span class="pc">R1(config-if)#</span> <span class="out">ip tcp adjust-mss 1360</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel protection ipsec profile IPSEC-PROF</span>
 <span class="pc">R1(config-if)#</span> <span class="out">exit</span>
 
 <span class="cmt"># Κατεύθυνε το ΑΠΟΜΑΚΡΥΣΜΕΝΟ LAN μέσω του tunnel (static, ή τρέξε OSPF πάνω από Tunnel0)</span>
 <span class="pc">R1(config)#</span> <span class="out">ip route 10.2.0.0 255.255.0.0 Tunnel0</span>
+<span class="cmt"># Έπεσε το tunnel; Κόψε την κίνηση, μην τη στείλεις ακρυπτογράφητη στο internet.</span>
+<span class="pc">R1(config)#</span> <span class="out">ip route 10.2.0.0 255.255.0.0 Null0 250</span>
 <span class="pc">R1(config)#</span> <span class="out">end</span>
 
 <span class="cmt"># Το R2 είναι η καθρεφτισμένη εικόνα: tunnel dest 203.0.113.1, ip 169.254.0.2,
@@ -282,12 +288,13 @@
 
   <!-- 04 -->
   <p class="section-num">04</p>
-  <h2 class="section-title">Η Παγιδα NAT-Exemption</h2>
-  <p class="section-thesis"><em>Ο λόγος νούμερο ένα που ένα φρεσκοχτισμένο tunnel «ανεβαίνει αλλά τίποτα δεν περνάει». Το edge σου κάνει ήδη PAT το LAN προς το internet — και θα κάνει ευχαρίστως NAT και την κίνηση προς το VPN, αλλοιώνοντάς τη πριν φτάσει στο tunnel. Πρέπει να εξαιρέσεις την κίνηση site-to-site από το NAT.</em></p>
+  <h2 class="section-title">Η Παγιδα NAT-Exemption (Crypto Maps)</h2>
+  <p class="section-thesis"><em>Στα παλιότερα VPN με crypto map, αυτός είναι ο λόγος νούμερο ένα που ένα tunnel «ανεβαίνει αλλά τίποτα δεν περνάει»: η κίνηση VPN φεύγει από το ίδιο outside interface με την κίνηση internet, οπότε το PAT την αλλάζει πρώτο. Το VTI που χτίσαμε εδώ αποφεύγει το πρόβλημα. Η κίνηση δρομολογείται στο Tunnel0, που δεν είναι interface <code>nat outside</code>, άρα δεν μεταφράζεται ποτέ.</em></p>
 
   <div class="term-wrap">
-    <span class="term-label">IOS (R1) — εξαιρεσε την κινηση VPN απο το ACL NAT</span>
-    <pre class="term"><span class="cmt"># Ο υπάρχων κανόνας PAT από το post του NAT χρησιμοποιεί ACL 1 για «ποιος κάνει NAT».
+    <span class="term-label">IOS (R1) — μονο αν τρεχεις crypto map: εξαιρεσε την κινηση VPN απο το NAT</span>
+    <pre class="term"><span class="cmt"># Δεν χρειάζεται για το VTI από πάνω (δεν πειράζει αν υπάρχει). Χρειάζεται με crypto map.
+# Ο υπάρχων κανόνας PAT από το post του NAT χρησιμοποιεί ACL 1 για «ποιος κάνει NAT».
 # Πρέπει να το κάνουμε να κάνει NAT κίνηση προς internet αλλά ΟΧΙ κίνηση site-to-site.</span>
 
 <span class="pc">R1(config)#</span> <span class="out">ip access-list extended NAT-LIST</span>
@@ -298,13 +305,13 @@
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">exit</span>
 
 <span class="pc">R1(config)#</span> <span class="out">ip nat inside source list NAT-LIST interface GigabitEthernet0/0 overload</span>
-<span class="cmt"># Τώρα η κίνηση προς 10.2.x παρακάμπτει το NAT (μπαίνει στο tunnel ανέγγιχτη)·
+<span class="cmt"># Τώρα η κίνηση προς 10.2.x παρακάμπτει το NAT (το crypto map τη βλέπει ανέγγιχτη)·
 # όλα τα υπόλοιπα ακόμα κάνουν PAT προς το internet κανονικά.</span></pre>
   </div>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Παγιδα — Η Σειρα Εχει Σημασια, και Καθαρισε Παλιες Μεταφρασεις</span>
-    <p>Η γραμμή <code>deny</code> (εξαίρεση) πρέπει να κάθεται <strong>πάνω</strong> από το <code>permit … any</code> — κερδίζει το πρώτο match (οι <a href="cisco-acls.html">κανόνες ACL</a> ισχύουν και εδώ). Αν το permit είναι πρώτο, η κίνηση VPN κάνει NAT και εξαφανίζεται μέσα στο tunnel αλλοιωμένη. Και αν το tunnel ήταν ήδη up και έκανε NAT πριν το διορθώσεις, μπαγιάτικες μεταφράσεις παραμένουν: τρέξε <code>clear ip nat translation *</code> μετά την αλλαγή αλλιώς θα ορκίζεσαι ότι ακόμα δεν δουλεύει. Αυτή η μία παγίδα ευθύνεται για τα περισσότερα tickets «το tunnel είναι up αλλά δεν μπορώ να κάνω ping μέσα από αυτό».</p>
+    <p>Η γραμμή <code>deny</code> (εξαίρεση) πρέπει να κάθεται <strong>πάνω</strong> από το <code>permit … any</code> — κερδίζει το πρώτο match (οι <a href="cisco-acls.html">κανόνες ACL</a> ισχύουν και εδώ). Αν το permit είναι πρώτο, η κίνηση VPN κάνει NAT και εξαφανίζεται μέσα στο tunnel αλλοιωμένη. Και αν το tunnel ήταν ήδη up και έκανε NAT πριν το διορθώσεις, μπαγιάτικες μεταφράσεις παραμένουν: τρέξε <code>clear ip nat translation *</code> μετά την αλλαγή αλλιώς θα ορκίζεσαι ότι ακόμα δεν δουλεύει. Σε VTI, ψάξε καλύτερα για ένα route προς το Tunnel0 που λείπει από τη μία πλευρά.</p>
   </div>
 
   <!-- 05 -->
@@ -321,9 +328,10 @@
 
 <span class="cmt"># 2. Το Phase 2 up και κρυπτογραφεί πραγματικά; τα pkts encaps/decaps πρέπει να ανεβαίνουν.</span>
 <span class="pc">R1#</span> <span class="out">show crypto ipsec sa | include pkts|peer|ident</span>
-<span class="out">   local  ident (addr/mask): (10.1.0.0/255.255.0.0)
-   remote ident (addr/mask): (10.2.0.0/255.255.0.0)
+<span class="out">   local  ident (addr/mask/prot/port): (0.0.0.0/0.0.0.0/0/0)
+   remote ident (addr/mask/prot/port): (0.0.0.0/0.0.0.0/0/0)
    #pkts encaps: 4021, #pkts decaps: 3998</span>
+<span class="cmt"># 0.0.0.0/0 και στις δύο κατευθύνσεις είναι σωστό σε VTI: αποφασίζει η δρομολόγηση.</span>
 
 <span class="cmt"># 3. Το tunnel interface up/up;</span>
 <span class="pc">R1#</span> <span class="out">show ip interface brief | include Tunnel</span>
@@ -339,7 +347,7 @@
       <tr><td>Κανένα IKEv2 SA / όχι READY</td><td>Mismatch Phase 1 — proposal, key, ή διεύθυνση identity. <code>debug crypto ikev2</code>.</td></tr>
       <tr><td>IKEv2 READY αλλά κανένα IPsec SA</td><td>Mismatch transform-set, ή κακό config στο Tunnel0.</td></tr>
       <tr><td>SA up, το encaps ανεβαίνει, το decaps 0</td><td>Πρόβλημα κίνησης επιστροφής — η ΑΠΕΝΑΝΤΙ πλευρά δεν στέλνει πίσω (το route ή το NAT της).</td></tr>
-      <tr><td>SA up, καθόλου pkts</td><td>Το NAT τρώει την κίνηση (section 04), ή κανένα route δεν δείχνει στο Tunnel0.</td></tr>
+      <tr><td>SA up, καθόλου pkts</td><td>Κανένα route δεν δείχνει στο Tunnel0. Με crypto map, το NAT τρώει την κίνηση (section 04).</td></tr>
     </tbody>
   </table>
 
@@ -372,7 +380,7 @@
       <li><strong>Το IPsec είναι δύο φάσεις:</strong> το IKEv2 κάνει authenticate τους peers και κλειδώνει το κανάλι· το ESP κρυπτογραφεί τα δεδομένα. Και οι δύο πλευρές πρέπει να συμφωνούν στο crypto ακριβώς — μία παράμετρος που δεν ταιριάζει και τίποτα δεν ανεβαίνει.</li>
       <li><strong>Χτίσε route-based (VTI), όχι crypto-map.</strong> Το tunnel γίνεται πραγματικό interface <code>Tunnel0</code> πάνω στο οποίο κάνεις route, παρακολουθείς, και τρέχεις OSPF — χωρίς ACL «interesting traffic».</li>
       <li><strong>Τα αντικείμενα crypto, με σειρά:</strong> IKEv2 proposal/policy → keyring (το PSK, δεμένο με το IP του peer) → profile IKEv2 → transform-set IPsec → profile IPsec → σύνδεσε στο tunnel.</li>
-      <li><strong>Εξαίρεσε την κίνηση VPN από το NAT.</strong> Το PAT του edge σου θα αλλοιώσει την κίνηση site-to-site εκτός αν μια γραμμή <code>deny</code> — τοποθετημένη <em>πάνω</em> από το permit — αποκλείει τους απομακρυσμένους προορισμούς LAN. Αυτό χαλάει σχεδόν κάθε πρώτη προσπάθεια.</li>
+      <li><strong>Η εξαίρεση NAT ανήκει στα crypto maps.</strong> Εκεί το PAT του edge αλλοιώνει την κίνηση site-to-site, εκτός αν μια γραμμή <code>deny</code>, <em>πάνω</em> από το permit, εξαιρεί το απομακρυσμένο LAN. Το VTI παρακάμπτει το NAT με δρομολόγηση, άρα δεν χρειάζεται εξαίρεση.</li>
       <li><strong>Τα μη επικαλυπτόμενα subnets είναι υποχρεωτικά.</strong> Δύο sites και τα δύο στο 192.168.1.0/24 δεν μπορούν να γεφυρωθούν από ένα routed VPN. Σχεδίασε το address space πριν το tunnel.</li>
       <li><strong>Επαλήθευσε επίπεδο προς επίπεδο:</strong> IKEv2 SA READY → IPsec SA με ανεβαίνοντα encaps/decaps → Tunnel0 up/up → ένα ping με source το LAN. Η αστοχία είναι πάντα σε ένα αναγνωρίσιμο επίπεδο.</li>
       <li><strong>Σύνθεσε με το υπόλοιπο της σειράς.</strong> Κάνε route με OSPF, κάνε failover σε backup tunnel με IP SLA, φίλτραρέ το με ένα zone-pair — γιατί ένα VTI είναι απλώς ένα ακόμα interface.</li>

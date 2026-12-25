@@ -323,19 +323,24 @@ Rollback Done</span>
   <!-- 05 -->
   <p class="section-num">05</p>
   <h2 class="section-title">Automating Backups with kron</h2>
-  <p class="section-thesis"><em>A backup you have to remember to run is a backup you won't have. IOS has a built-in scheduler — kron — that can push the config off-box on a timer, with no external tooling.</em></p>
+  <p class="section-thesis"><em>A backup you have to remember to run is a backup you won't have. IOS has a built-in scheduler — kron — that can snapshot the config on a timer. Your backup server then collects it, so no password sits in the router's config.</em></p>
 
   <div class="term-wrap">
-    <span class="term-label">IOS — scheduled nightly config export</span>
-    <pre class="term"><span class="cmt"># 1. Define WHAT to run — a policy that copies running-config to SCP</span>
+    <span class="term-label">IOS — scheduled nightly snapshot, collected by the server</span>
+    <pre class="term"><span class="cmt"># 1. Define WHAT to run — a snapshot into the archive path from section 04.
+# kron can't answer prompts, so a "copy ... scp:" that asks for a password fails.</span>
 <span class="pc">R1(config)#</span> <span class="out">kron policy-list NIGHTLY-BACKUP</span>
-<span class="pc">R1(config-kron-policy)#</span> <span class="out">cli copy running-config scp://backup@192.168.1.50/R1-nightly.cfg</span>
+<span class="pc">R1(config-kron-policy)#</span> <span class="out">cli archive config</span>
 <span class="pc">R1(config-kron-policy)#</span> <span class="out">exit</span>
 
 <span class="cmt"># 2. Define WHEN — every day at 02:00, recurring</span>
 <span class="pc">R1(config)#</span> <span class="out">kron occurrence NIGHTLY at 2:00 recurring</span>
 <span class="pc">R1(config-kron-occurrence)#</span> <span class="out">policy-list NIGHTLY-BACKUP</span>
 <span class="pc">R1(config-kron-occurrence)#</span> <span class="out">end</span>
+
+<span class="cmt"># 3. On the backup server: collect it over SSH with a key, from a nightly script</span>
+<span class="pc">backup$</span> <span class="out">ssh backup@192.168.1.1 "show running-config" &gt; R1-$(date +%F).cfg</span>
+<span class="cmt"># Oxidized does the same for many devices, with history and diffs.</span>
 
 <span class="cmt"># Verify the schedule (safe)</span>
 <span class="pc">R1#</span> <span class="out">show kron schedule</span>
@@ -345,7 +350,7 @@ Rollback Done</span>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — kron Runs Commands from Privileged EXEC, Non-Interactively</span>
-    <p>Kron executes each <code>cli</code> line as if typed at the <code>#</code> prompt — but there's no human to answer prompts. Commands that ask a question (like an interactive <code>copy</code> that prompts for a filename) can stall. Use fully-qualified one-line forms with the destination baked into the URL, as above, so nothing needs answering. Test the exact command by hand once before trusting the schedule.</p>
+    <p>Kron executes each <code>cli</code> line as if typed at the <code>#</code> prompt — but there's no human to answer prompts. Commands that ask a question (an interactive <code>copy</code> that wants a filename, or any <code>scp:</code> copy that wants a password) fail with nobody watching. Use commands that ask nothing, like <code>archive config</code> above. Test the exact command by hand once before trusting the schedule.</p>
   </div>
 
   <!-- 06 -->
@@ -433,7 +438,7 @@ Rollback Done</span>
       <li><strong>Three tiers, increasing safety:</strong> running (RAM) → startup (NVRAM, <code>wr</code>) → off-box (TFTP/SCP/git). Only the third survives the device itself dying. Most "we lost the config" outages are really "we only saved to startup."</li>
       <li><strong>Restoring into running-config MERGES, it doesn't replace.</strong> To truly return to an old state, restore to startup and reload, or use <code>configure replace</code>. This gotcha bites everyone exactly once.</li>
       <li><strong>The archive feature is your live rollback.</strong> Versioned snapshots plus <code>configure replace</code> undo a bad change with no reboot and no merge. Turn it on before you need it.</li>
-      <li><strong>Automate it or it won't happen.</strong> <code>kron</code> pushes the config off-box on a schedule with no external tooling — use fully-qualified one-line commands so nothing prompts.</li>
+      <li><strong>Automate it or it won't happen.</strong> <code>kron</code> takes the snapshot on a schedule, the backup server collects it. Schedule only commands that never prompt.</li>
       <li><strong>Back up the IOS image too.</strong> A missing or corrupt .bin bricks the box. Keep a copy off-device and <code>verify /md5</code> it.</li>
       <li><strong>Arm a parachute for remote changes.</strong> <code>configure terminal revert timer</code> or a plain <code>reload in 5</code> auto-recovers you if a change cuts your own session.</li>
       <li><strong>Recovery needs the console.</strong> You can reset any password with physical access and the config register — which is precisely why the console port and physical security are part of your threat model, not an afterthought.</li>

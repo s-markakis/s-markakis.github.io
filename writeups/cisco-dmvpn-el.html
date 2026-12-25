@@ -173,16 +173,38 @@
   <p class="section-thesis"><em>Ένα multipoint GRE tunnel, ένα δίκτυο NHRP για να εγγράφονται τα spokes, και προστασία tunnel. Ο hub δέχεται δυναμικές εγγραφές, οπότε δεν τον επεξεργάζεσαι ποτέ ξανά καθώς έρχονται και φεύγουν κλάδοι.</em></p>
   <div class="term-wrap">
     <span class="term-label">IOS (HUB) — mGRE + NHRP + Tunnel0 προστατευμενο με IPsec</span>
-    <pre class="term"><span class="pc">HUB(config)#</span> <span class="out">interface Tunnel0</span>
+    <pre class="term"><span class="cmt"># Πρώτα το IPsec profile. Ίδιο block στον hub και σε κάθε spoke.</span>
+<span class="pc">HUB(config)#</span> <span class="out">crypto ikev2 keyring DMVPN-KR</span>
+<span class="pc">HUB(config-ikev2-keyring)#</span> <span class="out">peer ANY</span>
+<span class="pc">HUB(config-ikev2-keyring-peer)#</span> <span class="out">address 0.0.0.0 0.0.0.0</span>
+<span class="pc">HUB(config-ikev2-keyring-peer)#</span> <span class="out">pre-shared-key ********</span>
+<span class="pc">HUB(config)#</span> <span class="out">crypto ikev2 profile DMVPN-IKE</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">match identity remote address 0.0.0.0</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">authentication local pre-share</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">authentication remote pre-share</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">keyring local DMVPN-KR</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">dpd 10 3 on-demand</span>
+<span class="pc">HUB(config)#</span> <span class="out">crypto ipsec transform-set DMVPN-TS esp-gcm 256</span>
+<span class="pc">HUB(cfg-crypto-trans)#</span> <span class="out">mode transport</span>
+<span class="pc">HUB(config)#</span> <span class="out">crypto ipsec profile DMVPN-PROF</span>
+<span class="pc">HUB(ipsec-profile)#</span> <span class="out">set transform-set DMVPN-TS</span>
+<span class="pc">HUB(ipsec-profile)#</span> <span class="out">set ikev2-profile DMVPN-IKE</span>
+<span class="cmt"># Ένα κλειδί κοινό σε όλους τους κλάδους: ένας κλεμμένος router τους εκθέτει όλους.
+# Πάνω από λίγα sites, χρησιμοποίησε πιστοποιητικά (authentication rsa-sig).</span>
+
+<span class="pc">HUB(config)#</span> <span class="out">interface Tunnel0</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">ip address 172.16.0.1 255.255.255.0</span>   <span class="cmt"># το subnet DMVPN</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">tunnel source GigabitEthernet0/0</span>       <span class="cmt"># το δημόσιο interface του</span>
+<span class="pc">HUB(config-if)#</span> <span class="out">ip mtu 1400</span>                          <span class="cmt"># χώρος για GRE + IPsec</span>
+<span class="pc">HUB(config-if)#</span> <span class="out">ip tcp adjust-mss 1360</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">tunnel mode gre multipoint</span>            <span class="cmt"># mGRE — πολλά endpoints</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">ip nhrp network-id 1</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">ip nhrp map multicast dynamic</span>         <span class="cmt"># άσε τα spokes να εγγραφούν</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">ip nhrp redirect</span>                     <span class="cmt"># Phase 3: ενεργοποίησε spoke-to-spoke</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">tunnel protection ipsec profile DMVPN-PROF</span>
 <span class="cmt"># Δρομολόγηση πάνω από το tunnel (OSPF εδώ). Σε hub, ο τύπος δικτύου έχει σημασία:</span>
-<span class="pc">HUB(config-if)#</span> <span class="out">ip ospf network broadcast</span></pre>
+<span class="pc">HUB(config-if)#</span> <span class="out">ip ospf network broadcast</span>
+<span class="pc">HUB(config-if)#</span> <span class="out">ip ospf priority 255</span>                 <span class="cmt"># ο hub πρέπει να είναι ο DR</span></pre>
   </div>
 
   <p class="section-num">02</p>
@@ -193,12 +215,18 @@
     <pre class="term"><span class="pc">SPOKE(config)#</span> <span class="out">interface Tunnel0</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">ip address 172.16.0.11 255.255.255.0</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">tunnel source GigabitEthernet0/0</span>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">ip mtu 1400</span>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">ip tcp adjust-mss 1360</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">tunnel mode gre multipoint</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">ip nhrp network-id 1</span>
 <span class="cmt"># Το IP tunnel του hub + πραγματικό δημόσιο IP, και εγγράψου σε αυτό:</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">ip nhrp nhs 172.16.0.1 nbma 203.0.113.1 multicast</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">ip nhrp shortcut</span>                    <span class="cmt"># Phase 3: δέξου redirects</span>
-<span class="pc">SPOKE(config-if)#</span> <span class="out">tunnel protection ipsec profile DMVPN-PROF</span></pre>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">tunnel protection ipsec profile DMVPN-PROF</span>
+<span class="cmt"># Πρέπει να ταιριάζει με τον hub. Το default σε tunnel είναι point-to-point: οι
+# γείτονες ανεβαίνουν αλλά δεν μπαίνουν routes. Priority 0 = ποτέ DR ή BDR.</span>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">ip ospf network broadcast</span>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">ip ospf priority 0</span></pre>
   </div>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Παγιδα — NBMA vs Διευθυνση Tunnel, και η Παγιδα Δρομολογησης</span>

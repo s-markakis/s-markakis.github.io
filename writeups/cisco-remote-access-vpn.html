@@ -156,7 +156,7 @@
 
   <div class="thesis-card">
     <p>Remote-access VPN is a different shape from <a href="cisco-site-to-site-vpn.html">site-to-site</a>: instead of two fixed peers, a <em>client</em> connects from anywhere, authenticates as a user, and is handed an address from a pool as if it plugged into the office LAN. On modern IOS the clean way to do this is <strong>IKEv2 (FlexVPN) remote access</strong> — the same IKEv2 you already know, plus an <strong>authorization policy</strong> that pushes config (the client's inside address, DNS, and split-tunnel routes) down to the client during the handshake.</p>
-    <p>Two auth models matter: <strong>EAP / username-password</strong> for the native OS clients and the Cisco Secure Client (formerly AnyConnect over IKEv2), and certificate-based for managed fleets. We'll build password-based with a local user store (swap in RADIUS/TACACS+ for scale), a dedicated client pool, and <strong>split tunnelling</strong> so only office-bound traffic enters the tunnel. Its RouterOS twin — IKEv2 and SSTP road-warrior — is <a href="mikrotik-remote-access-vpn.html">here</a>.</p>
+    <p>Two auth models matter: <strong>EAP / username-password</strong> for the native OS clients and the Cisco Secure Client (formerly AnyConnect over IKEv2), and certificate-based for managed fleets. We'll build password-based against a RADIUS server (IOS can't check EAP passwords itself), a dedicated client pool, and <strong>split tunnelling</strong> so only office-bound traffic enters the tunnel. Its RouterOS twin — IKEv2 and SSTP road-warrior — is <a href="mikrotik-remote-access-vpn.html">here</a>.</p>
     <div class="prereqs-label">Prerequisites</div>
     <ul class="prereqs-list">
       <li>The IKEv2 building blocks from <a href="cisco-site-to-site-vpn.html">Site-to-Site IPsec VPN</a></li>
@@ -169,11 +169,18 @@
   <h2 class="section-title">AAA, Pool &amp; the Authorization Policy</h2>
   <p class="section-thesis"><em>Define who can connect (AAA), what address they get (pool), and what config to push them (authorization policy — the piece that makes remote-access different from site-to-site).</em></p>
   <div class="term-wrap">
-    <span class="term-label">IOS — AAA, local users, client pool, IKEv2 authorization</span>
+    <span class="term-label">IOS — AAA, RADIUS users, client pool, IKEv2 authorization</span>
     <pre class="term"><span class="pc">R1(config)#</span> <span class="out">aaa new-model</span>
-<span class="pc">R1(config)#</span> <span class="out">aaa authentication login VPN-AUTH local</span>
+<span class="cmt"># EAP users live on a RADIUS server (NPS, FreeRADIUS, ISE). IOS only relays EAP,
+# it can't check it against local usernames. MFA, lockout and disabling a lost
+# account also happen there.</span>
+<span class="pc">R1(config)#</span> <span class="out">radius server VPN-RADIUS</span>
+<span class="pc">R1(config-radius-server)#</span> <span class="out">address ipv4 10.10.0.20 auth-port 1812 acct-port 1813</span>
+<span class="pc">R1(config-radius-server)#</span> <span class="out">key ********</span>
+<span class="pc">R1(config)#</span> <span class="out">aaa group server radius VPN-SERVERS</span>
+<span class="pc">R1(config-sg-radius)#</span> <span class="out">server name VPN-RADIUS</span>
+<span class="pc">R1(config)#</span> <span class="out">aaa authentication login VPN-AUTH group VPN-SERVERS</span>
 <span class="pc">R1(config)#</span> <span class="out">aaa authorization network VPN-AUTHZ local</span>
-<span class="pc">R1(config)#</span> <span class="out">username road.warrior secret 9 &lt;scrypt-hash&gt;</span>
 
 <span class="cmt"># Address pool clients are assigned from (own subnet, routed to the LAN):</span>
 <span class="pc">R1(config)#</span> <span class="out">ip local pool RA-POOL 10.99.0.10 10.99.0.200</span>
@@ -190,7 +197,17 @@
   <p class="section-thesis"><em>The profile ties it together: the router authenticates with a certificate (so clients trust it), clients authenticate with EAP (username/password), and the authorization policy is applied on success.</em></p>
   <div class="term-wrap">
     <span class="term-label">IOS — IKEv2 profile for remote-access</span>
-    <pre class="term"><span class="pc">R1(config)#</span> <span class="out">crypto ikev2 profile RA-PROF</span>
+    <pre class="term"><span class="cmt"># The router's certificate. The name must be the hostname clients dial.</span>
+<span class="pc">R1(config)#</span> <span class="out">crypto key generate rsa modulus 3072 label RA-KEY</span>
+<span class="pc">R1(config)#</span> <span class="out">crypto pki trustpoint RA-TP</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">enrollment terminal pem</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">fqdn vpn.example.com</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">subject-name CN=vpn.example.com</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">rsakeypair RA-KEY</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">revocation-check crl</span>
+<span class="cmt"># then: crypto pki authenticate RA-TP / enroll RA-TP / import RA-TP certificate</span>
+
+<span class="pc">R1(config)#</span> <span class="out">crypto ikev2 profile RA-PROF</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">match identity remote any</span>          <span class="cmt"># clients from anywhere</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">authentication local rsa-sig</span>       <span class="cmt"># router presents a cert</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">authentication remote eap query-identity</span> <span class="cmt"># client uses EAP</span>
@@ -209,7 +226,13 @@
   <p class="section-thesis"><em>A virtual-template is the blueprint IOS clones into a per-client virtual-access interface. Split tunnelling — pushing only office routes — keeps the client's Netflix off your VPN and your uplink.</em></p>
   <div class="term-wrap">
     <span class="term-label">IOS — the tunnel template + the split-tunnel ACL</span>
-    <pre class="term"><span class="pc">R1(config)#</span> <span class="out">interface Virtual-Template1 type tunnel</span>
+    <pre class="term"><span class="pc">R1(config)#</span> <span class="out">crypto ipsec transform-set RA-TS esp-aes 256 esp-sha256-hmac</span>
+<span class="pc">R1(cfg-crypto-trans)#</span> <span class="out">mode tunnel</span>
+<span class="pc">R1(config)#</span> <span class="out">crypto ipsec profile RA-IPSEC</span>
+<span class="pc">R1(ipsec-profile)#</span> <span class="out">set transform-set RA-TS</span>
+<span class="pc">R1(ipsec-profile)#</span> <span class="out">set ikev2-profile RA-PROF</span>
+
+<span class="pc">R1(config)#</span> <span class="out">interface Virtual-Template1 type tunnel</span>
 <span class="pc">R1(config-if)#</span> <span class="out">ip unnumbered GigabitEthernet0/1</span>          <span class="cmt"># borrow the LAN IP</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel mode ipsec ipv4</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel protection ipsec profile RA-IPSEC</span>

@@ -244,9 +244,10 @@ Model number : WS-C2960X-24TS-L</span>
 
   <div class="term-wrap">
     <span class="term-label">IOS — boot new first, old as fallback</span>
-    <pre class="term"><span class="pc">SW1(config)#</span> <span class="out">boot system flash:c2960x-universalk9-mz.152-7.E12.bin</span>
-<span class="cmt"># A SECOND boot statement = automatic fallback if the first image fails</span>
-<span class="pc">SW1(config)#</span> <span class="out">boot system flash:c2960x-universalk9-mz.152-7.E3.bin</span>
+    <pre class="term"><span class="pc">SW1(config)#</span> <span class="out">boot system flash:c2960x-universalk9-mz.152-7.E12.bin;flash:c2960x-universalk9-mz.152-7.E3.bin</span>
+<span class="cmt"># ONE line, new;old. The second image is the fallback if the first can't load.
+# On this switch family a second "boot system" line replaces the first.
+# On ISR routers it is the opposite: one image per line, tried top to bottom.</span>
 <span class="pc">SW1(config)#</span> <span class="out">exit</span>
 
 <span class="cmt"># Confirm the config register boots normally (0x2102) — NOT 0x2142</span>
@@ -259,37 +260,34 @@ Configuration Register is 0x2102</span>
   </div>
 
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Gotcha — Order of boot Statements = Boot Order</span>
-    <p>IOS tries <code>boot system</code> lines top to bottom, so the <strong>new image must be listed first</strong> and the old one second. Two mistakes brick installs: forgetting to <code>write memory</code> (the device reloads into whatever startup-config had, ignoring your change), and having the config register set to <code>0x2142</code> from a past password recovery (it ignores startup-config entirely and comes up blank). Both are one <code>show</code> command away from being caught — confirm <code>show boot</code> and the register <em>before</em> you reload, not after.</p>
+    <span class="callout-label">⚠ Gotcha — Order of Images = Boot Order</span>
+    <p>IOS tries the images in the order you list them, so the <strong>new image must be listed first</strong> and the old one second. Two mistakes brick installs: forgetting to <code>write memory</code> (the device reloads into whatever startup-config had, ignoring your change), and having the config register set to <code>0x2142</code> from a past password recovery (it ignores startup-config entirely and comes up blank). Both are one <code>show</code> command away from being caught — confirm <code>show boot</code> and the register <em>before</em> you reload, not after.</p>
   </div>
 
   <!-- 04 -->
   <p class="section-num">04</p>
   <h2 class="section-title">Reload &amp; Confirm <span class="danger-badge">Service Impact</span></h2>
-  <p class="section-thesis"><em>Reboot inside a maintenance window, with a safety timer armed in case the new image doesn't come back the way you expect. Then confirm you're actually running the new version.</em></p>
+  <p class="section-thesis"><em>Reboot inside a maintenance window, with a way in that doesn't depend on the switch coming back. Then confirm you're actually running the new version.</em></p>
 
   <div class="term-wrap">
-    <span class="term-label">IOS — the reload, with a parachute</span>
-    <pre class="term"><span class="cmt"># Optional but wise on remote gear: arm a safety net BEFORE reloading.
-# If the box comes back wrong and you can't fix it, this reloads it again
-# to the (still-present) old image after the window. Cancel if all is well.</span>
-<span class="pc">SW1#</span> <span class="out">reload in 15</span>          <span class="cmt"># hold a re-reload 15 min out</span>
-<span class="cmt"># ... then do the real reload:</span>
+    <span class="term-label">IOS — the reload</span>
+    <pre class="term"><span class="cmt"># "reload in 15" is NOT a safety net here: the timer lives in RAM and is gone
+# the moment the box reloads. On a remote switch the safety net is out-of-band
+# console access, or someone on site with a cable. Confirm it before this line.</span>
 <span class="pc">SW1#</span> <span class="out">reload</span>
 <span class="out">System configuration has been modified. Save? [yes/no]: </span><span class="out">yes</span>
 <span class="out">Proceed with reload? [confirm]</span>
 
 <span class="cmt"># --- device reboots on the new image ---</span>
 
-<span class="cmt"># Confirm the upgrade actually took, then cancel the safety net</span>
+<span class="cmt"># Confirm the upgrade actually took</span>
 <span class="pc">SW1#</span> <span class="out">show version | include Version</span>
-<span class="out">Cisco IOS Software ... Version 15.2(7)E12   ← new!</span>
-<span class="pc">SW1#</span> <span class="out">reload cancel</span>     <span class="cmt"># all good — disarm the parachute</span></pre>
+<span class="out">Cisco IOS Software ... Version 15.2(7)E12   ← new!</span></pre>
   </div>
 
   <div class="callout defender">
     <span class="callout-label">💡 If It Comes Back Wrong — Roll Back</span>
-    <p>Because you kept the old image and listed it as the second boot statement, rollback is fast: <code>no boot system flash:...E12.bin</code> to drop the new one (leaving the old), <code>write memory</code>, <code>reload</code> — you're back on the known-good version in one reboot. This is exactly why you don't delete the old image to make space. If the box won't boot at all, the console + ROMMON (<code>boot flash:...E3.bin</code> from the <code>rommon&gt;</code> prompt) is the last resort — the reason a console cable is always in the bag.</p>
+    <p>Because you kept the old image and listed it second, rollback is fast: <code>boot system flash:...E3.bin</code> to point back at the old one, <code>write memory</code>, <code>reload</code> — you're back on the known-good version in one reboot. This is exactly why you don't delete the old image to make space. If the box won't boot at all, the console + ROMMON (<code>boot flash:...E3.bin</code> from the <code>rommon&gt;</code> prompt) is the last resort — the reason a console cable is always in the bag.</p>
   </div>
 
   <!-- 05 -->
@@ -339,7 +337,7 @@ Configuration Register is 0x2102</span>
       <tr><td>5 · Verify hash</td><td><code>verify /md5 flash:...</code> — must match Cisco. Non-negotiable.</td></tr>
       <tr><td>6 · Boot variable</td><td><code>boot system</code> new first, old second; check <code>show boot</code>; register 0x2102.</td></tr>
       <tr><td>7 · Save</td><td><code>write memory</code></td></tr>
-      <tr><td>8 · Reload in a window</td><td>Arm <code>reload in</code>; <code>reload</code>; confirm <code>show version</code>; <code>reload cancel</code>.</td></tr>
+      <tr><td>8 · Reload in a window</td><td>Confirm console/out-of-band access; <code>reload</code>; confirm <code>show version</code>.</td></tr>
     </tbody>
   </table>
 
@@ -350,8 +348,8 @@ Configuration Register is 0x2102</span>
       <li><strong>The danger isn't the upgrade, it's a device that won't boot.</strong> Every step in this post exists to keep a fallback OS on the box and catch problems before the reboot, not after.</li>
       <li><strong>Verify the hash, always.</strong> <code>verify /md5</code> against Cisco's published value. A corrupt image that half-boots into ROMMON is a site visit; a mismatch caught on the CLI is a re-download.</li>
       <li><strong>Copying isn't booting — set the boot variable.</strong> New image first, old image second (auto-fallback), confirm <code>show boot</code> and register 0x2102, and <code>write memory</code> or it's forgotten.</li>
-      <li><strong>Keep the old image.</strong> It's your one-reboot rollback (<code>no boot system</code> the new one, reload). Never delete it to make room — trim crash files or unused images instead.</li>
-      <li><strong>Reload in a window with a parachute.</strong> <code>reload in 15</code> before the real reload re-reverts you if the new image misbehaves and you can't reach it; <code>reload cancel</code> once it's confirmed good.</li>
+      <li><strong>Keep the old image.</strong> It's your one-reboot rollback (point <code>boot system</code> back at it, reload). Never delete it to make room — trim crash files or unused images instead.</li>
+      <li><strong>Reload in a window, with another way in.</strong> A <code>reload in</code> timer doesn't survive the reload, so it can't rescue a bad image. Console or out-of-band access can, and so can install mode, which rolls back by itself if you don't commit.</li>
       <li><strong>IOS-XE? Use install mode.</strong> <code>install add/activate/commit</code> stages safely and auto-rolls-back until you commit — far safer for remote gear than boot-system juggling.</li>
       <li><strong>It's the OS-level version of your backup discipline.</strong> Same mindset as config backups: never remove your only working copy, always keep a way back.</li>
     </ol>

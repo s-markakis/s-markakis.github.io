@@ -413,6 +413,28 @@
     <span class="term-label">RouterOS — mangle: classify traffic by VLAN</span>
     <pre class="term"><span class="pc">[admin@MikroTik] ></span> <span class="out">/ip firewall mangle</span>
 
+<span class="cmt"># ── DSCP marking — FIRST, before the packet-marks ────────────────────────
+# Staff gets DSCP EF (Expedited Forwarding = highest priority class)
+# Guest gets DSCP AF21 (medium assured forwarding)
+# IoT gets DSCP CS1 (lower than best-effort — "background")</span>
+<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
+<span class="out">    chain=prerouting in-interface=vlan10 \</span>
+<span class="out">    action=change-dscp new-dscp=46 \</span>
+<span class="out">    passthrough=yes \</span>
+<span class="out">    comment="DSCP EF (46) for Staff"</span>
+
+<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
+<span class="out">    chain=prerouting in-interface=vlan30 \</span>
+<span class="out">    action=change-dscp new-dscp=18 \</span>
+<span class="out">    passthrough=yes \</span>
+<span class="out">    comment="DSCP AF21 (18) for Guest"</span>
+
+<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
+<span class="out">    chain=prerouting in-interface=vlan40 \</span>
+<span class="out">    action=change-dscp new-dscp=8 \</span>
+<span class="out">    passthrough=yes \</span>
+<span class="out">    comment="DSCP CS1 (8) for IoT"</span>
+
 <span class="cmt"># ── STAFF / MGMT — highest priority ──────────────────────────────────────</span>
 <span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
 <span class="out">    chain=prerouting \</span>
@@ -440,45 +462,26 @@
 <span class="out">    passthrough=no \</span>
 <span class="out">    comment="Mark IoT VLAN 40 traffic"</span>
 
-<span class="cmt"># ── DSCP marking — set alongside packet-mark ─────────────────────────────
-# Staff gets DSCP EF (Expedited Forwarding = highest priority class)
-# Guest gets DSCP AF21 (medium assured forwarding)
-# IoT gets DSCP CS1 (lower than best-effort — "background")</span>
-<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
-<span class="out">    chain=prerouting in-interface=vlan10 \</span>
-<span class="out">    action=change-dscp new-dscp=46 \</span>
-<span class="out">    passthrough=yes \</span>
-<span class="out">    comment="DSCP EF (46) for Staff"</span>
-
-<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
-<span class="out">    chain=prerouting in-interface=vlan30 \</span>
-<span class="out">    action=change-dscp new-dscp=18 \</span>
-<span class="out">    passthrough=yes \</span>
-<span class="out">    comment="DSCP AF21 (18) for Guest"</span>
-
-<span class="pc">[admin@MikroTik] /ip/firewall/mangle></span> <span class="out">add \</span>
-<span class="out">    chain=prerouting in-interface=vlan40 \</span>
-<span class="out">    action=change-dscp new-dscp=8 \</span>
-<span class="out">    passthrough=yes \</span>
-<span class="out">    comment="DSCP CS1 (8) for IoT"</span>
-
 <span class="cmt"># Verify marks are being applied (check byte counters after traffic flows):</span>
 <span class="pc">[admin@MikroTik] ></span> <span class="out">/ip firewall mangle print stats</span>
 <span class="out"> #  CHAIN       ACTION       BYTES        PACKETS  COMMENT</span>
-<span class="out"> 0  prerouting  mark-packet  142.3 MiB    398241   Mark Staff VLAN 10</span>
-<span class="out"> 1  prerouting  mark-packet  890.1 MiB    1204821  Mark Guest VLAN 30</span>
-<span class="out"> 2  prerouting  mark-packet  12.4 MiB     84921    Mark IoT VLAN 40</span>
+<span class="out"> 0  prerouting  change-dscp  142.3 MiB    398241   DSCP EF (46) for Staff</span>
+<span class="out"> 1  prerouting  change-dscp  890.1 MiB    1204821  DSCP AF21 (18) for Guest</span>
+<span class="out"> 2  prerouting  change-dscp  12.4 MiB     84921    DSCP CS1 (8) for IoT</span>
+<span class="out"> 3  prerouting  mark-packet  142.3 MiB    398241   Mark Staff VLAN 10</span>
+<span class="out"> 4  prerouting  mark-packet  890.1 MiB    1204821  Mark Guest VLAN 30</span>
+<span class="out"> 5  prerouting  mark-packet  12.4 MiB     84921    Mark IoT VLAN 40</span>
 <span class="cmt"># Zero bytes on a rule = no traffic from that VLAN or wrong interface name.</span></pre>
   </div>
 
   <figure class="ui-shot">
     <picture><source srcset="assets/mikrotik-qos/ui-mangle.webp" type="image/webp"><img src="assets/mikrotik-qos/ui-mangle.png" alt="WinBox IP Firewall Mangle tab: three prerouting mark-packet rules, one per VLAN interface." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>IP → Firewall → Mangle — one prerouting mark-packet rule per VLAN; the packet-marks feed the queue tree.</figcaption>
+    <figcaption>IP → Firewall → Mangle — one prerouting mark-packet rule per VLAN; the packet-marks feed the queue tree. The three change-dscp rules, not loaded in this shot, sit above them.</figcaption>
   </figure>
 
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Gotcha — passthrough=no on mark-packet, passthrough=yes on change-dscp</span>
-    <p>The <code>mark-packet</code> rules use <code>passthrough=no</code> — once a packet is marked, stop processing further mangle rules for it. This prevents a staff packet from accidentally also matching a guest rule. The <code>change-dscp</code> rules use <code>passthrough=yes</code> — the DSCP change is applied and the packet continues, because the mark-packet rule already ran first (or runs after, depending on order). If you set <code>passthrough=no</code> on the DSCP rule, the packet-mark from the previous rule won't have been applied yet. Keep mark-packet first, DSCP second, both referencing the same in-interface.</p>
+    <span class="callout-label">⚠ Gotcha — DSCP First, Packet-Mark Last</span>
+    <p>The <code>mark-packet</code> rules use <code>passthrough=no</code> — once a packet is marked, stop processing further mangle rules for it. This prevents a staff packet from accidentally also matching a guest rule. It also means nothing below that rule ever sees the packet, so the <code>change-dscp</code> rules must sit <strong>above</strong> it, with <code>passthrough=yes</code> so the packet carries on to its mark. Put them below and their counters stay at zero: the queues work, but the DSCP never leaves the router.</p>
   </div>
 
   <!-- 04 -->
@@ -753,9 +756,9 @@
 
 <span class="cmt"># Check mangle is classifying (bytes must be non-zero):</span>
 <span class="pc">[admin@MikroTik] ></span> <span class="out">/ip firewall mangle print stats</span>
-<span class="out"> 0  prerouting  mark-packet  142.3 MiB    398241   Mark Staff VLAN 10
- 1  prerouting  mark-packet  890.1 MiB    1204821  Mark Guest VLAN 30
- 2  prerouting  mark-packet  12.4 MiB     84921    Mark IoT VLAN 40</span>
+<span class="out"> 3  prerouting  mark-packet  142.3 MiB    398241   Mark Staff VLAN 10
+ 4  prerouting  mark-packet  890.1 MiB    1204821  Mark Guest VLAN 30
+ 5  prerouting  mark-packet  12.4 MiB     84921    Mark IoT VLAN 40</span>
 
 <span class="cmt"># Live per-IP breakdown inside a queue (who's using what):</span>
 <span class="pc">[admin@MikroTik] ></span> <span class="out">/queue simple print stats</span>

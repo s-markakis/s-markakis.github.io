@@ -640,22 +640,20 @@
 <span class="cmt"># Script name: auto-backup
 # Schedule: daily at 02:00</span>
 <span class="out">:local hostname [/system identity get name]</span>
+<span class="cmt"># v7 gives the date as 2026-12-25, ready to use. (Older versions gave dec/25/2026.)</span>
 <span class="out">:local date [/system clock get date]</span>
-<span class="cmt"># year</span>
-<span class="out">:local dateStr [:pick $date 7 11]</span>
-<span class="cmt"># month</span>
-<span class="out">:local dateStr ($dateStr . "-" . [:pick $date 0 3])</span>
-<span class="cmt"># day</span>
-<span class="out">:local dateStr ($dateStr . "-" . [:pick $date 4 6])</span>
-<span class="out">:local filename ($hostname . "-" . $dateStr . ".rsc")</span>
+<span class="cmt"># Last digit of the day: ten names, 0-9, overwritten in turn. No cleanup needed.</span>
+<span class="out">:local filename ($hostname . "-" . [:pick $date 9 10])</span>
 
 <span class="cmt"># Step 1: Export config to file</span>
-<span class="out">/export file=$hostname</span>
-<span class="cmt"># Creates /hostname.rsc on router flash</span>
+<span class="out">/export file=$filename</span>
+<span class="cmt"># v7 leaves passwords out of the export, but it's still a full map of the network:
+# send it only to a mailbox you control.</span>
 
 <span class="cmt"># Step 2: Also create binary backup</span>
-<span class="out">/system backup save name=$hostname</span>
-<span class="cmt"># Creates /hostname.backup on router flash</span>
+<span class="out">/system backup save name=$filename encryption=aes-sha256 password="********"</span>
+<span class="cmt"># The .backup holds every password, so it's encrypted and stays on the router</span>
+<span class="out">:delay 2s</span>
 
 <span class="cmt"># Step 3: Send .rsc export as email attachment</span>
 <span class="out">:do {</span>
@@ -666,17 +664,10 @@
 <span class="out">              "\nDate: " . $date . \</span>
 <span class="out">              "\nUptime: " . [/system resource get uptime] . \</span>
 <span class="out">              "\nVersion: " . [/system resource get version]) \</span>
-<span class="out">        file=($hostname . ".rsc")</span>
+<span class="out">        file=($filename . ".rsc")</span>
 <span class="out">    :log info ("Backup email sent for " . $hostname)</span>
 <span class="out">} on-error={</span>
 <span class="out">    :log warning ("Backup email FAILED for " . $hostname)</span>
-<span class="out">}</span>
-
-<span class="cmt"># Step 4: Clean up old backup files (keep last 3)</span>
-<span class="out">:local files [/file find where name~($hostname . ".rsc")]</span>
-<span class="out">:if ([:len $files] > 3) do={</span>
-<span class="out">    /file remove ($files->0)</span>
-<span class="out">    :log info "Removed oldest backup file"</span>
 <span class="out">}</span></pre>
   </div>
 

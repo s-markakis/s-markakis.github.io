@@ -217,27 +217,29 @@ add chain=ospf-redist rule="reject"</span>
   </div>
 
   <p class="section-num">02</p>
-  <h2 class="section-title">Tag to Prevent Loops</h2>
-  <p class="section-thesis"><em>With redistribution in both directions, tag routes leaving one protocol and reject that tag when they'd re-enter — the exact IOS tag-and-deny pattern, written as filter rules.</em></p>
+  <h2 class="section-title">Mark Routes to Prevent Loops</h2>
+  <p class="section-thesis"><em>With redistribution in both directions, mark routes leaving one protocol and reject the mark when they'd re-enter. Inside OSPF the mark is a tag. BGP doesn't carry tags, so there it is a community.</em></p>
   <div class="term-wrap">
-    <span class="term-label">RouterOS 7 — reject the tag on the return path</span>
-    <pre class="term"><span class="cmt"># Section 01 stamped OSPF external tag 111 on everything it injected. Where
-# routes come back toward OSPF (e.g. from BGP), refuse anything already
-# carrying tag 111 so it can't loop.</span>
+    <span class="term-label">RouterOS 7 — same rules on BOTH redistribution routers</span>
+    <pre class="term"><span class="cmt"># OSPF->BGP: refuse what a redistribution router injected (tag 111 from section 01),
+# mark the rest with a community. The names differ: you SET ospf-ext-tag but you
+# MATCH ospf-tag. "if (ospf-ext-tag==111)" is accepted and never matches (tested).</span>
 <span class="pc">/routing filter rule</span>
-<span class="out">add chain=bgp-to-ospf rule="if (ospf-ext-tag==111) { reject }"
-add chain=bgp-to-ospf rule="accept"</span>
+<span class="out">add chain=bgp-out rule="if (ospf-tag==111) { reject }"
+add chain=bgp-out rule="append bgp-communities 65001:222; accept"</span>
+
+<span class="cmt"># BGP->OSPF: refuse what came from OSPF. It must be the FIRST rule of the chain
+# from section 01, because an OSPF instance has one output chain for everything.</span>
+<span class="out">add chain=ospf-redist rule="if (bgp-communities includes 65001:222) { reject }" \
+    place-before=([find chain=ospf-redist]->0)</span>
+
+<span class="cmt"># Now switch both directions on. to-R2 = the BGP session to the other router.</span>
+<span class="pc">/routing ospf instance</span> <span class="out">set v7 redistribute=static,connected,bgp</span>
 <span class="pc">/routing bgp connection</span>
-<span class="out">set ISP-A output.redistribute=ospf output.filter-chain=bgp-out</span>
-<span class="cmt"># (and the reverse import filtered by bgp-to-ospf on the OSPF instance)</span></pre>
+<span class="out">set to-R2 output.redistribute=ospf output.filter-chain=bgp-out</span></pre>
   </div>
 
-  <figure class="ui-shot">
-    <picture><source srcset="assets/mikrotik-redistribution-bfd/ui-filters.webp" type="image/webp"><img src="assets/mikrotik-redistribution-bfd/ui-filters.png" alt="WinBox Routing Filters, Rule tab: ospf-redist sets ospf-ext-type type1, metric 50, tag 111 for dst-len<=24 then rejects; bgp-to-ospf rejects ospf-ext-tag==111 then accepts." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>Routing → <strong>Filters</strong>: both chains side by side — <code>ospf-redist</code> stamps tag 111 on the way out, <code>bgp-to-ospf</code> refuses tag 111 on the way back. The tag is the whole loop guard.</figcaption>
-  </figure>
-
-  <p class="wb-only">Long rules are truncated in the list; double-click a rule to see the full string.</p>
+  <p class="wb-only">In WinBox these are rows under Routing → <strong>Filters</strong>, Rule tab. Drag the community rule above the other <code>ospf-redist</code> rules. Long rules are truncated in the list; double-click one to see the full string.</p>
   <div class="callout defender">
     <span class="callout-label">💡 Administrative Distance Exists Here Too</span>
     <p>RouterOS installs the route with the lowest <strong>distance</strong> when the same prefix is learned twice (connected 0, static 1, eBGP 20, OSPF 110, iBGP 200 — mirroring IOS). During mutual redistribution the redistributed copy can win over the native one and cause suboptimal paths or loops. Check with <code>/ip route print detail where dst-address=…</code> at each boundary, and set <code>distance=</code> on a route or protocol where you need the native path to win. Tag-and-reject plus a distance sanity-check is the safe recipe on either platform.</p>
@@ -294,7 +296,7 @@ add chain=bgp-to-ospf rule="accept"</span>
     <ol>
       <li><strong>Same concepts as Cisco</strong> — redistribution glues protocols and risks loops; BFD gives millisecond failover. Only the filter-chain syntax differs.</li>
       <li><strong>Redistribution is a per-protocol toggle plus an output filter chain</strong> — set both; the chain (ending in <code>reject</code>) is mandatory, or you leak everything.</li>
-      <li><strong>Tag on the way out, reject the tag on the way back</strong> — the IOS loop-prevention pattern as <code>/routing filter</code> rules.</li>
+      <li><strong>Mark on the way out, reject the mark on the way back</strong> — a tag inside OSPF, a community inside BGP. Set it as <code>ospf-ext-tag</code>, match it as <code>ospf-tag</code>.</li>
       <li><strong>Administrative distance applies</strong> — check at each boundary and set <code>distance=</code> so the native route wins.</li>
       <li><strong>BFD needs both ends</strong> and belongs on clean wired links — sub-second timers flap on wireless/congested paths.</li>
       <li><strong>The BFD menu changed across 7.x</strong> — verify the exact path against your running version, don't paste blind.</li>

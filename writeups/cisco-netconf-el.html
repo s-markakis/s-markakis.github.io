@@ -177,6 +177,9 @@
 
 <span class="cmt"># NETCONF πάνω από SSH (tcp/830):</span>
 <span class="pc">R1(config)#</span> <span class="out">netconf-yang</span>
+<span class="cmt"># Κλειστό από default· το χρειάζεται το commit της ενότητας 03. Από εκεί και πέρα οι
+# αλλαγές NETCONF περνούν μόνο από το candidate, όχι απευθείας στο running.</span>
+<span class="pc">R1(config)#</span> <span class="out">netconf-yang feature candidate-datastore</span>
 
 <span class="cmt"># RESTCONF πάνω από τον ασφαλή HTTP server (tcp/443):</span>
 <span class="pc">R1(config)#</span> <span class="out">ip http secure-server</span>
@@ -194,12 +197,15 @@
   <p class="section-thesis"><em>Αν μπορείς να κάνεις <code>curl</code>, μπορείς να οδηγήσεις το RESTCONF. Διάβασε δομημένο state ως JSON, και κάνε PATCH μια αλλαγή με μικρό body — χωρίς session SSH, χωρίς scripts expect.</em></p>
   <div class="term-wrap">
     <span class="term-label">Σταθμος εργασιας — διαβασε και αλλαξε interfaces μεσω RESTCONF</span>
-    <pre class="term"><span class="cmt"># READ: κάθε interface ως καθαρό JSON (μοντέλο ietf-interfaces).</span>
-<span class="pc">$</span> <span class="out">curl -sk -u auto:secret https://203.0.113.1/restconf/data/ietf-interfaces:interfaces \
+    <pre class="term"><span class="cmt"># Το --cacert ελέγχει το πιστοποιητικό του router· το -u χωρίς κωδικό τον ζητάει.
+# Το curl -k παρακάμπτει τον έλεγχο και δίνει το login σε όποιον είναι στη μέση: μόνο lab.</span>
+
+<span class="cmt"># READ: κάθε interface ως καθαρό JSON (μοντέλο ietf-interfaces).</span>
+<span class="pc">$</span> <span class="out">curl -s --cacert r1-ca.pem -u auto https://203.0.113.1/restconf/data/ietf-interfaces:interfaces \
     -H 'Accept: application/yang-data+json' | jq .</span>
 
 <span class="cmt"># CHANGE: όρισε ένα description στο Gi2 με PATCH (merge, idempotent).</span>
-<span class="pc">$</span> <span class="out">curl -sk -u auto:secret -X PATCH \
+<span class="pc">$</span> <span class="out">curl -s --cacert r1-ca.pem -u auto -X PATCH \
     https://203.0.113.1/restconf/data/ietf-interfaces:interfaces/interface=GigabitEthernet2 \
     -H 'Content-Type: application/yang-data+json' \
     -d '{"ietf-interfaces:interface":{"name":"GigabitEthernet2","description":"uplink-to-core"}}'</span>
@@ -211,9 +217,13 @@
   <p class="section-thesis"><em>Το πλεονέκτημα του NETCONF είναι το μοντέλο datastore: σε πλατφόρμες που υποστηρίζουν candidate config, στήνεις αλλαγές και τις κάνεις <code>commit</code> ατομικά — όλα ή τίποτα — που είναι ακριβώς αυτό που θέλεις για αλλαγές πολλών κομματιών.</em></p>
   <div class="term-wrap">
     <span class="term-label">Python (ncclient) — get-config, μετα μια ατομικη επεξεργασια</span>
-    <pre class="term"><span class="out">from ncclient import manager
+    <pre class="term"><span class="cmt"># Εμπιστέψου το κλειδί του router μία φορά, αφού το συγκρίνεις στο console:
+#   ssh-keyscan -p 830 203.0.113.1 &gt;&gt; ~/.ssh/known_hosts
+# Το hostkey_verify=False θα δεχόταν όποιο μηχάνημα απαντήσει.</span>
+<span class="out">from getpass import getpass
+from ncclient import manager
 m = manager.connect(host="203.0.113.1", port=830, username="auto",
-                    password="secret", hostkey_verify=False)
+                    password=getpass(), hostkey_verify=True)
 
 <span class="cmt"># READ running config για ένα subtree μοντέλου:</span>
 filt = "&lt;interfaces xmlns='urn:ietf:params:xml:ns:yang:ietf-interfaces'/&gt;"

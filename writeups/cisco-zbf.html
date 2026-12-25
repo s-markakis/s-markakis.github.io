@@ -333,22 +333,56 @@
   <div class="term-wrap">
     <span class="term-label">IOS — allow SSH to the router only from the LAN</span>
     <pre class="term"><span class="cmt"># Match management protocols destined to the router</span>
-<span class="pc">R1(config)#</span> <span class="out">ip access-list extended TO-ROUTER</span>
+<span class="pc">R1(config)#</span> <span class="out">ip access-list extended LAN-TO-ROUTER</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit tcp 192.168.1.0 0.0.0.255 any eq 22</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit icmp any any</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit udp 192.168.1.0 0.0.0.255 any eq domain</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit icmp 192.168.1.0 0.0.0.255 any</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">exit</span>
+<span class="pc">R1(config)#</span> <span class="out">ip access-list extended DHCP-IN</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit udp any eq bootpc any eq bootps</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">exit</span>
 <span class="pc">R1(config)#</span> <span class="out">class-map type inspect match-any MGMT</span>
-<span class="pc">R1(config-cmap)#</span> <span class="out">match access-group name TO-ROUTER</span>
-<span class="pc">R1(config)#</span> <span class="out">policy-map type inspect TO-SELF</span>
+<span class="pc">R1(config-cmap)#</span> <span class="out">match access-group name LAN-TO-ROUTER</span>
+<span class="pc">R1(config)#</span> <span class="out">class-map type inspect match-any LAN-DHCP</span>
+<span class="pc">R1(config-cmap)#</span> <span class="out">match access-group name DHCP-IN</span>
+<span class="pc">R1(config)#</span> <span class="out">class-map type inspect match-any ROUTER-OUT</span>
+<span class="pc">R1(config-cmap)#</span> <span class="out">match protocol tcp</span>
+<span class="pc">R1(config-cmap)#</span> <span class="out">match protocol udp</span>
+<span class="pc">R1(config-cmap)#</span> <span class="out">match protocol icmp</span>
+
+<span class="cmt"># LAN to router: SSH, DNS, ping, DHCP. Nothing else.</span>
+<span class="pc">R1(config)#</span> <span class="out">policy-map type inspect LAN-TO-SELF</span>
+<span class="pc">R1(config-pmap)#</span> <span class="out">class type inspect LAN-DHCP</span>
+<span class="pc">R1(config-pmap-c)#</span> <span class="out">pass</span>
 <span class="pc">R1(config-pmap)#</span> <span class="out">class type inspect MGMT</span>
 <span class="pc">R1(config-pmap-c)#</span> <span class="out">inspect</span>
 <span class="pc">R1(config-pmap)#</span> <span class="out">class class-default</span>
-<span class="pc">R1(config-pmap-c)#</span> <span class="out">drop</span>
+<span class="pc">R1(config-pmap-c)#</span> <span class="out">drop log</span>
+
+<span class="cmt"># WAN to router: nothing may start from outside</span>
+<span class="pc">R1(config)#</span> <span class="out">policy-map type inspect WAN-TO-SELF</span>
+<span class="pc">R1(config-pmap)#</span> <span class="out">class class-default</span>
+<span class="pc">R1(config-pmap-c)#</span> <span class="out">drop log</span>
+
+<span class="cmt"># The router's own NTP, DNS and IP SLA probes: inspect them on the way out,
+# or the WAN policy above drops their replies.</span>
+<span class="pc">R1(config)#</span> <span class="out">policy-map type inspect SELF-TO-WAN</span>
+<span class="pc">R1(config-pmap)#</span> <span class="out">class type inspect ROUTER-OUT</span>
+<span class="pc">R1(config-pmap-c)#</span> <span class="out">inspect</span>
+<span class="pc">R1(config-pmap)#</span> <span class="out">class class-default</span>
+<span class="pc">R1(config-pmap-c)#</span> <span class="out">drop log</span>
 <span class="pc">R1(config-pmap-c)#</span> <span class="out">exit</span>
+
+<span class="pc">R1(config)#</span> <span class="out">zone-pair security LAN-TO-SELF source LAN destination self</span>
+<span class="pc">R1(config-sec-zone-pair)#</span> <span class="out">service-policy type inspect LAN-TO-SELF</span>
 <span class="pc">R1(config)#</span> <span class="out">zone-pair security WAN-TO-SELF source WAN destination self</span>
-<span class="pc">R1(config-sec-zone-pair)#</span> <span class="out">service-policy type inspect TO-SELF</span>
+<span class="pc">R1(config-sec-zone-pair)#</span> <span class="out">service-policy type inspect WAN-TO-SELF</span>
+<span class="pc">R1(config)#</span> <span class="out">zone-pair security SELF-TO-WAN source self destination WAN</span>
+<span class="pc">R1(config-sec-zone-pair)#</span> <span class="out">service-policy type inspect SELF-TO-WAN</span>
 <span class="pc">R1(config-sec-zone-pair)#</span> <span class="out">end</span>
-<span class="cmt"># This complements the VTY access-class from the ACL post — belt and braces.</span></pre>
+<span class="cmt"># A VPN, a routing protocol or DHCP on the WAN needs its own class in both
+# WAN policies. Apply this from the console: a mistake here locks you out.
+# This complements the VTY access-class from the ACL post — belt and braces.</span></pre>
   </div>
 
   <!-- 07 -->

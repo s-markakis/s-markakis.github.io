@@ -160,7 +160,7 @@
   <hr class="title-rule">
 
   <div class="thesis-card">
-    <p>RouterOS has no TACACS+ — for centralised admin login it speaks <strong>RADIUS</strong>. Point <code>/user aaa</code> at a server and every management path (WinBox, SSH, WebFig, the API) checks the typed credentials against RADIUS first, then falls back to the local user database. Add or revoke an engineer in one place; get accounting for who logged in and when.</p>
+    <p>RouterOS has no TACACS+ — for centralised admin login it speaks <strong>RADIUS</strong>. Point <code>/user aaa</code> at a server and every management path (WinBox, SSH, WebFig, the API) checks the local user database <strong>first</strong> and asks RADIUS only when that login fails there. So keep one local break-glass account and delete the rest: a leftover local user still gets in after you've revoked them on the server. Then you add or revoke an engineer in one place; get accounting for who logged in and when.</p>
     <p>The piece people miss is the <strong>group mapping</strong>: RADIUS decides <em>whether</em> you're allowed in, but the RouterOS permission level (full / write / read, or a custom group) comes from the <code>Mikrotik-Group</code> vendor attribute the server hands back. Get that wrong and everyone lands in the fallback group. If you don't already run a RADIUS server, RouterOS 7's <strong>User Manager</strong> can be one. Throughout, the rule from the <a href="cisco-aaa-tacacs.html">Cisco side</a> holds: keep a local break-glass account.</p>
     <div class="prereqs-label">Prerequisites</div>
     <ul class="prereqs-list">
@@ -180,7 +180,7 @@
 
   <p class="section-num">01</p>
   <h2 class="section-title">Point RouterOS at RADIUS — Keep the Local Admin</h2>
-  <p class="section-thesis"><em>Add a RADIUS client entry with the <code>login</code> service, then flip <code>use-radius</code> on <code>/user aaa</code>. The local database stays as the fallback — do not delete it.</em></p>
+  <p class="section-thesis"><em>Add a RADIUS client entry with the <code>login</code> service, then flip <code>use-radius</code> on <code>/user aaa</code>. Keep one local break-glass user, and remove the other local users: they are checked before RADIUS.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS — RADIUS for management login</span>
     <pre class="term"><span class="cmt"># Keep (or create) a strong LOCAL admin first — this is your break-glass.</span>
@@ -190,8 +190,14 @@
 <span class="pc">/radius</span> <span class="out">add service=login address=10.0.0.11 secret="SharedSecret" \
     timeout=1s src-address=10.0.0.1</span>
 
-<span class="cmt"># Turn on RADIUS for AAA. accounting logs sessions; the local db is the fallback.</span>
-<span class="pc">/user aaa</span> <span class="out">set use-radius=yes accounting=yes interim-update=5m default-group=read</span></pre>
+<span class="cmt"># A group with no rights at all, for users the server sends without a group.</span>
+<span class="pc">/user group</span> <span class="out">add name=noaccess policy=""</span>
+
+<span class="cmt"># Turn on RADIUS for AAA. accounting logs sessions.</span>
+<span class="pc">/user aaa</span> <span class="out">set use-radius=yes accounting=yes interim-update=5m default-group=noaccess</span>
+
+<span class="cmt"># Local users are checked first, so remove everyone except breakglass.</span>
+<span class="pc">/user</span> <span class="out">print</span></pre>
   </div>
 
   <figure class="ui-shot">
@@ -201,8 +207,8 @@
 
   <p class="wb-only"><code>use-radius</code>, accounting and the default group are under System → Users → <strong>AAA</strong>.</p>
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Gotcha — RADIUS Only Falls Back to an EXISTING Local User</span>
-    <p>When the RADIUS server is unreachable RouterOS drops to the local database — but only a local account that actually exists will get you in. If you enabled <code>use-radius</code> and never kept a local admin, an outage locks you out completely. Always keep <code>breakglass</code> (group <code>full</code>), and set a short <code>timeout</code> so a dead server fails over to local in a second rather than hanging the login.</p>
+    <span class="callout-label">⚠ Gotcha — In an Outage Only a LOCAL User Gets In</span>
+    <p>When the RADIUS server is unreachable, only an account that exists in the local database will get you in. If you enabled <code>use-radius</code> and never kept a local admin, an outage locks you out completely. Always keep <code>breakglass</code> (group <code>full</code>), and set a short <code>timeout</code> so a login against a dead server fails in a second rather than hanging.</p>
   </div>
 
   <p class="section-num">02</p>
@@ -215,15 +221,14 @@
 <span class="out">alice   Cleartext-Password := "..."</span>
 <span class="out">        Mikrotik-Group = "full"</span>
 <span class="out">bob     Cleartext-Password := "..."</span>
-<span class="out">        Mikrotik-Group = "read"</span>
+<span class="out">        Mikrotik-Group = "noc"</span>
 
-<span class="cmt"># The value must be a group that EXISTS on the router. Custom groups work:</span>
-<span class="cmt">#   /user group add name=noc policy=ssh,winbox,read,test,!ftp,!write</span>
-<span class="cmt"># then return  Mikrotik-Group = "noc".</span></pre>
+<span class="cmt"># The value must be a group that EXISTS on the router. Create it there first:</span>
+<span class="cmt">#   /user group add name=noc policy=ssh,winbox,read,test</span></pre>
   </div>
   <div class="callout defender">
     <span class="callout-label">💡 Pro Tip — Least Privilege via Custom Groups</span>
-    <p>Don't map everyone to <code>full</code>. Build a <code>read</code>-plus group (<code>ssh,winbox,read,test</code>, explicitly <code>!write,!policy,!password</code>) for NOC/monitoring, keep <code>full</code> for the two people who need it, and set <code>default-group=read</code> so a mis-configured attribute lands someone in the safest place, not the most powerful. Same least-privilege discipline as the <a href="mikrotik-hardening.html">hardening pass</a>.</p>
+    <p>Don't map everyone to <code>full</code>. The built-in <code>read</code> group isn't harmless either: on 7.24 it includes <code>reboot</code>, <code>sensitive</code> (shows passwords) and <code>sniff</code>. Build a <code>noc</code> group with only <code>ssh,winbox,read,test</code> for monitoring, keep <code>full</code> for the two people who need it, and set <code>default-group=noaccess</code> so a mis-configured attribute gets someone nothing, not something. Same least-privilege discipline as the <a href="mikrotik-hardening.html">hardening pass</a>.</p>
   </div>
 
   <p class="section-num">03</p>
@@ -239,7 +244,7 @@
 
 <span class="cmt"># Add admins; attach the RouterOS group as a returned attribute.</span>
 <span class="pc">/user-manager user</span> <span class="out">add name=alice password="..." attributes=Mikrotik-Group:full</span>
-<span class="pc">/user-manager user</span> <span class="out">add name=bob password="..." attributes=Mikrotik-Group:read</span></pre>
+<span class="pc">/user-manager user</span> <span class="out">add name=bob password="..." attributes=Mikrotik-Group:noc</span></pre>
   </div>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — The Shared Secret Must Match Exactly, Both Ends</span>
@@ -276,9 +281,9 @@
     <p class="takeaways-title">Takeaways</p>
     <ol>
       <li><strong>RouterOS does RADIUS, not TACACS+</strong> — <code>/radius</code> with <code>service=login</code> plus <code>/user aaa set use-radius=yes</code> covers WinBox, SSH, WebFig and API.</li>
-      <li><strong>Keep a local <code>breakglass</code> user</strong> — RADIUS only falls back to a local account that already exists, and a short <code>timeout</code> keeps failover fast.</li>
-      <li><strong>The <code>Mikrotik-Group</code> attribute sets the permission level</strong> — map users to <code>full</code>/<code>read</code>/custom groups; anything unmapped lands in <code>default-group</code>.</li>
-      <li><strong>Set <code>default-group=read</code></strong> so a misconfigured attribute fails safe, not powerful.</li>
+      <li><strong>Keep a local <code>breakglass</code> user</strong> — it's the only way in during an outage. Remove other local users: they're checked before RADIUS, so revoking them on the server doesn't stop them.</li>
+      <li><strong>The <code>Mikrotik-Group</code> attribute sets the permission level</strong> — map users to <code>full</code> or your own narrow groups; anything unmapped lands in <code>default-group</code>.</li>
+      <li><strong>Set <code>default-group</code> to a group with no rights</strong> so a misconfigured attribute fails closed.</li>
       <li><strong>User Manager (RouterOS 7) can be the server</strong> — register each router as a NAS with a matching shared secret.</li>
       <li><strong>Verify from a new session and test the outage path</strong> before you trust it.</li>
     </ol>

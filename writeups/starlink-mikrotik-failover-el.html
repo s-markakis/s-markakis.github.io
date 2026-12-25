@@ -478,8 +478,17 @@
     <span class="term-label">RouterOS — NAT, connection marking, και MSS clamp</span>
     <pre class="term"><span class="pc">[admin@edge] ></span> <span class="out">/ip firewall nat add chain=srcnat out-interface=ether1-starlink action=masquerade</span>
 <span class="out">/ip firewall nat add chain=srcnat out-interface=ether2-lte action=masquerade</span>
-<span class="out">/ip firewall mangle add chain=prerouting in-interface-list=WAN \</span>
-<span class="out">    connection-mark=no-mark action=mark-connection new-connection-mark=from-wan</span>
+
+<span class="cmt"># Από το CGNAT του Starlink δεν μπαίνει τίποτα, αλλά η πλευρά LTE μπορεί να έχει public IP.
+# Μια σύνδεση προς τον router που φτάνει από εκεί πρέπει να απαντηθεί από εκεί, ακόμα και
+# όταν το default route είναι το Starlink: βάλε mark, μετά δρομολόγησε το mark.</span>
+<span class="out">/routing table add name=via-lte fib</span>
+<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=192.168.8.1 routing-table=via-lte</span>
+<span class="out">/ip firewall mangle add chain=input in-interface=ether2-lte connection-state=new \</span>
+<span class="out">    action=mark-connection new-connection-mark=from-lte</span>
+<span class="out">/ip firewall mangle add chain=output connection-mark=from-lte \</span>
+<span class="out">    action=mark-routing new-routing-mark=via-lte</span>
+
 <span class="out">/ip firewall mangle add chain=forward protocol=tcp tcp-flags=syn \</span>
 <span class="out">    action=change-mss new-mss=clamp-to-pmtu out-interface-list=WAN</span>
 <span class="cmt"># Το MSS clamping αποτρέπει κολλημένα sessions TCP σε links που δεν μπορούν να κουβαλήσουν</span>

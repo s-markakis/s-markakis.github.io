@@ -243,6 +243,7 @@
     <span class="term-label">Core — the load-bearing isolation rule (guest can't reach anything private)</span>
     <pre class="term"><span class="cmt"># Applied inbound on the Guest SVI: internet yes, internal no.</span>
 <span class="pc">Core(config)#</span> <span class="out">ip access-list extended GUEST-IN</span>
+<span class="pc">Core(config-ext-nacl)#</span> <span class="out">permit udp any eq bootpc any eq bootps</span>  <span class="cmt"># DHCP, or no guest gets an address</span>
 <span class="pc">Core(config-ext-nacl)#</span> <span class="out">deny   ip 10.10.20.0 0.0.1.255 10.10.0.0 0.0.255.255</span>  <span class="cmt"># no internal RFC1918</span>
 <span class="pc">Core(config-ext-nacl)#</span> <span class="out">permit ip 10.10.20.0 0.0.1.255 any</span>                    <span class="cmt"># everything else (internet)</span>
 <span class="pc">Core(config)#</span> <span class="out">interface Vlan20</span>
@@ -264,6 +265,10 @@
   <div class="term-wrap">
     <span class="term-label">Edge — IP SLA tracked failover onto Starlink</span>
     <pre class="term"><span class="cmt"># Probe a reliable off-net target THROUGH the fibre next-hop.</span>
+<span class="cmt"># Pin the probe to the fibre. Without this it leaves through Starlink after
+# failover, succeeds, and the default route flaps back and forth.</span>
+<span class="pc">Edge(config)#</span> <span class="out">ip route 1.1.1.1 255.255.255.255 &lt;fibre-gw&gt;</span>
+<span class="pc">Edge(config)#</span> <span class="out">ip route 1.1.1.1 255.255.255.255 Null0 250</span>       <span class="cmt"># never via Starlink</span>
 <span class="pc">Edge(config)#</span> <span class="out">ip sla 1</span>
 <span class="pc">Edge(config-ip-sla)#</span> <span class="out">icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0</span>
 <span class="pc">Edge(config-ip-sla)#</span> <span class="out">frequency 5</span>
@@ -273,7 +278,7 @@
 <span class="cmt"># Primary via fibre, only while track 1 is up (AD 1).</span>
 <span class="pc">Edge(config)#</span> <span class="out">ip route 0.0.0.0 0.0.0.0 &lt;fibre-gw&gt; 1 track 1</span>
 <span class="cmt"># Backup via Starlink, worse AD so it only installs when primary is gone.</span>
-<span class="pc">Edge(config)#</span> <span class="out">ip route 0.0.0.0 0.0.0.0 GigabitEthernet0/1 10</span>   <span class="cmt"># Starlink (DHCP/CGNAT)</span></pre>
+<span class="pc">Edge(config)#</span> <span class="out">ip route 0.0.0.0 0.0.0.0 GigabitEthernet0/1 dhcp 10</span>   <span class="cmt"># Starlink: gateway learned by DHCP</span></pre>
   </div>
 
   <div class="callout gotcha">

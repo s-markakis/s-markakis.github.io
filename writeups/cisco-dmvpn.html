@@ -217,16 +217,38 @@
   <p class="section-thesis"><em>A multipoint GRE tunnel, an NHRP network for spokes to register into, and tunnel protection. The hub accepts dynamic registrations, so you never edit it again as branches come and go.</em></p>
   <div class="term-wrap">
     <span class="term-label">IOS (HUB) — mGRE + NHRP + IPsec-protected Tunnel0</span>
-    <pre class="term"><span class="pc">HUB(config)#</span> <span class="out">interface Tunnel0</span>
+    <pre class="term"><span class="cmt"># The IPsec profile first. Same block on the hub and on every spoke.</span>
+<span class="pc">HUB(config)#</span> <span class="out">crypto ikev2 keyring DMVPN-KR</span>
+<span class="pc">HUB(config-ikev2-keyring)#</span> <span class="out">peer ANY</span>
+<span class="pc">HUB(config-ikev2-keyring-peer)#</span> <span class="out">address 0.0.0.0 0.0.0.0</span>
+<span class="pc">HUB(config-ikev2-keyring-peer)#</span> <span class="out">pre-shared-key ********</span>
+<span class="pc">HUB(config)#</span> <span class="out">crypto ikev2 profile DMVPN-IKE</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">match identity remote address 0.0.0.0</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">authentication local pre-share</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">authentication remote pre-share</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">keyring local DMVPN-KR</span>
+<span class="pc">HUB(config-ikev2-profile)#</span> <span class="out">dpd 10 3 on-demand</span>
+<span class="pc">HUB(config)#</span> <span class="out">crypto ipsec transform-set DMVPN-TS esp-gcm 256</span>
+<span class="pc">HUB(cfg-crypto-trans)#</span> <span class="out">mode transport</span>
+<span class="pc">HUB(config)#</span> <span class="out">crypto ipsec profile DMVPN-PROF</span>
+<span class="pc">HUB(ipsec-profile)#</span> <span class="out">set transform-set DMVPN-TS</span>
+<span class="pc">HUB(ipsec-profile)#</span> <span class="out">set ikev2-profile DMVPN-IKE</span>
+<span class="cmt"># One key shared by every branch means one stolen router exposes them all.
+# Past a handful of sites, use certificates (authentication rsa-sig).</span>
+
+<span class="pc">HUB(config)#</span> <span class="out">interface Tunnel0</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">ip address 172.16.0.1 255.255.255.0</span>   <span class="cmt"># the DMVPN subnet</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">tunnel source GigabitEthernet0/0</span>       <span class="cmt"># its public interface</span>
+<span class="pc">HUB(config-if)#</span> <span class="out">ip mtu 1400</span>                          <span class="cmt"># room for GRE + IPsec</span>
+<span class="pc">HUB(config-if)#</span> <span class="out">ip tcp adjust-mss 1360</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">tunnel mode gre multipoint</span>            <span class="cmt"># mGRE — many endpoints</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">ip nhrp network-id 1</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">ip nhrp map multicast dynamic</span>         <span class="cmt"># let spokes register</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">ip nhrp redirect</span>                     <span class="cmt"># Phase 3: enable spoke-to-spoke</span>
 <span class="pc">HUB(config-if)#</span> <span class="out">tunnel protection ipsec profile DMVPN-PROF</span>
 <span class="cmt"># Routing over the tunnel (OSPF here). On a hub, network type matters:</span>
-<span class="pc">HUB(config-if)#</span> <span class="out">ip ospf network broadcast</span></pre>
+<span class="pc">HUB(config-if)#</span> <span class="out">ip ospf network broadcast</span>
+<span class="pc">HUB(config-if)#</span> <span class="out">ip ospf priority 255</span>                 <span class="cmt"># the hub must be the DR</span></pre>
   </div>
 
   <p class="section-num">02</p>
@@ -237,12 +259,18 @@
     <pre class="term"><span class="pc">SPOKE(config)#</span> <span class="out">interface Tunnel0</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">ip address 172.16.0.11 255.255.255.0</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">tunnel source GigabitEthernet0/0</span>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">ip mtu 1400</span>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">ip tcp adjust-mss 1360</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">tunnel mode gre multipoint</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">ip nhrp network-id 1</span>
 <span class="cmt"># The hub's tunnel IP + real public IP, and register to it:</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">ip nhrp nhs 172.16.0.1 nbma 203.0.113.1 multicast</span>
 <span class="pc">SPOKE(config-if)#</span> <span class="out">ip nhrp shortcut</span>                    <span class="cmt"># Phase 3: accept redirects</span>
-<span class="pc">SPOKE(config-if)#</span> <span class="out">tunnel protection ipsec profile DMVPN-PROF</span></pre>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">tunnel protection ipsec profile DMVPN-PROF</span>
+<span class="cmt"># Must match the hub. A tunnel defaults to point-to-point: the neighbours
+# come up but no routes are installed. Priority 0 = never DR or BDR.</span>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">ip ospf network broadcast</span>
+<span class="pc">SPOKE(config-if)#</span> <span class="out">ip ospf priority 0</span></pre>
   </div>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — NBMA vs Tunnel Address, and the Routing Trap</span>

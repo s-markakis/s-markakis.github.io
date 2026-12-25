@@ -325,19 +325,24 @@ Rollback Done</span>
   <!-- 05 -->
   <p class="section-num">05</p>
   <h2 class="section-title">Αυτοματοποιηση Backup με kron</h2>
-  <p class="section-thesis"><em>Ένα backup που πρέπει να θυμάσαι να τρέξεις είναι ένα backup που δεν θα έχεις. Το IOS έχει ενσωματωμένο scheduler — το kron — που μπορεί να στέλνει το config εκτός συσκευής σε χρονοπρογραμματισμό, χωρίς εξωτερικά εργαλεία.</em></p>
+  <p class="section-thesis"><em>Ένα backup που πρέπει να θυμάσαι να τρέξεις είναι ένα backup που δεν θα έχεις. Το IOS έχει ενσωματωμένο scheduler — το kron — που μπορεί να παίρνει snapshot του config με χρονοπρογραμματισμό. Μετά το μαζεύει ο backup server, ώστε να μη μένει κωδικός στο config του router.</em></p>
 
   <div class="term-wrap">
-    <span class="term-label">IOS — προγραμματισμενο νυχτερινο export config</span>
-    <pre class="term"><span class="cmt"># 1. Όρισε ΤΙ να τρέξει — μια πολιτική που αντιγράφει το running-config σε SCP</span>
+    <span class="term-label">IOS — προγραμματισμενο νυχτερινο snapshot, το μαζευει ο server</span>
+    <pre class="term"><span class="cmt"># 1. Όρισε ΤΙ να τρέξει — ένα snapshot στο archive path της ενότητας 04.
+# Το kron δεν απαντάει σε prompts, άρα ένα «copy ... scp:» που ζητάει κωδικό αποτυγχάνει.</span>
 <span class="pc">R1(config)#</span> <span class="out">kron policy-list NIGHTLY-BACKUP</span>
-<span class="pc">R1(config-kron-policy)#</span> <span class="out">cli copy running-config scp://backup@192.168.1.50/R1-nightly.cfg</span>
+<span class="pc">R1(config-kron-policy)#</span> <span class="out">cli archive config</span>
 <span class="pc">R1(config-kron-policy)#</span> <span class="out">exit</span>
 
 <span class="cmt"># 2. Όρισε ΠΟΤΕ — κάθε μέρα στις 02:00, επαναλαμβανόμενο</span>
 <span class="pc">R1(config)#</span> <span class="out">kron occurrence NIGHTLY at 2:00 recurring</span>
 <span class="pc">R1(config-kron-occurrence)#</span> <span class="out">policy-list NIGHTLY-BACKUP</span>
 <span class="pc">R1(config-kron-occurrence)#</span> <span class="out">end</span>
+
+<span class="cmt"># 3. Στον backup server: μάζεψέ το με SSH και κλειδί, από ένα νυχτερινό script</span>
+<span class="pc">backup$</span> <span class="out">ssh backup@192.168.1.1 "show running-config" &gt; R1-$(date +%F).cfg</span>
+<span class="cmt"># Το Oxidized κάνει το ίδιο για πολλές συσκευές, με ιστορικό και diffs.</span>
 
 <span class="cmt"># Επαλήθευσε το χρονοδιάγραμμα (ασφαλές)</span>
 <span class="pc">R1#</span> <span class="out">show kron schedule</span>
@@ -347,7 +352,7 @@ Rollback Done</span>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Παγιδα — Το kron Τρεχει Εντολες απο Privileged EXEC, Μη Διαδραστικα</span>
-    <p>Το Kron εκτελεί κάθε γραμμή <code>cli</code> σαν να πληκτρολογήθηκε στο prompt <code>#</code> — αλλά δεν υπάρχει άνθρωπος να απαντήσει σε prompts. Εντολές που κάνουν ερώτηση (όπως ένα διαδραστικό <code>copy</code> που ζητάει filename) μπορούν να κολλήσουν. Χρησιμοποίησε πλήρως-ορισμένες μορφές μιας γραμμής με τον προορισμό ενσωματωμένο στο URL, όπως παραπάνω, ώστε τίποτα να μη χρειάζεται απάντηση. Δοκίμασε την ακριβή εντολή στο χέρι μία φορά πριν εμπιστευτείς το χρονοδιάγραμμα.</p>
+    <p>Το Kron εκτελεί κάθε γραμμή <code>cli</code> σαν να πληκτρολογήθηκε στο prompt <code>#</code> — αλλά δεν υπάρχει άνθρωπος να απαντήσει σε prompts. Εντολές που κάνουν ερώτηση (ένα διαδραστικό <code>copy</code> που θέλει filename, ή κάθε αντιγραφή <code>scp:</code> που θέλει κωδικό) αποτυγχάνουν χωρίς να το δει κανείς. Χρησιμοποίησε εντολές που δεν ρωτάνε τίποτα, όπως το <code>archive config</code> παραπάνω. Δοκίμασε την ακριβή εντολή στο χέρι μία φορά πριν εμπιστευτείς το χρονοδιάγραμμα.</p>
   </div>
 
   <!-- 06 -->
@@ -435,7 +440,7 @@ Rollback Done</span>
       <li><strong>Τρία επίπεδα, αυξανόμενη ασφάλεια:</strong> running (RAM) → startup (NVRAM, <code>wr</code>) → εκτός συσκευής (TFTP/SCP/git). Μόνο το τρίτο επιβιώνει τον θάνατο της ίδιας της συσκευής. Οι περισσότερες διακοπές «χάσαμε το config» είναι στην πραγματικότητα «αποθηκεύσαμε μόνο σε startup».</li>
       <li><strong>Η επαναφορά μέσα στο running-config κάνει MERGE, δεν αντικαθιστά.</strong> Για να επιστρέψεις πραγματικά σε μια παλιά κατάσταση, επανάφερε στο startup και κάνε reload, ή χρησιμοποίησε <code>configure replace</code>. Αυτή η παγίδα δαγκώνει τον καθένα ακριβώς μία φορά.</li>
       <li><strong>Το archive feature είναι το ζωντανό rollback σου.</strong> Versioned snapshots συν <code>configure replace</code> αναιρούν μια κακή αλλαγή χωρίς reboot και χωρίς merge. Άναψέ το πριν το χρειαστείς.</li>
-      <li><strong>Αυτοματοποίησέ το αλλιώς δεν θα συμβεί.</strong> Το <code>kron</code> στέλνει το config εκτός συσκευής σε πρόγραμμα χωρίς εξωτερικά εργαλεία — χρησιμοποίησε πλήρως-ορισμένες εντολές μιας γραμμής ώστε τίποτα να μην κάνει prompt.</li>
+      <li><strong>Αυτοματοποίησέ το αλλιώς δεν θα συμβεί.</strong> Το <code>kron</code> παίρνει το snapshot με πρόγραμμα, ο backup server το μαζεύει. Προγραμμάτισε μόνο εντολές που δεν κάνουν ποτέ prompt.</li>
       <li><strong>Κάνε backup και την εικόνα IOS.</strong> Ένα .bin που λείπει ή είναι κατεστραμμένο μετατρέπει τη συσκευή σε άχρηστη πλάκα. Κράτα ένα αντίγραφο εκτός συσκευής και κάνε <code>verify /md5</code>.</li>
       <li><strong>Όπλισε ένα αλεξίπτωτο για απομακρυσμένες αλλαγές.</strong> Το <code>configure terminal revert timer</code> ή ένα απλό <code>reload in 5</code> σε ανακτά αυτόματα αν μια αλλαγή κόψει το ίδιο σου το session.</li>
       <li><strong>Η ανάκτηση χρειάζεται το console.</strong> Μπορείς να επαναφέρεις κάθε κωδικό με φυσική πρόσβαση και το config register — γι' αυτό ακριβώς η θύρα console και η φυσική ασφάλεια είναι μέρος του μοντέλου απειλών σου, όχι ύστερη σκέψη.</li>

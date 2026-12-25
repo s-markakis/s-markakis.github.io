@@ -175,6 +175,9 @@
 
 <span class="cmt"># NETCONF over SSH (tcp/830):</span>
 <span class="pc">R1(config)#</span> <span class="out">netconf-yang</span>
+<span class="cmt"># Off by default; the commit in section 03 needs it. From then on NETCONF edits
+# go through the candidate only, not straight to running.</span>
+<span class="pc">R1(config)#</span> <span class="out">netconf-yang feature candidate-datastore</span>
 
 <span class="cmt"># RESTCONF over the secure HTTP server (tcp/443):</span>
 <span class="pc">R1(config)#</span> <span class="out">ip http secure-server</span>
@@ -192,12 +195,15 @@
   <p class="section-thesis"><em>If you can <code>curl</code>, you can drive RESTCONF. Read structured state as JSON, and PATCH a change with a small body — no SSH session, no expect scripts.</em></p>
   <div class="term-wrap">
     <span class="term-label">Workstation — read and change interfaces over RESTCONF</span>
-    <pre class="term"><span class="cmt"># READ: every interface as clean JSON (ietf-interfaces model).</span>
-<span class="pc">$</span> <span class="out">curl -sk -u auto:secret https://203.0.113.1/restconf/data/ietf-interfaces:interfaces \
+    <pre class="term"><span class="cmt"># --cacert checks the router's certificate; -u without a password asks for it.
+# curl -k skips the check and hands the login to anyone in the middle: lab only.</span>
+
+<span class="cmt"># READ: every interface as clean JSON (ietf-interfaces model).</span>
+<span class="pc">$</span> <span class="out">curl -s --cacert r1-ca.pem -u auto https://203.0.113.1/restconf/data/ietf-interfaces:interfaces \
     -H 'Accept: application/yang-data+json' | jq .</span>
 
 <span class="cmt"># CHANGE: set a description on Gi2 with a PATCH (merge, idempotent).</span>
-<span class="pc">$</span> <span class="out">curl -sk -u auto:secret -X PATCH \
+<span class="pc">$</span> <span class="out">curl -s --cacert r1-ca.pem -u auto -X PATCH \
     https://203.0.113.1/restconf/data/ietf-interfaces:interfaces/interface=GigabitEthernet2 \
     -H 'Content-Type: application/yang-data+json' \
     -d '{"ietf-interfaces:interface":{"name":"GigabitEthernet2","description":"uplink-to-core"}}'</span>
@@ -209,9 +215,13 @@
   <p class="section-thesis"><em>NETCONF's edge is the datastore model: on platforms that support a candidate config, you stage changes and <code>commit</code> them atomically — all or nothing — which is exactly what you want for multi-part changes.</em></p>
   <div class="term-wrap">
     <span class="term-label">Python (ncclient) — get-config, then an atomic edit</span>
-    <pre class="term"><span class="out">from ncclient import manager
+    <pre class="term"><span class="cmt"># Trust the router's key once, after comparing it with the console:
+#   ssh-keyscan -p 830 203.0.113.1 &gt;&gt; ~/.ssh/known_hosts
+# hostkey_verify=False would accept any machine that answers.</span>
+<span class="out">from getpass import getpass
+from ncclient import manager
 m = manager.connect(host="203.0.113.1", port=830, username="auto",
-                    password="secret", hostkey_verify=False)
+                    password=getpass(), hostkey_verify=True)
 
 <span class="cmt"># READ running config for one model subtree:</span>
 filt = "&lt;interfaces xmlns='urn:ietf:params:xml:ns:yang:ietf-interfaces'/&gt;"

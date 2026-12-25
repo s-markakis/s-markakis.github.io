@@ -218,21 +218,30 @@
   <p class="section-thesis"><em>Όταν η απόφαση εξαρτάται από ports, protocols, ή πρέπει να επιβιώσει ως σύνδεση, σήμανε τη σύνδεση μία φορά και τα πακέτα μετά, μετά κάνε route με βάση το mark. Αυτό είναι το βασικό pattern για πραγματικό dual-WAN.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — σημανε VoIP προς ISP-A, καρφωσε ολη τη συνδεση</span>
-    <pre class="term"><span class="pc">/ip firewall mangle</span>
+    <pre class="term"><span class="cmt"># Ο πίνακας πρέπει να υπάρχει πρώτα, αλλιώς απορρίπτονται και οι δύο εντολές που τον αναφέρουν.</span>
+<span class="pc">/routing table</span> <span class="out">add name=via-ISP-A fib</span>
+
+<span class="pc">/ip firewall mangle</span>
 <span class="cmt"># 1. Σήμανε τη ΣΥΝΔΕΣΗ στο πρώτο πακέτο (εδώ: SIP/RTP).</span>
-<span class="out">add chain=prerouting protocol=udp port=5060,10000-20000 \
+<span class="out">add chain=prerouting in-interface-list=LAN dst-address=!10.10.0.0/16 \
+    protocol=udp port=5060,10000-20000 \
     connection-state=new action=mark-connection new-connection-mark=voip-conn passthrough=yes</span>
 <span class="cmt"># 2. Γύρνα το connection-mark σε ROUTING-mark σε κάθε πακέτο της.</span>
-<span class="out">add chain=prerouting connection-mark=voip-conn \
+<span class="out">add chain=prerouting in-interface-list=LAN connection-mark=voip-conn \
     action=mark-routing new-routing-mark=via-ISP-A passthrough=no</span>
 
 <span class="cmt"># 3. Ένα default route σε εκείνον τον πίνακα routing.</span>
-<span class="pc">/ip route</span> <span class="out">add dst-address=0.0.0.0/0 gateway=198.51.100.1 routing-table=via-ISP-A</span></pre>
+<span class="pc">/ip route</span> <span class="out">add dst-address=0.0.0.0/0 gateway=198.51.100.1 routing-table=via-ISP-A</span>
+
+<span class="cmt"># Το LAN και το «όχι εσωτερικά» από πάνω: χωρίς αυτά, κλήσεις μεταξύ δικών σου subnets και
+# οι απαντήσεις που γυρίζουν από το internet στέλνονται κι αυτές στον ISP-A.
+# 4. Τα πακέτα FastTrack παρακάμπτουν το mangle. Άφησέ του μόνο συνδέσεις χωρίς mark.</span>
+<span class="pc">/ip firewall filter</span> <span class="out">set [find action=fasttrack-connection] connection-mark=no-mark</span></pre>
   </div>
 
   <figure class="ui-shot">
     <picture><source srcset="assets/mikrotik-routing-rules/ui-mangle.webp" type="image/webp"><img src="assets/mikrotik-routing-rules/ui-mangle.png" alt="Firewall Mangle tab: two prerouting rules marking the VoIP connection and its routing mark." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>IP → Firewall → Mangle: μάρκαρε τη σύνδεση μία φορά στο νέο πακέτο (voip-conn), μετά παρήγαγε το routing-mark από αυτήν — το δύο-βήματα που κρατά μια ροή σε ένα WAN για όλη τη ζωή της.</figcaption>
+    <figcaption>IP → Firewall → Mangle: μάρκαρε τη σύνδεση μία φορά στο νέο πακέτο (voip-conn), μετά παρήγαγε το routing-mark από αυτήν — το δύο-βήματα που κρατά μια ροή σε ένα WAN για όλη τη ζωή της. Η λήψη είναι πριν από τα όρια LAN και προορισμού, γι' αυτό εκείνες οι στήλες είναι κενές.</figcaption>
   </figure>
   <div class="callout defender">
     <span class="callout-label">💡 Γιατι Connection-Mark Πρωτα, Μετα Routing-Mark</span>

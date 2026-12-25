@@ -158,7 +158,7 @@
 
   <div class="thesis-card">
     <p>Το remote-access VPN έχει διαφορετικό σχήμα από το <a href="cisco-site-to-site-vpn.html">site-to-site</a>: αντί για δύο σταθερούς peers, ένας <em>client</em> συνδέεται από οπουδήποτε, κάνει authenticate ως χρήστης, και του δίνεται μια διεύθυνση από ένα pool σαν να είχε συνδεθεί στο LAN του γραφείου. Σε σύγχρονο IOS ο καθαρός τρόπος να το κάνεις αυτό είναι το <strong>IKEv2 (FlexVPN) remote access</strong> — το ίδιο IKEv2 που ήδη ξέρεις, συν μια <strong>authorization policy</strong> που στέλνει config (τη διεύθυνση inside του client, DNS, και split-tunnel routes) στον client κατά τη διάρκεια του handshake.</p>
-    <p>Δύο μοντέλα auth έχουν σημασία: <strong>EAP / username-password</strong> για τους φυσικούς clients του OS και το Cisco Secure Client (πρώην AnyConnect πάνω από IKEv2), και βασισμένο σε πιστοποιητικά για διαχειριζόμενους στόλους. Θα χτίσουμε βασισμένο σε κωδικό με τοπικό αποθηκευτικό χώρο χρηστών (αντικατέστησέ το με RADIUS/TACACS+ για κλίμακα), ένα αποκλειστικό pool client, και <strong>split tunnelling</strong> ώστε μόνο κίνηση με προορισμό το γραφείο να μπαίνει στο tunnel. Ο δίδυμός του σε RouterOS — IKEv2 και SSTP road-warrior — είναι <a href="mikrotik-remote-access-vpn.html">εδώ</a>.</p>
+    <p>Δύο μοντέλα auth έχουν σημασία: <strong>EAP / username-password</strong> για τους φυσικούς clients του OS και το Cisco Secure Client (πρώην AnyConnect πάνω από IKEv2), και βασισμένο σε πιστοποιητικά για διαχειριζόμενους στόλους. Θα χτίσουμε βασισμένο σε κωδικό με RADIUS server (το IOS δεν ελέγχει μόνο του κωδικούς EAP), ένα αποκλειστικό pool client, και <strong>split tunnelling</strong> ώστε μόνο κίνηση με προορισμό το γραφείο να μπαίνει στο tunnel. Ο δίδυμός του σε RouterOS — IKEv2 και SSTP road-warrior — είναι <a href="mikrotik-remote-access-vpn.html">εδώ</a>.</p>
     <div class="prereqs-label">Προαπαιτουμενα</div>
     <ul class="prereqs-list">
       <li>Τα δομικά στοιχεία IKEv2 από το <a href="cisco-site-to-site-vpn.html">Site-to-Site IPsec VPN</a></li>
@@ -171,11 +171,18 @@
   <h2 class="section-title">AAA, Pool &amp; η Authorization Policy</h2>
   <p class="section-thesis"><em>Όρισε ποιος μπορεί να συνδεθεί (AAA), ποια διεύθυνση παίρνει (pool), και τι config να του στείλεις (authorization policy — το κομμάτι που κάνει το remote-access διαφορετικό από το site-to-site).</em></p>
   <div class="term-wrap">
-    <span class="term-label">IOS — AAA, τοπικοι χρηστες, pool client, IKEv2 authorization</span>
+    <span class="term-label">IOS — AAA, χρηστες RADIUS, pool client, IKEv2 authorization</span>
     <pre class="term"><span class="pc">R1(config)#</span> <span class="out">aaa new-model</span>
-<span class="pc">R1(config)#</span> <span class="out">aaa authentication login VPN-AUTH local</span>
+<span class="cmt"># Οι χρήστες EAP ζουν σε RADIUS server (NPS, FreeRADIUS, ISE). Το IOS μόνο προωθεί
+# το EAP, δεν το ελέγχει με τοπικά usernames. MFA, lockout και απενεργοποίηση ενός
+# χαμένου λογαριασμού γίνονται επίσης εκεί.</span>
+<span class="pc">R1(config)#</span> <span class="out">radius server VPN-RADIUS</span>
+<span class="pc">R1(config-radius-server)#</span> <span class="out">address ipv4 10.10.0.20 auth-port 1812 acct-port 1813</span>
+<span class="pc">R1(config-radius-server)#</span> <span class="out">key ********</span>
+<span class="pc">R1(config)#</span> <span class="out">aaa group server radius VPN-SERVERS</span>
+<span class="pc">R1(config-sg-radius)#</span> <span class="out">server name VPN-RADIUS</span>
+<span class="pc">R1(config)#</span> <span class="out">aaa authentication login VPN-AUTH group VPN-SERVERS</span>
 <span class="pc">R1(config)#</span> <span class="out">aaa authorization network VPN-AUTHZ local</span>
-<span class="pc">R1(config)#</span> <span class="out">username road.warrior secret 9 &lt;scrypt-hash&gt;</span>
 
 <span class="cmt"># Pool διευθύνσεων από το οποίο ανατίθενται οι clients (δικό του subnet, δρομολογημένο στο LAN):</span>
 <span class="pc">R1(config)#</span> <span class="out">ip local pool RA-POOL 10.99.0.10 10.99.0.200</span>
@@ -192,7 +199,17 @@
   <p class="section-thesis"><em>Το profile τα δένει όλα μαζί: ο router κάνει authenticate με πιστοποιητικό (ώστε οι clients να τον εμπιστεύονται), οι clients κάνουν authenticate με EAP (username/password), και η authorization policy εφαρμόζεται σε επιτυχία.</em></p>
   <div class="term-wrap">
     <span class="term-label">IOS — profile IKEv2 για remote-access</span>
-    <pre class="term"><span class="pc">R1(config)#</span> <span class="out">crypto ikev2 profile RA-PROF</span>
+    <pre class="term"><span class="cmt"># Το πιστοποιητικό του router. Το όνομα πρέπει να είναι το hostname που καλούν οι clients.</span>
+<span class="pc">R1(config)#</span> <span class="out">crypto key generate rsa modulus 3072 label RA-KEY</span>
+<span class="pc">R1(config)#</span> <span class="out">crypto pki trustpoint RA-TP</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">enrollment terminal pem</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">fqdn vpn.example.com</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">subject-name CN=vpn.example.com</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">rsakeypair RA-KEY</span>
+<span class="pc">R1(ca-trustpoint)#</span> <span class="out">revocation-check crl</span>
+<span class="cmt"># μετά: crypto pki authenticate RA-TP / enroll RA-TP / import RA-TP certificate</span>
+
+<span class="pc">R1(config)#</span> <span class="out">crypto ikev2 profile RA-PROF</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">match identity remote any</span>          <span class="cmt"># clients από οπουδήποτε</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">authentication local rsa-sig</span>       <span class="cmt"># ο router παρουσιάζει πιστοποιητικό</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">authentication remote eap query-identity</span> <span class="cmt"># ο client χρησιμοποιεί EAP</span>
@@ -211,7 +228,13 @@
   <p class="section-thesis"><em>Ένα virtual-template είναι το σχέδιο που το IOS κλωνοποιεί σε ένα interface virtual-access ανά client. Το split tunnelling — στέλνοντας μόνο routes γραφείου — κρατάει το Netflix του client έξω από το VPN σου και το uplink σου.</em></p>
   <div class="term-wrap">
     <span class="term-label">IOS — το template tunnel + το ACL split-tunnel</span>
-    <pre class="term"><span class="pc">R1(config)#</span> <span class="out">interface Virtual-Template1 type tunnel</span>
+    <pre class="term"><span class="pc">R1(config)#</span> <span class="out">crypto ipsec transform-set RA-TS esp-aes 256 esp-sha256-hmac</span>
+<span class="pc">R1(cfg-crypto-trans)#</span> <span class="out">mode tunnel</span>
+<span class="pc">R1(config)#</span> <span class="out">crypto ipsec profile RA-IPSEC</span>
+<span class="pc">R1(ipsec-profile)#</span> <span class="out">set transform-set RA-TS</span>
+<span class="pc">R1(ipsec-profile)#</span> <span class="out">set ikev2-profile RA-PROF</span>
+
+<span class="pc">R1(config)#</span> <span class="out">interface Virtual-Template1 type tunnel</span>
 <span class="pc">R1(config-if)#</span> <span class="out">ip unnumbered GigabitEthernet0/1</span>          <span class="cmt"># δανείσου το IP του LAN</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel mode ipsec ipv4</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel protection ipsec profile RA-IPSEC</span>

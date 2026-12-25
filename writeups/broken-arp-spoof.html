@@ -211,7 +211,7 @@
   <h2 class="section-title">The Fix: Make the Switch the Source of Truth</h2>
   <p class="section-thesis"><em>Dynamic ARP Inspection validates every ARP against the DHCP-snooping database and drops the lies at the port they enter.</em></p>
   <p><strong>Dynamic ARP Inspection (DAI)</strong> builds on DHCP snooping: the switch knows which IP legitimately belongs to which MAC on which port (from the snooping database), and drops any ARP that contradicts it &mdash; before it ever reaches a victim. For the handful of static servers that do not use DHCP, add explicit ARP-to-port bindings. On the hosts that matter most, a static ARP entry for the gateway is cheap insurance.</p>
-  <div class="term-wrap"><span class="term-label">Dynamic ARP Inspection (Cisco), static gateway ARP (RouterOS)</span><pre class="term"><span class="cmt">! Cisco: DAI on the user VLAN, trusting only the uplink</span>
+  <div class="term-wrap"><span class="term-label">Dynamic ARP Inspection (Cisco), ARP from DHCP leases (RouterOS)</span><pre class="term"><span class="cmt">! Cisco: DAI on the user VLAN, trusting only the uplink</span>
 ip dhcp snooping
 ip dhcp snooping vlan 20
 ip arp inspection vlan 20
@@ -219,12 +219,18 @@ interface Gi1/0/48
  ip dhcp snooping trust
  ip arp inspection trust
 
-<span class="cmt"># RouterOS: pin the gateway ARP and reply only from static on sensitive bridges</span>
-/ip arp add address=10.20.20.1 mac-address=AA:BB:CC:DD:EE:01 interface=v20-guest
-/interface bridge set v20-bridge arp=reply-only</pre></div>
+<span class="cmt"># RouterOS, on the gateway: take ARP from the DHCP leases, not from the wire</span>
+/ip dhcp-server set [find interface=v20-guest] add-arp=yes
+<span class="cmt"># wait one lease time so every client has an entry, then:</span>
+/interface vlan set v20-guest arp=reply-only
+<span class="cmt"># a device with a fixed address needs its own entry</span>
+/ip arp add address=10.20.20.50 mac-address=AA:BB:CC:DD:EE:50 interface=v20-guest
+<span class="cmt"># This protects the ROUTER's table. RouterOS has no DAI, so a client can still be
+# lied to: keep clients apart with the same horizon on their bridge ports, and with
+# client isolation on the Wi-Fi.</span></pre></div>
   <div class="callout gotcha">
     <span class="callout-label">&#9888; Gotcha &mdash; ARP security needs the snooping database to be real</span>
-    <p>DAI is only as good as the DHCP-snooping bindings behind it. If snooping is not configured, or static hosts are not bound, DAI either drops legitimate traffic or has nothing to validate against. And <code>arp=reply-only</code> on RouterOS means every legitimate host on that bridge needs a static ARP entry &mdash; powerful for a server VLAN, maintenance-heavy for a user one. Match the control to the segment.</p>
+    <p>DAI is only as good as the DHCP-snooping bindings behind it. If snooping is not configured, or static hosts are not bound, DAI either drops legitimate traffic or has nothing to validate against. And <code>arp=reply-only</code> on RouterOS means every legitimate host on that interface needs an ARP entry: <code>add-arp=yes</code> creates it from the DHCP lease, and fixed-address devices need one by hand. Match the control to the segment.</p>
   </div>
 
   <p class="section-num">05</p>
@@ -245,7 +251,7 @@ sudo arpwatch -i eth0        <span class="cmt"># logs &ldquo;flip flop&rdquo; / 
       <li><strong>Malicious = MITM, accidental = duplicate-IP black hole</strong> &mdash; the same mechanism, two faces.</li>
       <li><strong>Connectivity often still &ldquo;works&rdquo;</strong> through the attacker&rsquo;s relay &mdash; slower, with the odd cert warning &mdash; which is why it hides.</li>
       <li><strong>DHCP snooping + Dynamic ARP Inspection</strong> make the switch the source of truth and drop the lie at the port.</li>
-      <li><strong>Static ARP for the gateway</strong> on critical hosts, and <code>reply-only</code> on server bridges, are cheap insurance.</li>
+      <li><strong>Static ARP for the gateway</strong> on critical hosts, and <code>reply-only</code> with <code>add-arp=yes</code> on the router, are cheap insurance.</li>
       <li><strong>The ARP table is the witness</strong> &mdash; a changed gateway MAC or one MAC claiming many IPs is the tell.</li>
     </ol>
   </div>

@@ -216,21 +216,30 @@
   <p class="section-thesis"><em>When the decision depends on ports, protocols, or must survive as a connection, mark the connection once and the packets thereafter, then route by the mark. This is the workhorse pattern for real dual-WAN.</em></p>
   <div class="term-wrap">
     <span class="term-label">RouterOS 7 — mark VoIP onto ISP-A, pin the whole connection</span>
-    <pre class="term"><span class="pc">/ip firewall mangle</span>
+    <pre class="term"><span class="cmt"># The table must exist first, or both commands that name it are rejected.</span>
+<span class="pc">/routing table</span> <span class="out">add name=via-ISP-A fib</span>
+
+<span class="pc">/ip firewall mangle</span>
 <span class="cmt"># 1. Mark the CONNECTION on the first packet (here: SIP/RTP).</span>
-<span class="out">add chain=prerouting protocol=udp port=5060,10000-20000 \
+<span class="out">add chain=prerouting in-interface-list=LAN dst-address=!10.10.0.0/16 \
+    protocol=udp port=5060,10000-20000 \
     connection-state=new action=mark-connection new-connection-mark=voip-conn passthrough=yes</span>
 <span class="cmt"># 2. Turn the connection-mark into a ROUTING-mark on every packet of it.</span>
-<span class="out">add chain=prerouting connection-mark=voip-conn \
+<span class="out">add chain=prerouting in-interface-list=LAN connection-mark=voip-conn \
     action=mark-routing new-routing-mark=via-ISP-A passthrough=no</span>
 
 <span class="cmt"># 3. A default route in that routing table.</span>
-<span class="pc">/ip route</span> <span class="out">add dst-address=0.0.0.0/0 gateway=198.51.100.1 routing-table=via-ISP-A</span></pre>
+<span class="pc">/ip route</span> <span class="out">add dst-address=0.0.0.0/0 gateway=198.51.100.1 routing-table=via-ISP-A</span>
+
+<span class="cmt"># LAN + "not internal" above: without them, calls between your own subnets, and the
+# replies coming back from the internet, are sent out ISP-A too.
+# 4. FastTracked packets skip mangle. Let it take unmarked connections only.</span>
+<span class="pc">/ip firewall filter</span> <span class="out">set [find action=fasttrack-connection] connection-mark=no-mark</span></pre>
   </div>
 
   <figure class="ui-shot">
     <picture><source srcset="assets/mikrotik-routing-rules/ui-mangle.webp" type="image/webp"><img src="assets/mikrotik-routing-rules/ui-mangle.png" alt="Firewall Mangle tab: two prerouting rules marking the VoIP connection and its routing mark." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>IP → Firewall → Mangle: mark the connection once on the new packet (voip-conn), then derive the routing-mark from it — the two-step that keeps a flow on one WAN for its whole life.</figcaption>
+    <figcaption>IP → Firewall → Mangle: mark the connection once on the new packet (voip-conn), then derive the routing-mark from it — the two-step that keeps a flow on one WAN for its whole life. The shot predates the LAN and destination limits, so those columns are empty in it.</figcaption>
   </figure>
   <div class="callout defender">
     <span class="callout-label">💡 Why Connection-Mark First, Then Routing-Mark</span>

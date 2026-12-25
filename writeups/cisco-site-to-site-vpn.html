@@ -235,6 +235,7 @@
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">authentication local pre-share</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">authentication remote pre-share</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">keyring local KR-1</span>
+<span class="pc">R1(config-ikev2-profile)#</span> <span class="out">dpd 10 3 on-demand</span>          <span class="cmt"># notice a dead peer</span>
 <span class="pc">R1(config-ikev2-profile)#</span> <span class="out">exit</span></pre>
   </div>
 
@@ -259,6 +260,7 @@
 # This is what the Tunnel interface will "protect" itself with.</span>
 <span class="pc">R1(config)#</span> <span class="out">crypto ipsec profile IPSEC-PROF</span>
 <span class="pc">R1(ipsec-profile)#</span> <span class="out">set transform-set TS-1</span>
+<span class="pc">R1(ipsec-profile)#</span> <span class="out">set pfs group14</span>                <span class="cmt"># fresh keys at every rekey</span>
 <span class="pc">R1(ipsec-profile)#</span> <span class="out">set ikev2-profile IKEV2-PROF</span>
 <span class="pc">R1(ipsec-profile)#</span> <span class="out">exit</span></pre>
   </div>
@@ -275,11 +277,15 @@
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel source GigabitEthernet0/0</span>        <span class="cmt"># our WAN interface</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel destination 198.51.100.2</span>         <span class="cmt"># peer's public IP</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel mode ipsec ipv4</span>
+<span class="pc">R1(config-if)#</span> <span class="out">ip mtu 1400</span>                              <span class="cmt"># room for the IPsec header</span>
+<span class="pc">R1(config-if)#</span> <span class="out">ip tcp adjust-mss 1360</span>
 <span class="pc">R1(config-if)#</span> <span class="out">tunnel protection ipsec profile IPSEC-PROF</span>
 <span class="pc">R1(config-if)#</span> <span class="out">exit</span>
 
 <span class="cmt"># Steer the REMOTE LAN across the tunnel (static, or run OSPF over Tunnel0)</span>
 <span class="pc">R1(config)#</span> <span class="out">ip route 10.2.0.0 255.255.0.0 Tunnel0</span>
+<span class="cmt"># Tunnel down? Drop the traffic, don't send it to the internet unencrypted.</span>
+<span class="pc">R1(config)#</span> <span class="out">ip route 10.2.0.0 255.255.0.0 Null0 250</span>
 <span class="pc">R1(config)#</span> <span class="out">end</span>
 
 <span class="cmt"># R2 is the mirror image: tunnel dest 203.0.113.1, ip 169.254.0.2,
@@ -293,12 +299,13 @@
 
   <!-- 04 -->
   <p class="section-num">04</p>
-  <h2 class="section-title">The NAT-Exemption Trap</h2>
-  <p class="section-thesis"><em>The number-one reason a freshly built tunnel "comes up but nothing passes." Your edge already PATs the LAN to the internet — and it happily NATs your VPN-bound traffic too, mangling it before it reaches the tunnel. You must exempt site-to-site traffic from NAT.</em></p>
+  <h2 class="section-title">The NAT-Exemption Trap (Crypto Maps)</h2>
+  <p class="section-thesis"><em>On older crypto-map VPNs this is the number-one reason a tunnel "comes up but nothing passes": VPN traffic leaves through the same outside interface as internet traffic, so PAT rewrites it first. The VTI built here avoids the problem. Traffic is routed to Tunnel0, which is not a <code>nat outside</code> interface, so it is never translated.</em></p>
 
   <div class="term-wrap">
-    <span class="term-label">IOS (R1) — deny VPN traffic from the NAT ACL</span>
-    <pre class="term"><span class="cmt"># The existing PAT rule from the NAT post uses ACL 1 for "who gets NATed".
+    <span class="term-label">IOS (R1) — only if you run a crypto map: exempt VPN traffic from NAT</span>
+    <pre class="term"><span class="cmt"># Not needed for the VTI above (harmless if present). Needed with a crypto map.
+# The existing PAT rule from the NAT post uses ACL 1 for "who gets NATed".
 # We must make it NAT internet-bound traffic but NOT site-to-site traffic.</span>
 
 <span class="pc">R1(config)#</span> <span class="out">ip access-list extended NAT-LIST</span>
@@ -309,13 +316,13 @@
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">exit</span>
 
 <span class="pc">R1(config)#</span> <span class="out">ip nat inside source list NAT-LIST interface GigabitEthernet0/0 overload</span>
-<span class="cmt"># Now traffic to 10.2.x skips NAT (goes into the tunnel untouched);
+<span class="cmt"># Now traffic to 10.2.x skips NAT (the crypto map sees it untouched);
 # everything else still PATs out to the internet normally.</span></pre>
   </div>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Order Matters, and Clear Old Translations</span>
-    <p>The <code>deny</code> (exempt) line must sit <strong>above</strong> the <code>permit … any</code> — first-match wins (the <a href="cisco-acls.html">ACL rules</a> apply here too). If the permit is first, VPN traffic gets NATed and vanishes into the tunnel mangled. And if the tunnel was already up and NATing before you fixed this, stale translations linger: run <code>clear ip nat translation *</code> after the change or you'll swear it still doesn't work. This one gotcha accounts for most "the tunnel is up but I can't ping across it" tickets.</p>
+    <p>The <code>deny</code> (exempt) line must sit <strong>above</strong> the <code>permit … any</code> — first-match wins (the <a href="cisco-acls.html">ACL rules</a> apply here too). If the permit is first, VPN traffic gets NATed and vanishes into the tunnel mangled. And if the tunnel was already up and NATing before you fixed this, stale translations linger: run <code>clear ip nat translation *</code> after the change or you'll swear it still doesn't work. On a VTI, look instead for a missing route to Tunnel0 on one of the two sides.</p>
   </div>
 
   <!-- 05 -->
@@ -332,9 +339,10 @@
 
 <span class="cmt"># 2. Phase 2 up and actually encrypting? pkts encaps/decaps should climb.</span>
 <span class="pc">R1#</span> <span class="out">show crypto ipsec sa | include pkts|peer|ident</span>
-<span class="out">   local  ident (addr/mask): (10.1.0.0/255.255.0.0)
-   remote ident (addr/mask): (10.2.0.0/255.255.0.0)
+<span class="out">   local  ident (addr/mask/prot/port): (0.0.0.0/0.0.0.0/0/0)
+   remote ident (addr/mask/prot/port): (0.0.0.0/0.0.0.0/0/0)
    #pkts encaps: 4021, #pkts decaps: 3998</span>
+<span class="cmt"># 0.0.0.0/0 both ways is correct for a VTI: routing decides, not a crypto ACL.</span>
 
 <span class="cmt"># 3. Tunnel interface up/up?</span>
 <span class="pc">R1#</span> <span class="out">show ip interface brief | include Tunnel</span>
@@ -350,7 +358,7 @@
       <tr><td>No IKEv2 SA / not READY</td><td>Phase 1 mismatch — proposal, key, or identity address. <code>debug crypto ikev2</code>.</td></tr>
       <tr><td>IKEv2 READY but no IPsec SA</td><td>Transform-set mismatch, or Tunnel0 misconfigured.</td></tr>
       <tr><td>SAs up, encaps climbs, decaps 0</td><td>Return traffic issue — the FAR side isn't sending back (its route or NAT).</td></tr>
-      <tr><td>SAs up, no pkts at all</td><td>NAT eating the traffic (section 04), or no route pointing at Tunnel0.</td></tr>
+      <tr><td>SAs up, no pkts at all</td><td>No route pointing at Tunnel0. With a crypto map, NAT eating the traffic (section 04).</td></tr>
     </tbody>
   </table>
 
@@ -383,7 +391,7 @@
       <li><strong>IPsec is two phases:</strong> IKEv2 authenticates the peers and keys the channel; ESP encrypts the data. Both sides must agree on the crypto exactly — one mismatched parameter and nothing comes up.</li>
       <li><strong>Build route-based (VTI), not crypto-map.</strong> The tunnel becomes a real <code>Tunnel0</code> interface you route over, monitor, and run OSPF across — no "interesting traffic" ACL.</li>
       <li><strong>Four crypto objects, in order:</strong> IKEv2 proposal/policy → keyring (the PSK, tied to the peer IP) → IKEv2 profile → IPsec transform-set → IPsec profile → attach to the tunnel.</li>
-      <li><strong>Exempt VPN traffic from NAT.</strong> Your edge PAT will mangle site-to-site traffic unless a <code>deny</code> line — placed <em>above</em> the permit — excludes remote-LAN destinations. This breaks nearly every first attempt.</li>
+      <li><strong>NAT exemption belongs to crypto maps.</strong> There, edge PAT mangles site-to-site traffic unless a <code>deny</code> line, placed <em>above</em> the permit, excludes the remote LAN. A VTI routes around NAT, so it needs no exemption.</li>
       <li><strong>Non-overlapping subnets are mandatory.</strong> Two sites both on 192.168.1.0/24 can't be bridged by a routed VPN. Plan the address space before the tunnel.</li>
       <li><strong>Verify layer by layer:</strong> IKEv2 SA READY → IPsec SA with climbing encaps/decaps → Tunnel0 up/up → a LAN-sourced ping. The failure is always at one identifiable layer.</li>
       <li><strong>It composes with the rest of the series.</strong> Route with OSPF, fail a backup tunnel over with IP SLA, filter it with a zone-pair — because a VTI is just another interface.</li>

@@ -219,27 +219,29 @@ add chain=ospf-redist rule="reject"</span>
   </div>
 
   <p class="section-num">02</p>
-  <h2 class="section-title">Tag για Αποτροπη Βροχων</h2>
-  <p class="section-thesis"><em>Με redistribution και στις δύο κατευθύνσεις, σήμανε routes που φεύγουν από το ένα πρωτόκολλο και απόρριψε εκείνο το tag όταν θα ξαναμπαίνανε — ακριβώς το pattern tag-and-deny του IOS, γραμμένο ως κανόνες filter.</em></p>
+  <h2 class="section-title">Σημαδι για Αποτροπη Βροχων</h2>
+  <p class="section-thesis"><em>Με redistribution και στις δύο κατευθύνσεις, σήμανε τα routes που φεύγουν από το ένα πρωτόκολλο και απόρριψε το σημάδι όταν πάνε να ξαναμπούν. Μέσα στο OSPF το σημάδι είναι tag. Το BGP δεν μεταφέρει tags, οπότε εκεί είναι community.</em></p>
   <div class="term-wrap">
-    <span class="term-label">RouterOS 7 — απορριψε το tag στο δρομο επιστροφης</span>
-    <pre class="term"><span class="cmt"># Η ενότητα 01 σφράγισε OSPF external tag 111 σε ό,τι έβαλε στο OSPF. Όπου
-# routes επιστρέφουν προς το OSPF (π.χ. από BGP), αρνήσου ό,τι έχει ήδη
-# tag 111 ώστε να μην κάνει βρόχο.</span>
+    <span class="term-label">RouterOS 7 — ιδιοι κανονες και στους ΔΥΟ routers</span>
+    <pre class="term"><span class="cmt"># OSPF->BGP: αρνήσου ό,τι έβαλε στο OSPF router redistribution (tag 111, ενότητα 01),
+# σήμανε τα υπόλοιπα με community. Τα ονόματα διαφέρουν: ΒΑΖΕΙΣ ospf-ext-tag αλλά
+# ΤΑΙΡΙΑΖΕΙΣ ospf-tag. Το «if (ospf-ext-tag==111)» γίνεται δεκτό και δεν ταιριάζει ποτέ (δοκιμασμένο).</span>
 <span class="pc">/routing filter rule</span>
-<span class="out">add chain=bgp-to-ospf rule="if (ospf-ext-tag==111) { reject }"
-add chain=bgp-to-ospf rule="accept"</span>
+<span class="out">add chain=bgp-out rule="if (ospf-tag==111) { reject }"
+add chain=bgp-out rule="append bgp-communities 65001:222; accept"</span>
+
+<span class="cmt"># BGP->OSPF: αρνήσου ό,τι ήρθε από OSPF. Πρέπει να είναι ο ΠΡΩΤΟΣ κανόνας της αλυσίδας
+# της ενότητας 01, γιατί ένα OSPF instance έχει μία output chain για όλα.</span>
+<span class="out">add chain=ospf-redist rule="if (bgp-communities includes 65001:222) { reject }" \
+    place-before=([find chain=ospf-redist]->0)</span>
+
+<span class="cmt"># Τώρα άνοιξε και τις δύο κατευθύνσεις. to-R2 = το BGP session προς τον άλλον router.</span>
+<span class="pc">/routing ospf instance</span> <span class="out">set v7 redistribute=static,connected,bgp</span>
 <span class="pc">/routing bgp connection</span>
-<span class="out">set ISP-A output.redistribute=ospf output.filter-chain=bgp-out</span>
-<span class="cmt"># (και το αντίστροφο import φιλτραρισμένο από bgp-to-ospf στο instance OSPF)</span></pre>
+<span class="out">set to-R2 output.redistribute=ospf output.filter-chain=bgp-out</span></pre>
   </div>
 
-  <figure class="ui-shot">
-    <picture><source srcset="assets/mikrotik-redistribution-bfd/ui-filters.webp" type="image/webp"><img src="assets/mikrotik-redistribution-bfd/ui-filters.png" alt="WinBox Routing Filters, καρτέλα Rule: το ospf-redist βάζει ospf-ext-type type1, metric 50, tag 111 για dst-len<=24 και μετά reject· το bgp-to-ospf κάνει reject το ospf-ext-tag==111 και μετά accept." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>Routing → <strong>Filters</strong>: οι δύο αλυσίδες δίπλα-δίπλα — το <code>ospf-redist</code> σφραγίζει tag 111 στην έξοδο, το <code>bgp-to-ospf</code> απορρίπτει το tag 111 στην επιστροφή. Το tag είναι όλη η προστασία από loop.</figcaption>
-  </figure>
-
-  <p class="wb-only">Οι μεγάλοι κανόνες κόβονται στη λίστα· διπλό κλικ σε έναν κανόνα δείχνει όλο το string.</p>
+  <p class="wb-only">Στο WinBox αυτά είναι γραμμές στο Routing → <strong>Filters</strong>, καρτέλα Rule. Σύρε τον κανόνα με το community πάνω από τους άλλους <code>ospf-redist</code>. Οι μεγάλοι κανόνες κόβονται στη λίστα· διπλό κλικ σε έναν δείχνει όλο το string.</p>
   <div class="callout defender">
     <span class="callout-label">💡 Το Administrative Distance Υπαρχει και Εδω</span>
     <p>Το RouterOS εγκαθιστά το route με το χαμηλότερο <strong>distance</strong> όταν το ίδιο prefix μαθεύεται δύο φορές (connected 0, static 1, eBGP 20, OSPF 110, iBGP 200 — καθρεφτίζοντας το IOS). Κατά τη διάρκεια αμοιβαίου redistribution το redistributed αντίγραφο μπορεί να νικήσει το native και να προκαλέσει μη βέλτιστα paths ή βρόχους. Έλεγξε με <code>/ip route print detail where dst-address=…</code> σε κάθε σύνορο, και βάλε <code>distance=</code> σε ένα route ή πρωτόκολλο όπου χρειάζεσαι να νικήσει το native path. Tag-and-reject συν ένας έλεγχος λογικής distance είναι η ασφαλής συνταγή και στις δύο πλατφόρμες.</p>
@@ -296,7 +298,7 @@ add chain=bgp-to-ospf rule="accept"</span>
     <ol>
       <li><strong>Ίδιες έννοιες με τη Cisco</strong> — το redistribution κολλά πρωτόκολλα και ρισκάρει βρόχους· το BFD δίνει failover σε χιλιοστά. Μόνο το syntax filter-chain διαφέρει.</li>
       <li><strong>Το redistribution είναι ένα toggle ανά πρωτόκολλο συν μία output filter chain</strong> — βάλε και τα δύο· η αλυσίδα (που καταλήγει σε <code>reject</code>) είναι υποχρεωτική, αλλιώς κάνεις leak τα πάντα.</li>
-      <li><strong>Tag στην έξοδο, reject το tag στην επιστροφή</strong> — το pattern αποτροπής βρόχων του IOS ως κανόνες <code>/routing filter</code>.</li>
+      <li><strong>Σημάδι στην έξοδο, reject το σημάδι στην επιστροφή</strong> — tag μέσα στο OSPF, community μέσα στο BGP. Το βάζεις ως <code>ospf-ext-tag</code>, το ταιριάζεις ως <code>ospf-tag</code>.</li>
       <li><strong>Το administrative distance ισχυει</strong> — έλεγξε σε κάθε σύνορο και βάλε <code>distance=</code> ώστε να νικά το native route.</li>
       <li><strong>Το BFD χρειάζεται και τα δύο άκρα</strong> και ανήκει σε καθαρά ενσύρματα links — χρονόμετρα κάτω από ένα δευτερόλεπτο κάνουν flap σε wireless/συμφορημένα paths.</li>
       <li><strong>Το μενού BFD άλλαξε στα 7.x</strong> — επαλήθευσε το ακριβές path στη δική σου τρέχουσα έκδοση, μην κάνεις paste τυφλά.</li>

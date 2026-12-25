@@ -234,7 +234,7 @@ address pool: 10.10.20.10-10.10.20.254
 select certificate: none
 ip address of smtp server: 0.0.0.0
 dns servers: 10.10.20.1
-dns name: wifi.hotel.local
+dns name: wifi.hotel.internal
 name of local user: (skip — we use vouchers)</span>
 
 <span class="cmt"># What it created, in one place:</span>
@@ -251,8 +251,8 @@ name of local user: (skip — we use vouchers)</span>
   <p class="wb-only">In WinBox the same wizard is the <strong>Hotspot Setup</strong> button on the Servers tab — it asks the identical questions. Run it on the guest VLAN interface, never on a bridge that also carries staff.</p>
 
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Gotcha — The DNS Name Is Not Optional, and Keep It <code>.local</code>-ish</span>
-    <p>The <code>dns name</code> (here <code>wifi.hotel.local</code>) is the hostname the portal answers on — guests are redirected to <code>http://wifi.hotel.local/login</code>. Pick something that clearly isn't a real public domain, and <strong>never</strong> use your actual website's name (the portal would shadow it for every connected guest). It also must resolve <em>only</em> inside the hotspot — the wizard's built-in DNS handles that. If you later add HTTPS to the portal, this name must match the certificate (see the HTTPS gotcha in section 06).</p>
+    <span class="callout-label">⚠ Gotcha — The DNS Name Is Not Optional, and <code>.local</code> Is a Trap</span>
+    <p>The <code>dns name</code> (here <code>wifi.hotel.internal</code>) is the hostname the portal answers on — guests are redirected to <code>http://wifi.hotel.internal/login</code>. Use <code>.internal</code>, which is reserved for private names. Avoid <code>.local</code>: phones and Macs look it up with multicast DNS instead of asking the router, so the portal may not open. And <strong>never</strong> use your actual website's name (the portal would shadow it for every connected guest). It also must resolve <em>only</em> inside the hotspot — the wizard's built-in DNS handles that. If you later add HTTPS to the portal, this name must match the certificate, so you'll need a subdomain you own (see the HTTPS gotcha in section 06).</p>
   </div>
 
   <!-- 02 -->
@@ -330,23 +330,29 @@ name of local user: (skip — we use vouchers)</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/radius add service=hotspot address=127.0.0.1 secret=hotspot-secret</span>
 
 <span class="cmt"># A profile that shapes every voucher user, then a batch of 50 codes</span>
-<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager profile add name=guest-1day validity=1d</span>
-<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager user create-and-activate-profile=guest-1day \
-    count=50 name-length=6 shared-users=1</span>
+<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager profile add name=guest-1day validity=1d starts-when=first-auth</span>
+<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager user add-batch-users number-of-users=50 \
+    username-length=6 password-length=6</span>
+
+<span class="cmt"># Give the profile to every user that has none yet (that's the new batch)</span>
+<span class="pc">[admin@GW] &gt;</span> <span class="out">:foreach u in=[/user-manager user find] do={
+    :local n [/user-manager user get $u name]
+    :if ([:len [/user-manager user-profile find where user=$n]] = 0) do={
+        /user-manager user-profile add user=$n profile=guest-1day } }</span>
 
 <span class="cmt"># Print the batch to hand to reception:</span>
-<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager user print where profile=guest-1day</span>
-<span class="out"> #  NAME    PASSWORD   PROFILE
- 0  a7f3k9  a7f3k9     guest-1day
- 1  m2x8qp  m2x8qp     guest-1day
+<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager user print proplist=name,password</span>
+<span class="out"> #  NAME    PASSWORD
+ 0  a7f3k9  t4w8zn
+ 1  m2x8qp  k9c3hd
  …</span></pre>
   </div>
 
   <p class="wb-only">User Manager stays as CLI in this view: it ships as a separate package that the lab CHR doesn't have installed, so there's no honest screenshot of it here. With the package installed it appears as its own <strong>User Manager</strong> menu in WinBox — Routers, Profiles and Users map one-to-one onto the commands above — and the hotspot side is the <em>RADIUS</em> tab of the server profile plus an entry under <strong>RADIUS</strong> in the main menu.</p>
 
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Gotcha — "Validity" Starts on First Login, Not on Creation</span>
-    <p>A common panic: "I made 50 one-day codes last month, are they all expired?" No — with User Manager v5, a voucher's <code>validity</code> countdown begins the moment it's <strong>first used</strong>, not when it's generated. So a stack of unused codes at reception stays good indefinitely; only handed-out ones burn down. Confirm the intended behaviour with a test code before a busy weekend — the difference between "validity" and "session-timeout" trips up everyone the first time, and getting it wrong means either codes that die on the shelf or codes that never expire.</p>
+    <span class="callout-label">⚠ Gotcha — "Validity" Starts on First Login, If You Say So</span>
+    <p>A common panic: "I made 50 one-day codes last month, are they all expired?" Not with <code>starts-when=first-auth</code> on the profile, as above: the <code>validity</code> countdown then begins the moment a voucher is <strong>first used</strong>. The default is <code>assigned</code>, which starts it when the profile is given to the user, so without that setting the whole batch really would expire on the shelf. So a stack of unused codes at reception stays good indefinitely; only handed-out ones burn down. Confirm the intended behaviour with a test code before a busy weekend — the difference between "validity" and "session-timeout" trips up everyone the first time, and getting it wrong means either codes that die on the shelf or codes that never expire.</p>
   </div>
 
   <!-- 04 -->

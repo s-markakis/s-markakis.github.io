@@ -523,8 +523,17 @@
     <span class="term-label">RouterOS — NAT, connection marking, and MSS clamp</span>
     <pre class="term"><span class="pc">[admin@edge] ></span> <span class="out">/ip firewall nat add chain=srcnat out-interface=ether1-starlink action=masquerade</span>
 <span class="out">/ip firewall nat add chain=srcnat out-interface=ether2-lte action=masquerade</span>
-<span class="out">/ip firewall mangle add chain=prerouting in-interface-list=WAN \</span>
-<span class="out">    connection-mark=no-mark action=mark-connection new-connection-mark=from-wan</span>
+
+<span class="cmt"># Nothing comes in through Starlink's CGNAT, but the LTE side can have a public IP.
+# A connection to the router that arrives there must be answered there, even while
+# Starlink is the default route: mark it, then route the mark.</span>
+<span class="out">/routing table add name=via-lte fib</span>
+<span class="out">/ip route add dst-address=0.0.0.0/0 gateway=192.168.8.1 routing-table=via-lte</span>
+<span class="out">/ip firewall mangle add chain=input in-interface=ether2-lte connection-state=new \</span>
+<span class="out">    action=mark-connection new-connection-mark=from-lte</span>
+<span class="out">/ip firewall mangle add chain=output connection-mark=from-lte \</span>
+<span class="out">    action=mark-routing new-routing-mark=via-lte</span>
+
 <span class="out">/ip firewall mangle add chain=forward protocol=tcp tcp-flags=syn \</span>
 <span class="out">    action=change-mss new-mss=clamp-to-pmtu out-interface-list=WAN</span>
 <span class="cmt"># MSS clamping prevents stalled TCP sessions on links that can't carry</span>

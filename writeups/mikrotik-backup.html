@@ -222,8 +222,8 @@
     <ul class="prereqs-list">
       <li>RouterOS v7.x — backup syntax is consistent across v7</li>
       <li>For automated email backup: SMTP configured (see Scripting tutorial)</li>
-      <li>For Netinstall: a Windows PC, an Ethernet cable, and the RouterOS .npk package for your board</li>
-      <li>For FTP backup: an FTP server on your LAN (optional)</li>
+      <li>For Netinstall: a Windows PC (or a Linux one with <code>netinstall-cli</code>), an Ethernet cable, and the RouterOS .npk package for your board</li>
+      <li>For server backup: any machine with SSH/SFTP on your LAN (optional)</li>
     </ul>
   </div>
 
@@ -255,7 +255,7 @@
     </tbody>
   </table>
 
-  <p>The correct backup strategy is <strong>both</strong>: a nightly export emailed offsite (readable, portable, auditable) and a weekly binary backup saved locally or to FTP (complete state including credentials).</p>
+  <p>The correct backup strategy is <strong>both</strong>: a nightly export emailed offsite (readable, portable, auditable) and a weekly binary backup saved locally or to a server over SFTP (complete state including credentials).</p>
 
   <!-- 02 -->
   <p class="section-num">02</p>
@@ -305,8 +305,9 @@
 <span class="out">Opening script file Hotel-01-backup.rsc</span>
 <span class="out">Script file loaded and executed successfully</span>
 <span class="cmt"># The .rsc file is executed as a script — each line is a CLI command.
-# Any command that fails (e.g. duplicate entry) prints an error but
-# continues executing — it won't stop at the first failure.</span>
+# It STOPS at the first line that fails (e.g. a duplicate entry). Everything
+# before that line stays applied, so you're left with half a config. Read the
+# error, fix the line, and prefer Method C on a clean router.</span>
 
 <span class="cmt"># Method B: paste into terminal (for small configs or partial restore)
 # Open the .rsc file in a text editor, copy all lines,
@@ -360,45 +361,36 @@
 
   <!-- 04 -->
   <p class="section-num">04</p>
-  <h2 class="section-title">Automated Backup to FTP and USB</h2>
+  <h2 class="section-title">Automated Backup to SFTP and USB</h2>
   <p class="section-thesis"><em>Local backups protect against config mistakes. Offsite backups protect against hardware failure. Run both on a schedule.</em></p>
 
-  <h3 class="sub">Auto-Backup to FTP</h3>
+  <h3 class="sub">Auto-Backup to SFTP</h3>
 
   <div class="term-wrap vt-keep">
-    <span class="term-label">RouterOS — scheduled backup to FTP server</span>
-    <pre class="term"><span class="cmt"># Script name: ftp-backup
+    <span class="term-label">RouterOS — scheduled backup to a server over SFTP</span>
+    <pre class="term"><span class="cmt"># Script name: sftp-backup
 # Run nightly at 03:00</span>
 <span class="out">:local hostname [/system identity get name]</span>
 <span class="out">:local date [/system clock get date]</span>
-<span class="out">:local filename ($hostname . "-" . $date)</span>
+<span class="cmt"># Last digit of the day: ten local names, 0-9, overwritten in turn. Nothing to
+# clean up, and the flash can't fill.</span>
+<span class="out">:local filename ($hostname . "-" . [:pick $date 9 10])</span>
 
 <span class="cmt"># Create both backup types</span>
 <span class="out">/export file=$filename</span>
-<span class="out">/system backup save name=$filename</span>
+<span class="out">/system backup save name=$filename encryption=aes-sha256 password="********"</span>
+<span class="out">:delay 2s</span>
 
-<span class="cmt"># Upload .rsc to FTP server</span>
+<span class="cmt"># Upload .rsc over SFTP. Plain FTP sends the login and the config in the clear.</span>
 <span class="out">:do {</span>
-<span class="out">    /tool fetch \</span>
-<span class="out">        address=192.168.20.100 \</span>
+<span class="out">    /tool fetch upload=yes \</span>
+<span class="out">        url=("sftp://192.168.20.100/" . $hostname . "-" . $date . ".rsc") \</span>
 <span class="out">        src-path=($filename . ".rsc") \</span>
-<span class="out">        dst-path=("/" . $hostname . "/" . $filename . ".rsc") \</span>
 <span class="out">        user=backupuser \</span>
-<span class="out">        password=ftppassword \</span>
-<span class="out">        upload=yes \</span>
-<span class="out">        mode=ftp</span>
-<span class="out">    :log info ("FTP backup uploaded: " . $filename)</span>
+<span class="out">        password="********"</span>
+<span class="out">    :log info ("SFTP backup uploaded: " . $filename)</span>
 <span class="out">} on-error={</span>
-<span class="out">    :log warning ("FTP backup FAILED: " . $filename)</span>
-<span class="out">}</span>
-
-<span class="cmt"># Clean up old local files — keep last 7</span>
-<span class="out">:local rscFiles [/file find where name~($hostname) \</span>
-<span class="out">    and name~".rsc"]</span>
-<span class="out">:while ([:len $rscFiles] > 7) do={</span>
-<span class="out">    /file remove ($rscFiles->0)</span>
-<span class="out">    :set rscFiles [/file find where name~($hostname) \</span>
-<span class="out">        and name~".rsc"]</span>
+<span class="out">    :log warning ("SFTP backup FAILED: " . $filename)</span>
 <span class="out">}</span></pre>
   </div>
 
@@ -430,7 +422,7 @@
   <h2 class="section-title">Netinstall — Recovering a Bricked Router</h2>
   <p class="section-thesis"><em>When RouterOS won't boot, Netinstall reinstalls the OS over Ethernet from a Windows PC. Fifteen minutes from brick to working router.</em></p>
 
-  <p>Netinstall is a Windows utility that boots a MikroTik device into a special network bootstrap mode and writes a fresh RouterOS installation directly to its flash. It works on completely unresponsive routers — no RouterOS running, no Winbox access, no SSH. As long as the hardware isn't physically damaged, Netinstall can recover it.</p>
+  <p>Netinstall is a MikroTik utility (a Windows program, plus <code>netinstall-cli</code> for Linux) that boots a MikroTik device into a special network bootstrap mode and writes a fresh RouterOS installation directly to its flash. It works on completely unresponsive routers — no RouterOS running, no Winbox access, no SSH. As long as the hardware isn't physically damaged, Netinstall can recover it.</p>
 
   <div class="diagram-wrap">
     <svg viewBox="0 0 720 130" xmlns="http://www.w3.org/2000/svg">
@@ -476,7 +468,7 @@
 
   <div class="netinstall-step">
     <span class="ns-num">1</span>
-    <p><strong>Download Netinstall</strong> from <a href="https://mikrotik.com/download" target="_blank">mikrotik.com/download</a> — Windows only. Also download the RouterOS <code>.npk</code> package for your board architecture (ARM, MIPSBE, x86, etc.). Check your board's architecture in <code>/system resource print</code> before it bricks, or look it up on the MikroTik wiki by model name.</p>
+    <p><strong>Download Netinstall</strong> from <a href="https://mikrotik.com/download" target="_blank">mikrotik.com/download</a> — these steps use the Windows version. Also download the RouterOS <code>.npk</code> package for your board architecture (ARM, MIPSBE, x86, etc.). Check your board's architecture in <code>/system resource print</code> before it bricks, or look it up on the MikroTik wiki by model name.</p>
   </div>
 
   <div class="netinstall-step">
@@ -528,7 +520,7 @@
 
   <div class="callout defender">
     <span class="callout-label">🛡 Operator's View — Backup Strategy for Production</span>
-    <p><strong>The 3-2-1 rule for router configs.</strong> Three copies: the live router, a local backup on your NAS or FTP server, and one offsite (email or cloud). Two formats: <code>.rsc</code> export and binary <code>.backup</code>. One offsite location. If you only have a local backup and the router room floods or burns, you have nothing. Email is the simplest offsite — a nightly <code>.rsc</code> in your inbox means you can restore from anywhere with just a laptop.</p>
+    <p><strong>The 3-2-1 rule for router configs.</strong> Three copies: the live router, a local backup on your NAS or backup server, and one offsite (email or cloud). Two formats: <code>.rsc</code> export and binary <code>.backup</code>. One offsite location. If you only have a local backup and the router room floods or burns, you have nothing. Email is the simplest offsite — a nightly <code>.rsc</code> in your inbox means you can restore from anywhere with just a laptop.</p>
     <p><strong>Version the export in git.</strong> Because <code>.rsc</code> is plain text, it's perfect for git. <code>git diff</code> between two exports shows you exactly what changed between Monday and Friday — which firewall rules were added, which IPs changed, which VLANs were modified. For a property managed by multiple people, this audit trail is invaluable. Even a private GitHub repo with a nightly commit script is enough.</p>
     <p><strong>Keep a Netinstall USB stick at every site.</strong> A USB stick with the Netinstall executable and the correct RouterOS <code>.npk</code> for each site's hardware model means any staff member can hand it to a technician and recovery can begin without waiting for downloads. Label it with the board model and the last tested RouterOS version.</p>
     <p><strong>Test your restore procedure before you need it.</strong> Once per year, take a spare router (or a CHR VM), do a clean Netinstall, restore from your latest backup, and verify everything works. The backup that has never been tested is not a backup — it's a hope.</p>

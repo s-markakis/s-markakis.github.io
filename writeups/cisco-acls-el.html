@@ -285,10 +285,10 @@
     <pre class="term"><span class="cmt"># Named extended ACL — χρησιμοποίησε ονόματα για ό,τι είναι μόνιμο</span>
 <span class="pc">R1(config)#</span> <span class="out">ip access-list extended GUEST-IN</span>
 
-<span class="cmt"># Επίτρεψε DNS και web προς το internet, κλείσε τα πάντα προς το LAN</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit udp 192.168.20.0 0.0.0.255 any eq 53</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit tcp 192.168.20.0 0.0.0.255 any eq 443</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit tcp 192.168.20.0 0.0.0.255 any eq 80</span>
+<span class="cmt"># Τι χρειάζονται οι guest από αυτόν τον router: διεύθυνση και DNS</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit udp any eq bootpc any eq bootps</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit udp 192.168.20.0 0.0.0.255 host 192.168.20.1 eq 53</span>
+<span class="cmt"># Τα εσωτερικά δίκτυα ΠΡΙΝ από κάθε πλατύ permit, μετά το internet</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">deny   ip  192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">deny   ip  192.168.20.0 0.0.0.255 192.168.99.0 0.0.0.255</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit ip  192.168.20.0 0.0.0.255 any</span>
@@ -301,8 +301,8 @@
   </div>
 
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Παγιδα — Η Σειρα ΕΙΝΑΙ Πολιτικη: Permits Πριν το Deny που θα Χτυπουσαν</span>
-    <p>Κερδίζει το πρώτο ταίριασμα, οπότε η <em>θέση</em> ενός κανόνα είναι μέρος της πολιτικής. Στο <code>GUEST-IN</code>, τα permit web/DNS κάθονται πάνω από τα deny του LAN — αντάλλαξέ τα και οι guest χάνουν DNS αν ο DNS server σου ζει στο εύρος του LAN. Όταν ένα ACL φέρεται παράξενα, διάβασέ το από πάνω προς τα κάτω όπως θα το έκανε το πακέτο: το <code>show access-lists</code> δείχνει μετρητές match ανά γραμμή, και η γραμμή που απορροφά τα hits είναι εκεί που πραγματικά προσγειώνεται η κίνησή σου — συχνά όχι η γραμμή που νόμιζες.</p>
+    <span class="callout-label">⚠ Παγιδα — Η Σειρα ΕΙΝΑΙ Πολιτικη: Τα Εσωτερικα Deny Πριν το Πλατυ Permit</span>
+    <p>Κερδίζει το πρώτο ταίριασμα, οπότε η <em>θέση</em> ενός κανόνα είναι μέρος της πολιτικής. Στο <code>GUEST-IN</code>, τα deny για LAN και management κάθονται πάνω από κάθε permit που λέει <code>any</code>. Αν βάλεις πρώτο το <code>permit tcp … any eq 443</code>, το <em>any</em> περιλαμβάνει και το LAN σου: οι guest ανοίγουν τις σελίδες του NAS, του NVR και των switch. Αν οι guest πρέπει να χρησιμοποιούν DNS server μέσα στο LAN, επίτρεψε μόνο εκείνον τον host στη θύρα 53 πάνω από τα deny. Όταν ένα ACL φέρεται παράξενα, διάβασέ το από πάνω προς τα κάτω όπως θα το έκανε το πακέτο: το <code>show access-lists</code> δείχνει μετρητές match ανά γραμμή, και η γραμμή που απορροφά τα hits είναι εκεί που πραγματικά προσγειώνεται η κίνησή σου — συχνά όχι η γραμμή που νόμιζες.</p>
   </div>
 
   <div class="callout defender">
@@ -320,17 +320,18 @@
     <pre class="term"><span class="cmt"># Οι γραμμές είναι αριθμημένες 10, 20, 30... — τα κενά είναι για εισαγωγές</span>
 <span class="pc">R1#</span> <span class="out">show access-lists GUEST-IN</span>
 <span class="out">Extended IP access list GUEST-IN
-    10 permit udp 192.168.20.0 0.0.0.255 any eq domain
-    20 permit tcp 192.168.20.0 0.0.0.255 any eq 443
-    30 permit tcp 192.168.20.0 0.0.0.255 any eq www
-    40 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255</span>
+    10 permit udp any eq bootpc any eq bootps
+    20 permit udp 192.168.20.0 0.0.0.255 host 192.168.20.1 eq domain
+    30 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255
+    40 deny ip 192.168.20.0 0.0.0.255 192.168.99.0 0.0.0.255
+    50 permit ip 192.168.20.0 0.0.0.255 any</span>
 
 <span class="cmt"># Εισάγαγε έναν νέο κανόνα ΑΝΑΜΕΣΑ στο 10 και το 20 — δώσ' του sequence 15</span>
 <span class="pc">R1(config)#</span> <span class="out">ip access-list extended GUEST-IN</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">15 permit udp 192.168.20.0 0.0.0.255 any eq 123</span>   <span class="cmt"># NTP</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">15 permit udp 192.168.20.0 0.0.0.255 host 192.168.20.1 eq 123</span>   <span class="cmt"># NTP</span>
 
 <span class="cmt"># Διάγραψε μία γραμμή με τον αριθμό ακολουθίας της — οι υπόλοιπες μένουν ανέγγιχτες</span>
-<span class="pc">R1(config-ext-nacl)#</span> <span class="out">no 30</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">no 15</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">exit</span>
 
 <span class="cmt"># Τελείωσαν τα κενά; Επαρίθμησε ξανά: ξεκίνα στο 10, βήμα 10</span>
@@ -396,9 +397,9 @@
 <span class="cmt"># 3. Διάβασε ποια γραμμή κουνήθηκε</span>
 <span class="pc">R1#</span> <span class="out">show access-lists GUEST-IN</span>
 <span class="out">    ...
-    40 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 (17 matches)</span>
-<span class="cmt"># 17 νέα matches στη γραμμή 40 — η κίνηση τρώγεται από το deny του LAN.
-# Η απόφαση είναι τώρα ενημερωμένη: εισάγαγε permit πάνω από το 40, ή επιβεβαίωσε ότι είναι πολιτική.</span></pre>
+    30 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 (17 matches)</span>
+<span class="cmt"># 17 νέα matches στη γραμμή 30 — η κίνηση τρώγεται από το deny του LAN.
+# Η απόφαση είναι τώρα ενημερωμένη: εισάγαγε permit πάνω από το 30, ή επιβεβαίωσε ότι είναι πολιτική.</span></pre>
   </div>
 
   <!-- 08 -->

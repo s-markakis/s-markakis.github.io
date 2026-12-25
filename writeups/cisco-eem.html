@@ -202,8 +202,8 @@
 <span class="cmt"># ACTIONS: numbered so they run in order</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 1.0 syslog msg "EEM: Gi0/1 went down — investigate"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 2.0 cli command "enable"</span>
-<span class="pc">R1(config-applet)#</span> <span class="out">action 3.0 cli command "show interface GigabitEthernet0/1" </span>
-<span class="pc">R1(config-applet)#</span> <span class="out">action 4.0 syslog msg "EEM: captured interface state to buffer"</span>
+<span class="pc">R1(config-applet)#</span> <span class="out">action 3.0 cli command "show interface GigabitEthernet0/1 | append flash:linkdown.txt"</span>
+<span class="pc">R1(config-applet)#</span> <span class="out">action 4.0 syslog msg "EEM: interface state saved to flash:linkdown.txt"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">end</span>
 
 <span class="cmt"># Confirm it's registered and watch its run count</span>
@@ -213,7 +213,7 @@
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Applets Run Non-Interactively; Start with "enable"</span>
-    <p>EEM CLI actions execute as if typed at a fresh session, so they begin in <strong>user EXEC</strong> — if an action needs privileged or config mode, the applet must walk itself there: <code>action ... cli command "enable"</code>, then <code>"configure terminal"</code>, then the real commands. And there's no human to answer prompts: any command that asks a question will hang unless you either avoid the interactive form or add <code>action ... cli command "..." pattern "confirm"</code> to auto-answer. Test every applet on lab gear — an applet that loops or mis-fires on production is a self-inflicted outage.</p>
+    <p>EEM CLI actions execute as if typed at a fresh session, so they begin in <strong>user EXEC</strong> — if an action needs privileged or config mode, the applet must walk itself there: <code>action ... cli command "enable"</code>, then <code>"configure terminal"</code>, then the real commands. And there's no human to answer prompts: any command that asks a question will hang unless you either avoid the interactive form or add <code>action ... cli command "..." pattern "confirm"</code> to auto-answer. Two more traps: an applet is killed after <strong>20 seconds</strong> unless the event line sets a longer <code>maxrun</code>, and with AAA command authorization its commands are refused unless you create it with <code>event manager applet NAME authorization bypass</code>. Test every applet on lab gear — an applet that loops or mis-fires on production is a self-inflicted outage.</p>
   </div>
 
   <!-- 02 -->
@@ -224,12 +224,13 @@
   <div class="term-wrap">
     <span class="term-label">IOS — recover a psecure-violation err-disable</span>
     <pre class="term"><span class="pc">R1(config)#</span> <span class="out">event manager applet PSECURE-RECOVER</span>
-<span class="pc">R1(config-applet)#</span> <span class="out">event syslog pattern "PSECURE_VIOLATION.*Gi0/5"</span>
+<span class="pc">R1(config-applet)#</span> <span class="out">event syslog pattern "PSECURE_VIOLATION.*GigabitEthernet0/5" maxrun 120</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 1.0 syslog msg "EEM: Gi0/5 err-disabled — recovering in 60s"</span>
+<span class="cmt"># maxrun 120 above: the default is 20 s, and "wait 60" would be cut short</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 2.0 wait 60</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 3.0 cli command "enable"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 4.0 cli command "configure terminal"</span>
-<span class="pc">R1(config-applet)#</span> <span class="out">action 5.0 cli command "interface Gi0/5"</span>
+<span class="pc">R1(config-applet)#</span> <span class="out">action 5.0 cli command "interface GigabitEthernet0/5"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 6.0 cli command "shutdown"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 7.0 cli command "no shutdown"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 8.0 syslog msg "EEM: Gi0/5 recovered"</span>
@@ -241,20 +242,20 @@
   <!-- 03 -->
   <p class="section-num">03</p>
   <h2 class="section-title">Use Case — Snapshot Config on Every Change</h2>
-  <p class="section-thesis"><em>An audit trail for free: whenever anyone saves or alters the config, EEM archives a copy off-box and logs who did it. Pairs with the archive feature from the backup post.</em></p>
+  <p class="section-thesis"><em>An audit trail for free: whenever anyone alters the config, EEM takes a versioned snapshot. The syslog line that fires it already says who did it, and your backup server collects the files.</em></p>
 
   <div class="term-wrap">
     <span class="term-label">IOS — back up when the config is changed</span>
     <pre class="term"><span class="pc">R1(config)#</span> <span class="out">event manager applet CONFIG-BACKUP</span>
 <span class="cmt"># Fires on the "configured from console/vty" syslog IOS emits on a change</span>
-<span class="pc">R1(config-applet)#</span> <span class="out">event syslog pattern "SYS-5-CONFIG_I"</span>
+<span class="pc">R1(config-applet)#</span> <span class="out">event syslog pattern "SYS-5-CONFIG_I" maxrun 60</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 1.0 cli command "enable"</span>
-<span class="pc">R1(config-applet)#</span> <span class="out">action 2.0 cli command "copy running-config scp://backup@192.168.1.50/R1-$_event_pub_sec.cfg" pattern "assword"</span>
-<span class="pc">R1(config-applet)#</span> <span class="out">action 3.0 cli command "BackupPass123"</span>
-<span class="pc">R1(config-applet)#</span> <span class="out">action 4.0 syslog msg "EEM: config changed — off-box backup taken"</span>
+<span class="pc">R1(config-applet)#</span> <span class="out">action 2.0 cli command "archive config"</span>
+<span class="pc">R1(config-applet)#</span> <span class="out">action 3.0 syslog msg "EEM: config changed — snapshot taken"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">end</span>
-<span class="cmt"># $_event_pub_sec is a built-in EEM variable (event timestamp) — handy for
-# unique filenames. "pattern" auto-answers the password prompt.</span></pre>
+<span class="cmt"># Needs "archive / path flash:/archive/R1-config" from the backup post.
+# Don't script an scp copy with its password here: anyone who can read the
+# config reads the password. Let the backup server fetch the files over SSH.</span></pre>
   </div>
 
   <div class="callout defender">
@@ -288,7 +289,7 @@
 
   <div class="term-wrap">
     <span class="term-label">IOS — a nightly and an interval applet</span>
-    <pre class="term"><span class="cmt"># Cron-style: every day at 02:30, save + back up</span>
+    <pre class="term"><span class="cmt"># Cron-style: every day at 02:30, save the config</span>
 <span class="pc">R1(config)#</span> <span class="out">event manager applet NIGHTLY-SAVE</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">event timer cron cron-entry "30 2 * * *"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 1.0 cli command "enable"</span>
@@ -301,6 +302,7 @@
 <span class="pc">R1(config-applet)#</span> <span class="out">event timer watchdog time 300</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 1.0 cli command "enable"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">action 2.0 cli command "show processes cpu | include CPU utilization"</span>
+<span class="pc">R1(config-applet)#</span> <span class="out">action 3.0 syslog msg "$_cli_result"</span>
 <span class="pc">R1(config-applet)#</span> <span class="out">end</span></pre>
   </div>
 
@@ -327,7 +329,7 @@
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Beware the Feedback Loop</span>
-    <p>The classic EEM footgun: an applet whose <em>actions</em> generate the <em>event</em> that triggers it. An applet that reacts to <code>SYS-5-CONFIG_I</code> (a config change) and then makes a config change will retrigger itself, potentially in a tight loop that pegs the CPU. Guard against it: use <code>action ... cli</code> commands that don't emit the watched pattern, add a <code>maxrun</code> limit (<code>event manager applet X ... maxrun 30</code>) so an applet can't run forever, and rate-limit with <code>ratelimit</code>. Always test with <code>event manager run</code> and watch <code>show event manager history</code> before trusting an applet on production.</p>
+    <p>The classic EEM footgun: an applet whose <em>actions</em> generate the <em>event</em> that triggers it. An applet that reacts to <code>SYS-5-CONFIG_I</code> (a config change) and then makes a config change will retrigger itself, potentially in a tight loop that pegs the CPU. Guard against it: use <code>action ... cli</code> commands that don't emit the watched pattern, add a <code>maxrun</code> limit (<code>event syslog pattern "..." maxrun 30</code>) so an applet can't run forever, and rate-limit with <code>ratelimit</code>. Always test with <code>event manager run</code> and watch <code>show event manager history</code> before trusting an applet on production.</p>
   </div>
 
   <!-- 07 -->

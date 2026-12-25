@@ -225,7 +225,7 @@
 <span class="pc">R1(config-std-nacl)#</span> <span class="out">deny any log</span>
 <span class="pc">R1(config-std-nacl)#</span> <span class="out">exit</span>
 
-<span class="pc">R1(config)#</span> <span class="out">line vty 0 4</span>
+<span class="pc">R1(config)#</span> <span class="out">line vty 0 15</span>                   <span class="cmt"># ALL lines, not only 0-4</span>
 <span class="pc">R1(config-line)#</span> <span class="out">transport input ssh</span>          <span class="cmt"># NO telnet, ever</span>
 <span class="pc">R1(config-line)#</span> <span class="out">access-class MGMT-ONLY in</span>     <span class="cmt"># only from mgmt subnet</span>
 <span class="pc">R1(config-line)#</span> <span class="out">login local</span>                  <span class="cmt"># or AAA</span>
@@ -252,6 +252,7 @@
 <span class="pc">R1(config)#</span> <span class="out">no ip finger</span>
 <span class="pc">R1(config)#</span> <span class="out">no ip bootp server</span>
 <span class="pc">R1(config)#</span> <span class="out">no service config</span>
+<span class="pc">R1(config)#</span> <span class="out">no vstack</span>                      <span class="cmt"># Smart Install (TCP 4786), Catalyst switches</span>
 <span class="pc">R1(config)#</span> <span class="out">no cdp run</span>                     <span class="cmt"># or at least disable on WAN/edge ports</span>
 
 <span class="cmt"># Per-interface, on anything facing users/untrusted:</span>
@@ -277,7 +278,11 @@
     <pre class="term"><span class="cmt"># SNMP: v3 auth+priv, restricted to the NMS by ACL. NO v2c communities.</span>
 <span class="pc">R1(config)#</span> <span class="out">no snmp-server community public</span>    <span class="cmt"># nuke any defaults first</span>
 <span class="pc">R1(config)#</span> <span class="out">no snmp-server community private</span>
-<span class="pc">R1(config)#</span> <span class="out">snmp-server group MON v3 priv read MON-VIEW</span>
+<span class="pc">R1(config)#</span> <span class="out">ip access-list standard SNMP-NMS</span>
+<span class="pc">R1(config-std-nacl)#</span> <span class="out">permit host 192.168.99.20</span>   <span class="cmt"># the monitoring server</span>
+<span class="pc">R1(config-std-nacl)#</span> <span class="out">exit</span>
+<span class="pc">R1(config)#</span> <span class="out">snmp-server view MON-VIEW iso included</span>
+<span class="pc">R1(config)#</span> <span class="out">snmp-server group MON v3 priv read MON-VIEW access SNMP-NMS</span>
 <span class="pc">R1(config)#</span> <span class="out">snmp-server user nms MON v3 auth sha AuthPass123 priv aes 128 PrivPass123</span>
 
 <span class="cmt"># AAA for admin logins, with LOCAL fallback (don't strand yourself)</span>
@@ -299,14 +304,27 @@
 <span class="pc">R1(config)#</span> <span class="out">ip access-list extended CPP-MGMT</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit tcp 192.168.99.0 0.0.0.255 any eq 22</span>
 <span class="pc">R1(config-ext-nacl)#</span> <span class="out">exit</span>
+<span class="cmt"># Everyone else's SSH/telnet/SNMP attempts, and ping</span>
+<span class="pc">R1(config)#</span> <span class="out">ip access-list extended CPP-NOISE</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">deny   ip 192.168.99.0 0.0.0.255 any</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit tcp any any range 22 23</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit udp any any eq snmp</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit icmp any any</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">exit</span>
 <span class="pc">R1(config)#</span> <span class="out">class-map CPP-MGMT</span>
 <span class="pc">R1(config-cmap)#</span> <span class="out">match access-group name CPP-MGMT</span>
+<span class="pc">R1(config)#</span> <span class="out">class-map CPP-NOISE</span>
+<span class="pc">R1(config-cmap)#</span> <span class="out">match access-group name CPP-NOISE</span>
 <span class="pc">R1(config-cmap)#</span> <span class="out">exit</span>
 
 <span class="pc">R1(config)#</span> <span class="out">policy-map CONTROL-PLANE-POLICY</span>
 <span class="pc">R1(config-pmap)#</span> <span class="out">class CPP-MGMT</span>
+<span class="cmt"># Admins: counted, never dropped</span>
+<span class="pc">R1(config-pmap-c)#</span> <span class="out">police 512000 conform-action transmit exceed-action transmit</span>
+<span class="pc">R1(config-pmap)#</span> <span class="out">class CPP-NOISE</span>
 <span class="pc">R1(config-pmap-c)#</span> <span class="out">police 64000 conform-action transmit exceed-action drop</span>
 <span class="pc">R1(config-pmap-c)#</span> <span class="out">exit</span>
+<span class="cmt"># class-default is left alone: routing, ARP and the rest pass untouched</span>
 
 <span class="cmt"># Attach to the control plane itself</span>
 <span class="pc">R1(config)#</span> <span class="out">control-plane</span>

@@ -236,7 +236,7 @@ address pool: 10.10.20.10-10.10.20.254
 select certificate: none
 ip address of smtp server: 0.0.0.0
 dns servers: 10.10.20.1
-dns name: wifi.hotel.local
+dns name: wifi.hotel.internal
 name of local user: (skip — we use vouchers)</span>
 
 <span class="cmt"># Τι δημιούργησε, σε ένα σημείο:</span>
@@ -253,8 +253,8 @@ name of local user: (skip — we use vouchers)</span>
   <p class="wb-only">Στο WinBox ο ίδιος wizard είναι το κουμπί <strong>Hotspot Setup</strong> στην καρτέλα Servers — κάνει τις ίδιες ακριβώς ερωτήσεις. Τρέξ' τον στο guest VLAN interface, ποτέ σε bridge που κουβαλά και staff.</p>
 
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Παγιδα — Το DNS Name Δεν Ειναι Προαιρετικο, και Κρατα το <code>.local</code>-ish</span>
-    <p>Το <code>dns name</code> (εδώ <code>wifi.hotel.local</code>) είναι το hostname στο οποίο απαντά το portal — οι επισκέπτες ανακατευθύνονται στο <code>http://wifi.hotel.local/login</code>. Διάλεξε κάτι που ξεκάθαρα δεν είναι πραγματικό δημόσιο domain, και <strong>ποτέ</strong> μη χρησιμοποιήσεις το όνομα του πραγματικού σου website (το portal θα το επισκίαζε για κάθε συνδεδεμένο επισκέπτη). Πρέπει επίσης να γίνεται resolve <em>μόνο</em> μέσα στο hotspot — το built-in DNS του οδηγού το χειρίζεται αυτό. Αν αργότερα προσθέσεις HTTPS στο portal, αυτό το όνομα πρέπει να ταιριάζει με το πιστοποιητικό (δες την παγίδα HTTPS στο section 06).</p>
+    <span class="callout-label">⚠ Παγιδα — Το DNS Name Δεν Ειναι Προαιρετικο, και το <code>.local</code> Ειναι Παγιδα</span>
+    <p>Το <code>dns name</code> (εδώ <code>wifi.hotel.internal</code>) είναι το hostname στο οποίο απαντά το portal — οι επισκέπτες ανακατευθύνονται στο <code>http://wifi.hotel.internal/login</code>. Βάλε <code>.internal</code>, που είναι δεσμευμένο για ιδιωτικά ονόματα. Απόφυγε το <code>.local</code>: κινητά και Mac το ψάχνουν με multicast DNS αντί να ρωτήσουν τον router, οπότε το portal μπορεί να μην ανοίγει. Και <strong>ποτέ</strong> μη χρησιμοποιήσεις το όνομα του πραγματικού σου website (το portal θα το επισκίαζε για κάθε συνδεδεμένο επισκέπτη). Πρέπει επίσης να γίνεται resolve <em>μόνο</em> μέσα στο hotspot — το built-in DNS του οδηγού το χειρίζεται αυτό. Αν αργότερα προσθέσεις HTTPS στο portal, αυτό το όνομα πρέπει να ταιριάζει με το πιστοποιητικό, άρα θα χρειαστείς ένα subdomain δικό σου (δες την παγίδα HTTPS στο section 06).</p>
   </div>
 
   <!-- 02 -->
@@ -332,23 +332,29 @@ name of local user: (skip — we use vouchers)</span>
 <span class="pc">[admin@GW] &gt;</span> <span class="out">/radius add service=hotspot address=127.0.0.1 secret=hotspot-secret</span>
 
 <span class="cmt"># Ένα profile που διαμορφώνει κάθε χρήστη voucher, μετά μια παρτίδα 50 κωδικών</span>
-<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager profile add name=guest-1day validity=1d</span>
-<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager user create-and-activate-profile=guest-1day \
-    count=50 name-length=6 shared-users=1</span>
+<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager profile add name=guest-1day validity=1d starts-when=first-auth</span>
+<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager user add-batch-users number-of-users=50 \
+    username-length=6 password-length=6</span>
+
+<span class="cmt"># Δώσε το profile σε κάθε χρήστη που δεν έχει ακόμα (δηλαδή στη νέα παρτίδα)</span>
+<span class="pc">[admin@GW] &gt;</span> <span class="out">:foreach u in=[/user-manager user find] do={
+    :local n [/user-manager user get $u name]
+    :if ([:len [/user-manager user-profile find where user=$n]] = 0) do={
+        /user-manager user-profile add user=$n profile=guest-1day } }</span>
 
 <span class="cmt"># Τύπωσε την παρτίδα για να τη δώσεις στη ρεσεψιόν:</span>
-<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager user print where profile=guest-1day</span>
-<span class="out"> #  NAME    PASSWORD   PROFILE
- 0  a7f3k9  a7f3k9     guest-1day
- 1  m2x8qp  m2x8qp     guest-1day
+<span class="pc">[admin@GW] &gt;</span> <span class="out">/user-manager user print proplist=name,password</span>
+<span class="out"> #  NAME    PASSWORD
+ 0  a7f3k9  t4w8zn
+ 1  m2x8qp  k9c3hd
  …</span></pre>
   </div>
 
   <p class="wb-only">Ο User Manager μένει ως CLI σε αυτή την προβολή: έρχεται ως ξεχωριστό package που δεν είναι εγκατεστημένο στο CHR του lab, άρα δεν υπάρχει εδώ τίμιο screenshot του. Με το package εγκατεστημένο εμφανίζεται ως δικό του μενού <strong>User Manager</strong> στο WinBox — τα Routers, Profiles και Users αντιστοιχούν ένα-προς-ένα στις παραπάνω εντολές — και η πλευρά του hotspot είναι η καρτέλα <em>RADIUS</em> του server profile συν μια εγγραφή στο <strong>RADIUS</strong> του κεντρικού μενού.</p>
 
   <div class="callout gotcha">
-    <span class="callout-label">⚠ Παγιδα — Το «Validity» Ξεκινα στο Πρωτο Login, Οχι στη Δημιουργια</span>
-    <p>Ένας συχνός panic: «έφτιαξα 50 μονοήμερους κωδικούς τον περασμένο μήνα, έχουν λήξει όλοι;» Όχι — με το User Manager v5, η αντίστροφη μέτρηση <code>validity</code> ενός voucher ξεκινά τη στιγμή που <strong>χρησιμοποιείται πρώτη φορά</strong>, όχι όταν παράγεται. Οπότε μια στοίβα αχρησιμοποίητων κωδικών στη ρεσεψιόν παραμένει καλή επ' αόριστον· μόνο οι δοσμένοι ξεκινούν το ρολόι. Επιβεβαίωσε τη σκοπούμενη συμπεριφορά με έναν δοκιμαστικό κωδικό πριν από ένα φορτωμένο σαββατοκύριακο — η διαφορά ανάμεσα σε «validity» και «session-timeout» ρίχνει τον κόσμο την πρώτη φορά, και το να την κάνεις λάθος σημαίνει είτε κωδικούς που πεθαίνουν στο ράφι είτε κωδικούς που δεν λήγουν ποτέ.</p>
+    <span class="callout-label">⚠ Παγιδα — Το «Validity» Ξεκινα στο Πρωτο Login, Αν το Ορισεις</span>
+    <p>Ένας συχνός panic: «έφτιαξα 50 μονοήμερους κωδικούς τον περασμένο μήνα, έχουν λήξει όλοι;» Όχι, αν το profile έχει <code>starts-when=first-auth</code>, όπως παραπάνω: τότε η αντίστροφη μέτρηση <code>validity</code> ξεκινά τη στιγμή που το voucher <strong>χρησιμοποιείται πρώτη φορά</strong>. Το default είναι <code>assigned</code>, που την ξεκινά όταν δίνεται το profile στον χρήστη, άρα χωρίς αυτή τη ρύθμιση όλη η παρτίδα θα έληγε πράγματι στο ράφι. Οπότε μια στοίβα αχρησιμοποίητων κωδικών στη ρεσεψιόν παραμένει καλή επ' αόριστον· μόνο οι δοσμένοι ξεκινούν το ρολόι. Επιβεβαίωσε τη σκοπούμενη συμπεριφορά με έναν δοκιμαστικό κωδικό πριν από ένα φορτωμένο σαββατοκύριακο — η διαφορά ανάμεσα σε «validity» και «session-timeout» ρίχνει τον κόσμο την πρώτη φορά, και το να την κάνεις λάθος σημαίνει είτε κωδικούς που πεθαίνουν στο ράφι είτε κωδικούς που δεν λήγουν ποτέ.</p>
   </div>
 
   <!-- 04 -->
