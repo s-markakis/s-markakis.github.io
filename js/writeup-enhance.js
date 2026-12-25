@@ -1025,6 +1025,15 @@
     appendEnd(sec);
   }
 
+  // Networking posts only: the glossary has nothing to say in a box writeup,
+  // and the series indexes are lists of links.
+  function loadExplanations() {
+    if (/^(htb|cohort|netexec|what-is-a-pentest)|-index(-el)?$/.test(currentSlug())) return;
+    const s = document.createElement('script');
+    s.src = '../js/explain.js';
+    document.head.appendChild(s);
+  }
+
   function init() {
     injectStyles();
     setupHeadingFit();
@@ -1034,6 +1043,7 @@
     setupCopyButtons();
     setupReadingResume();
     loadGlobalSearch();
+    loadExplanations();
     // End-of-article order: series nav, author card, share, related.
     fetch(POSTS_URL, { cache: 'no-cache' })
       .then(r => r.ok ? r.json() : [])
