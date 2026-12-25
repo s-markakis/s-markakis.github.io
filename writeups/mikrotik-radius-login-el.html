@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="el" data-view="terminal">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>MikroTik: Login στον Router μέσω RADIUS &amp; User Manager — S. Markakis</title>
+<meta name="description" content="Έλεγξε κεντρικά ποιος μπαίνει στο RouterOS: στρέψε το /user aaa σε έναν RADIUS server, αντιστοίχισε χρήστες σε groups με το Mikrotik-Group, τρέξε δικό σου server με το User Manager, και κράτα έναν τοπικό λογαριασμό έκτακτης ανάγκης.">
+<meta property="og:title" content="MikroTik: Login στον Router μέσω RADIUS &amp; User Manager — S. Markakis">
+<meta property="og:description" content="Έλεγξε κεντρικά ποιος μπαίνει στο RouterOS: στρέψε το /user aaa σε έναν RADIUS server, αντιστοίχισε χρήστες σε groups με το Mikrotik-Group, τρέξε δικό σου server με το User Manager, και κράτα έναν τοπικό λογαριασμό έκτακτης ανάγκης.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/mikrotik-radius-login-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-radius-login.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-radius-login.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/mikrotik-radius-login-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/mikrotik-radius-login.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/mikrotik-radius-login-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/mikrotik-radius-login.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"\203A";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
+</style>
+<script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MikroTik: Login στον Router μέσω RADIUS & User Manager",
+  "description": "Έλεγξε κεντρικά ποιος μπαίνει στο RouterOS: στρέψε το /user aaa σε έναν RADIUS server, αντιστοίχισε χρήστες σε groups με το Mikrotik-Group, τρέξε δικό σου server με το User Manager, και κράτα έναν τοπικό λογαριασμό έκτακτης ανάγκης.",
+  "datePublished": "2026-09-23",
+  "dateModified": "2026-09-23",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/mikrotik-radius-login-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/mikrotik-radius-login.png",
+  "keywords": [
+    "mikrotik",
+    "security"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#mikrotik-radius-login"
+  },
+  "timeRequired": "PT5M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="mikrotik-radius-login.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span>MikroTik / RouterOS</span> &nbsp;·&nbsp; Ασφαλεια &nbsp;·&nbsp; Σεπτεμβριος 2026</p>
+  <h1 class="post-title">MikroTik<br>Login μεσω RADIUS</h1>
+  <p class="post-subtitle">Τοπικοί χρήστες σε κάθε RouterOS είναι η ίδια παγίδα με τη Cisco: ούτε κεντρική ανάκληση ούτε ιστορικό. Το RouterOS μπορεί να κάνει <strong>authentication από RADIUS για WinBox, SSH, WebFig και API</strong> και να βάλει κάθε χρήστη σε group· με το User Manager μπορεί ακόμα και να <em>είναι</em> ο RADIUS server. Το αντίστοιχο του <a href="cisco-aaa-tacacs-el.html">AAA για διαχειριστές στη Cisco</a>.</p>
+  <div class="tags">
+    <span class="tag">MikroTik</span>
+    <span class="tag">RouterOS</span>
+    <span class="tag">RADIUS</span>
+    <span class="tag">User Manager</span>
+    <span class="tag">Θωρακιση</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Το RouterOS δεν έχει TACACS+· για κεντρικό login διαχειριστών μιλά <strong>RADIUS</strong>. Στρέψε το <code>/user aaa</code> σε έναν server και κάθε δρόμος διαχείρισης (WinBox, SSH, WebFig, API) ελέγχει <strong>πρώτα</strong> την τοπική βάση χρηστών και ρωτά το RADIUS μόνο αν το login αποτύχει εκεί. Κράτα λοιπόν έναν τοπικό λογαριασμό έκτακτης ανάγκης και σβήσε τους υπόλοιπους: ένας ξεχασμένος τοπικός χρήστης μπαίνει ακόμα κι αφού τον ανακαλέσεις στον server. Μετά προσθέτεις ή κόβεις έναν μηχανικό σε ένα σημείο, και έχεις ιστορικό για το ποιος μπήκε και πότε.</p>
+    <p>Αυτό που ξεχνά ο κόσμος είναι η <strong>αντιστοίχιση σε group</strong>: το RADIUS αποφασίζει <em>αν</em> μπαίνεις, αλλά το επίπεδο δικαιωμάτων στο RouterOS (full / write / read, ή δικό σου group) έρχεται από το vendor attribute <code>Mikrotik-Group</code> που επιστρέφει ο server. Κάν' το λάθος και όλοι πέφτουν στο προεπιλεγμένο group. Αν δεν τρέχεις ήδη RADIUS server, μπορεί να γίνει ο <strong>User Manager</strong> του RouterOS 7. Παντού ισχύει ο κανόνας από την <a href="cisco-aaa-tacacs-el.html">πλευρά της Cisco</a>: κράτα έναν τοπικό λογαριασμό έκτακτης ανάγκης.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li>Ένας RADIUS server (FreeRADIUS, User Manager, NPS) που τον φτάνει ο router</li>
+      <li>Μια <a href="mikrotik-hardening-el.html">θωρακισμένη βάση RouterOS</a> με SSH/WinBox που ήδη δουλεύουν</li>
+      <li>Δεύτερη ζωντανή συνεδρία όσο δοκιμάζεις την αλλαγή</li>
+    </ul>
+  </div>
+
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολουθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Επίλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Στρεψε το RouterOS σε RADIUS, Κρατα τον Τοπικο Admin</h2>
+  <p class="section-thesis"><em>Πρόσθεσε μια εγγραφή RADIUS client με service <code>login</code> και άναψε το <code>use-radius</code> στο <code>/user aaa</code>. Κράτα έναν τοπικό χρήστη έκτακτης ανάγκης και βγάλε τους άλλους τοπικούς: ελέγχονται πριν από το RADIUS.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — RADIUS για login διαχειρισης</span>
+    <pre class="term"><span class="cmt"># Κράτα (ή φτιάξε) πρώτα έναν ισχυρό ΤΟΠΙΚΟ admin: η έξοδος κινδύνου σου.</span>
+<span class="pc">/user</span> <span class="out">add name=breakglass group=full password="S0me-Str0ng-Pass"</span>
+
+<span class="cmt"># Ο RADIUS server, μόνο για την υπηρεσία 'login'.</span>
+<span class="pc">/radius</span> <span class="out">add service=login address=10.0.0.11 secret="SharedSecret" \
+    timeout=1s src-address=10.0.0.1</span>
+
+<span class="cmt"># Ένα group χωρίς κανένα δικαίωμα, για χρήστες που ο server στέλνει χωρίς group.</span>
+<span class="pc">/user group</span> <span class="out">add name=noaccess policy=""</span>
+
+<span class="cmt"># Άναψε το RADIUS για AAA. Το accounting καταγράφει συνεδρίες.</span>
+<span class="pc">/user aaa</span> <span class="out">set use-radius=yes accounting=yes interim-update=5m default-group=noaccess</span>
+
+<span class="cmt"># Οι τοπικοί χρήστες ελέγχονται πρώτοι, οπότε βγάλε όλους εκτός από τον breakglass.</span>
+<span class="pc">/user</span> <span class="out">print</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-radius-login/ui-radius.webp" type="image/webp"><img src="assets/mikrotik-radius-login/ui-radius.png" alt="WinBox, παράθυρο RADIUS Server 10.0.0.11, καρτέλα General: Enabled, Service μόνο login, Address 10.0.0.11, Protocol udp, Secret κρυμμένο, θύρες 1812/1813, Timeout 1000 ms." loading="lazy" width="1400" height="738"></picture>
+    <figcaption><strong>RADIUS</strong> → η εγγραφή του server: επιλεγμένο μόνο το <em>login</em>, ώστε PPP, hotspot και dot1x να μη ρωτούν ποτέ αυτόν τον server. Το Timeout 1000 ms είναι το <code>timeout=1s</code> του μπλοκ· το <em>Src. Address</em> είναι πιο κάτω στην ίδια καρτέλα.</figcaption>
+  </figure>
+
+  <p class="wb-only">Το <code>use-radius</code>, το accounting και το προεπιλεγμένο group είναι στο System → Users → <strong>AAA</strong>.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Σε Βλαβη Μπαινει Μονο ΤΟΠΙΚΟΣ Χρηστης</span>
+    <p>Όταν ο RADIUS server δεν απαντά, σε βάζει μέσα μόνο λογαριασμός που υπάρχει στην τοπική βάση. Αν άναψες το <code>use-radius</code> και δεν κράτησες τοπικό admin, μια βλάβη σε κλειδώνει τελείως έξω. Κράτα πάντα τον <code>breakglass</code> (group <code>full</code>), και βάλε μικρό <code>timeout</code> ώστε ένα login με νεκρό server να αποτυγχάνει σε ένα δευτερόλεπτο αντί να κολλάει.</p>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Αντιστοιχισε Χρηστες σε Groups με το <code>Mikrotik-Group</code></h2>
+  <p class="section-thesis"><em>Το RADIUS λέει ναι ή όχι· το group του RouterOS αποφασίζει τι αγγίζεις. Ο server επιστρέφει το group σε vendor attribute· οτιδήποτε άλλο ρίχνει τον χρήστη στο <code>default-group</code>.</em></p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">FreeRADIUS — επεστρεψε το group RouterOS ανα χρηστη</span>
+    <pre class="term"><span class="cmt"># Vendor 14988 (Mikrotik), attribute Mikrotik-Group. Τιμή = ένα group του RouterOS.</span>
+<span class="cmt"># αρχείο users:</span>
+<span class="out">alice   Cleartext-Password := "..."</span>
+<span class="out">        Mikrotik-Group = "full"</span>
+<span class="out">bob     Cleartext-Password := "..."</span>
+<span class="out">        Mikrotik-Group = "noc"</span>
+
+<span class="cmt"># Η τιμή πρέπει να είναι group που ΥΠΑΡΧΕΙ στον router. Φτιάξ' το εκεί πρώτα:</span>
+<span class="cmt">#   /user group add name=noc policy=ssh,winbox,read,test</span></pre>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Ελαχιστα Δικαιωματα με Δικα σου Groups</span>
+    <p>Μην τους βάζεις όλους στο <code>full</code>. Ούτε το ενσωματωμένο <code>read</code> είναι ακίνδυνο: στην 7.24 περιέχει <code>reboot</code>, <code>sensitive</code> (δείχνει κωδικούς) και <code>sniff</code>. Φτιάξε ένα group <code>noc</code> μόνο με <code>ssh,winbox,read,test</code> για παρακολούθηση, κράτα το <code>full</code> για τους δύο που το χρειάζονται, και όρισε <code>default-group=noaccess</code> ώστε ένα λάθος attribute να μη δίνει σε κανέναν τίποτα. Ίδια λογική ελάχιστων δικαιωμάτων με τη <a href="mikrotik-hardening-el.html">θωράκιση</a>.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Γινε ο Δικος σου Server: User Manager (RouterOS 7)</h2>
+  <p class="section-thesis"><em>Δεν έχεις εξωτερικό RADIUS; Ο User Manager v5 έρχεται με το RouterOS 7 και μπορεί να κάνει authentication για τους άλλους routers σου. Δήλωσε κάθε router ως NAS client, πρόσθεσε χρήστες, επέστρεψε το attribute του group.</em></p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS 7 — User Manager ως RADIUS server</span>
+    <pre class="term"><span class="cmt"># Στο μηχάνημα που θα ΕΙΝΑΙ ο server (συχνά ένας εφεδρικός/κεντρικός router):</span>
+<span class="pc">/user-manager</span> <span class="out">set enabled=yes</span>
+
+<span class="cmt"># Δήλωσε κάθε router που θα τον ρωτά (το NAS), με το ίδιο secret.</span>
+<span class="pc">/user-manager router</span> <span class="out">add name=core-sw address=10.0.0.1 shared-secret="SharedSecret"</span>
+
+<span class="cmt"># Πρόσθεσε admins· δώσε το group του RouterOS ως attribute που επιστρέφεται.</span>
+<span class="pc">/user-manager user</span> <span class="out">add name=alice password="..." attributes=Mikrotik-Group:full</span>
+<span class="pc">/user-manager user</span> <span class="out">add name=bob password="..." attributes=Mikrotik-Group:noc</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Το Shared Secret Πρεπει να Ειναι Ακριβως Ιδιο στις Δυο Ακρες</span>
+    <p>Το <code>secret</code> στο <code>/radius</code> του client και το <code>shared-secret</code> στην εγγραφή <code>router</code> του User Manager πρέπει να είναι ίδια, και το IP πηγής του client πρέπει να ταιριάζει με το <code>address</code> που δηλώθηκε στον server. Αν δεν ταιριάζουν, βλέπεις μια σιωπηλή απόρριψη χωρίς προφανή λόγο. Κοίτα το <code>/log</code> και στις δύο άκρες για μηνύματα <code>radius</code> πριν υποψιαστείς τον κωδικό.</p>
+  </div>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Επαληθευσε, και Αποτυχε με Ασφαλεια <span class="safe-badge">Ασφαλες να το Τρεξεις</span></h2>
+  <p class="section-thesis"><em>Απόδειξε ότι ένας χρήστης RADIUS μπαίνει με το σωστό group, δες τα logs, μετά κόψε την πρόσβαση στον server και επιβεβαίωσε ότι ο λογαριασμός έκτακτης ανάγκης δουλεύει ακόμα.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — επιβεβαιωσε login + εφεδρεια</span>
+    <pre class="term"><span class="cmt"># use-radius=yes, default-group</span>
+<span class="pc">/user aaa</span> <span class="out">print</span>
+<span class="cmt"># η εγγραφή για την υπηρεσία login</span>
+<span class="pc">/radius</span> <span class="out">print</span>
+<span class="cmt"># ζωντανά requests/accepts/rejects</span>
+<span class="pc">/radius monitor</span> <span class="out">0</span>
+<span class="cmt"># λόγοι απόρριψης</span>
+<span class="pc">/log print</span> <span class="out">where topics~"radius"</span>
+<span class="cmt"># ποιος είναι μέσα, και με ποιον τρόπο</span>
+<span class="pc">/user active</span> <span class="out">print</span>
+<span class="cmt"># Πραγματική δοκιμή: μπες ως χρήστης RADIUS από ΝΕΑ συνεδρία, επιβεβαίωσε το group,</span>
+<span class="cmt"># μετά μπλόκαρε τον server και επιβεβαίωσε ότι ο 'breakglass' μπαίνει ακόμα.</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-radius-login/ui-status.webp" type="image/webp"><img src="assets/mikrotik-radius-login/ui-status.png" alt="WinBox, RADIUS Server 10.0.0.11, καρτέλα Status: Pending 0, Requests 5, Accepts 0, Rejects 0, Resends 0, Timeouts 5, Bad Replies 0." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Η καρτέλα <strong>Status</strong> του server, οι ίδιοι μετρητές με το <code>/radius monitor 0</code>. Στο lab δεν υπάρχει server στο 10.0.0.11, οπότε και τα πέντε αιτήματα έληξαν, και ο τοπικός admin συνέχισε να μπαίνει όλη την ώρα: η έξοδος κινδύνου δουλεύει.</figcaption>
+  </figure>
+
+  <p class="wb-only">Accepts και Rejects και τα δύο στο 0 σημαίνει ότι ο router δεν πήρε ποτέ απάντηση. Έλεγξε αν φτάνει τον server και το shared secret πριν από το αρχείο users.</p>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Το RouterOS κάνει RADIUS, όχι TACACS+</strong>: <code>/radius</code> με <code>service=login</code> και <code>/user aaa set use-radius=yes</code> καλύπτουν WinBox, SSH, WebFig και API.</li>
+      <li><strong>Κράτα έναν τοπικό <code>breakglass</code></strong>: είναι ο μόνος δρόμος μέσα σε μια βλάβη. Βγάλε τους άλλους τοπικούς χρήστες: ελέγχονται πριν από το RADIUS, οπότε η ανάκληση στον server δεν τους σταματά.</li>
+      <li><strong>Το <code>Mikrotik-Group</code> ορίζει το επίπεδο δικαιωμάτων</strong>: βάλε χρήστες στο <code>full</code> ή σε δικά σου στενά groups· ό,τι δεν αντιστοιχίστηκε πέφτει στο <code>default-group</code>.</li>
+      <li><strong>Όρισε ως <code>default-group</code> ένα group χωρίς δικαιώματα</strong>, ώστε ένα λάθος attribute να αποτυγχάνει κλειστό.</li>
+      <li><strong>Ο User Manager (RouterOS 7) μπορεί να είναι ο server</strong>: δήλωσε κάθε router ως NAS με το ίδιο shared secret.</li>
+      <li><strong>Επαλήθευσε από νέα συνεδρία και δοκίμασε τον δρόμο της βλάβης</strong> πριν το εμπιστευτείς.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Ενα σημειο για να δινεις και να κοβεις προσβαση σε ολους τους routers;</h3>
+    <p>Οι τοπικοί χρήστες ανά μηχάνημα δεν αντέχουν πάνω από λίγες εγκαταστάσεις. Στήνω login διαχειριστών με RADIUS για MikroTik και Cisco: groups ανά ρόλο, ιστορικό, και δοκιμασμένη έξοδο κινδύνου, ώστε μια βλάβη του server να μη σε κλειδώσει ποτέ έξω.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

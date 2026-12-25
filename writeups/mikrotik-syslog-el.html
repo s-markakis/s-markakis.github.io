@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="el" data-view="terminal">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>MikroTik: Logging &amp; Remote Syslog — S. Markakis</title>
+<meta name="description" content="Σωστό logging στο RouterOS: το μοντέλο topics και actions, αποστολή σε απομακρυσμένο syslog server, logging κανόνων firewall με prefixes, και οι παγίδες της flash και του ring buffer που χάνουν logs όταν δεν το περιμένεις.">
+<meta property="og:title" content="MikroTik: Logging &amp; Remote Syslog — S. Markakis">
+<meta property="og:description" content="Σωστό logging στο RouterOS: το μοντέλο topics και actions, αποστολή σε απομακρυσμένο syslog server, logging κανόνων firewall με prefixes, και οι παγίδες της flash και του ring buffer που χάνουν logs όταν δεν το περιμένεις.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/mikrotik-syslog-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-syslog.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-syslog.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/mikrotik-syslog-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/mikrotik-syslog.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/mikrotik-syslog-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/mikrotik-syslog.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"\203A";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
+</style>
+<script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MikroTik: Logging & Remote Syslog",
+  "description": "Σωστό logging στο RouterOS: το μοντέλο topics και actions, αποστολή σε απομακρυσμένο syslog server, logging κανόνων firewall με prefixes, και οι παγίδες της flash και του ring buffer που χάνουν logs όταν δεν το περιμένεις.",
+  "datePublished": "2026-10-05",
+  "dateModified": "2026-10-05",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/mikrotik-syslog-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/mikrotik-syslog.png",
+  "keywords": [
+    "mikrotik",
+    "monitoring"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#mikrotik-syslog"
+  },
+  "timeRequired": "PT6M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="mikrotik-syslog.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span>MikroTik / RouterOS</span> &nbsp;·&nbsp; Monitoring &nbsp;·&nbsp; Οκτωβριος 2026</p>
+  <h1 class="post-title">MikroTik<br>Logging &amp; Syslog</h1>
+  <p class="post-subtitle">Το logging του RouterOS είναι ένας μικρός μηχανισμός δρομολόγησης από μόνο του: τα γεγονότα παίρνουν <strong>topics</strong>, και <strong>κανόνες</strong> στέλνουν όσα topics ταιριάζουν σε <strong>actions</strong>: στη μνήμη, στον δίσκο ή σε απομακρυσμένο syslog server. Αν μάθεις αυτό το ένα μοντέλο, καταγράφεις ακριβώς ό,τι θέλεις, εκεί που επιζεί. Αν το χάσεις, θα αναρωτιέσαι γιατί το log είναι άδειο μετά από επανεκκίνηση, ή γιατί πεθαίνει η flash σου. Το αντίστοιχο σε Cisco είναι το <a href="cisco-syslog-el.html">Cisco IOS: Syslog &amp; Logging</a>· για μετρήσεις δες το <a href="mikrotik-prometheus-el.html">MikroTik + Prometheus</a>.</p>
+  <div class="tags">
+    <span class="tag">MikroTik</span>
+    <span class="tag">Syslog</span>
+    <span class="tag">Logging</span>
+    <span class="tag">Monitoring</span>
+    <span class="tag">RouterOS</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Τρεις έννοιες κινούν το logging στο RouterOS. Το <strong>topic</strong> είναι το θέμα του μηνύματος: <code>firewall</code>, <code>dhcp</code>, <code>system</code>, <code>error</code>, <code>account</code>. Το <strong>action</strong> είναι ο προορισμός του: το ενσωματωμένο <code>memory</code> (ring buffer στη RAM), <code>disk</code>, <code>echo</code> (κονσόλα), ή ένας προορισμός syslog <code>remote</code> που ορίζεις εσύ. Ο <strong>κανόνας</strong> (<code>/system logging</code>) δένει ένα σύνολο από topics με ένα action.</p>
+    <p>Από προεπιλογή σχεδόν όλα πάνε στο <code>memory</code>, που χάνεται στην επανεκκίνηση και χωρά μόνο μερικές εκατοντάδες γραμμές. Για ό,τι πρέπει να κρατήσεις (γεγονότα ασφάλειας, ιστορικό ενεργειών, τα στοιχεία μετά από ένα περιστατικό) προσθέτεις ένα action <code>remote</code> και στέλνεις εκεί τα topics που σε νοιάζουν. Αυτό, και να μη σκοτώσεις τη flash σου, είναι όλη η δουλειά.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li>Ένας syslog collector (rsyslog, syslog-ng, Graylog, ένα SIEM) που τον φτάνει ο router</li>
+      <li><strong>Ρολόι συγχρονισμένο με NTP</strong>: το RouterOS γράφει τοπική ώρα· λάθος ρολόι = λάθος χρονολόγιο</li>
+      <li>Ένα <a href="mikrotik-firewall-el.html">firewall</a> στο input chain, αν ο collector είναι πίσω από μη έμπιστη διαδρομή</li>
+    </ul>
+  </div>
+
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 212" role="img" aria-label="Animated μοντέλο logging του RouterOS: γεγονότα με topics δρομολογούνται από κανόνες σε τρία actions: ring buffer στη μνήμη, δίσκο και απομακρυσμένο syslog server">
+      <style>
+        .lbox{fill:var(--card);stroke:var(--rule);stroke-width:1.5;}
+        .lsrc{fill:var(--card);stroke:var(--accent);stroke-width:1.5;}
+        .llbl{fill:var(--mid);font-family:var(--font-disp),sans-serif;font-weight:700;font-size:13px;letter-spacing:.03em;}
+        .lsub{fill:var(--body);font-family:var(--font-mono),monospace;font-size:9.5px;}
+        .larr{stroke:var(--accent);stroke-width:2;fill:none;opacity:.4;}
+        .lcap{fill:var(--body);font-family:var(--font-body),sans-serif;font-size:9.5px;}
+        .ev{fill:var(--accent);}
+        .ev-rem{fill:var(--defender);}
+        @keyframes toMem{0%{transform:translate(188px,106px);opacity:0;}8%{opacity:1;}45%{transform:translate(360px,106px);opacity:1;}100%{transform:translate(560px,44px);opacity:1;}}
+        @keyframes toDisk{0%{transform:translate(188px,106px);opacity:0;}8%{opacity:1;}45%{transform:translate(360px,106px);opacity:1;}100%{transform:translate(560px,106px);opacity:1;}}
+        @keyframes toRemote{0%{transform:translate(188px,106px);opacity:0;}8%{opacity:1;}45%{transform:translate(360px,106px);opacity:1;}88%{transform:translate(560px,168px);opacity:1;}100%{transform:translate(700px,168px);opacity:0;}}
+        .e-mem{animation:toMem 3.6s ease-in-out infinite;}
+        .e-disk{animation:toDisk 3.6s ease-in-out infinite;animation-delay:1.2s;}
+        .e-rem{animation:toRemote 3.6s ease-in-out infinite;animation-delay:2.4s;}
+        @media (prefers-reduced-motion:reduce){
+          .e-mem{animation:none;transform:translate(470px,70px);opacity:1;}
+          .e-disk{animation:none;transform:translate(470px,106px);opacity:1;}
+          .e-rem{animation:none;transform:translate(470px,140px);opacity:1;}
+          .larr{opacity:.75;}
+        }
+      </style>
+      <defs><marker id="lah" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--accent)"/></marker></defs>
+      <rect class="lsrc" x="20" y="74" width="168" height="64" rx="6"/>
+      <text class="llbl" x="104" y="100" text-anchor="middle">ΓΕΓΟΝΟΤΑ → TOPICS</text>
+      <text class="lsub" x="104" y="118" text-anchor="middle">firewall · dhcp · error</text>
+      <rect class="lbox" x="300" y="80" width="120" height="52" rx="6"/>
+      <text class="llbl" x="360" y="102" text-anchor="middle">ΚΑΝΟΝΕΣ</text>
+      <text class="lsub" x="360" y="118" text-anchor="middle">topics→action</text>
+      <rect class="lbox" x="556" y="22" width="150" height="44" rx="6"/>
+      <text class="llbl" x="631" y="42" text-anchor="middle">MEMORY</text>
+      <text class="lsub" x="631" y="57" text-anchor="middle">RAM · χάνεται στο reboot</text>
+      <rect class="lbox" x="556" y="84" width="150" height="44" rx="6"/>
+      <text class="llbl" x="631" y="104" text-anchor="middle">DISK</text>
+      <text class="lsub" x="631" y="119" text-anchor="middle">επιζεί · φθείρει τη flash</text>
+      <rect class="lbox" x="556" y="146" width="150" height="44" rx="6"/>
+      <text class="llbl" x="631" y="166" text-anchor="middle">REMOTE</text>
+      <text class="lsub" x="631" y="181" text-anchor="middle">syslog :514</text>
+      <path class="larr" d="M190,106 L298,106" marker-end="url(#lah)"/>
+      <path class="larr" d="M422,96 L554,50" marker-end="url(#lah)"/>
+      <path class="larr" d="M422,106 L554,106" marker-end="url(#lah)"/>
+      <path class="larr" d="M422,116 L554,162" marker-end="url(#lah)"/>
+      <text class="lcap" x="760" y="172" text-anchor="end">→ collector</text>
+      <circle class="ev e-mem" r="5.5"/>
+      <circle class="ev e-disk" r="5.5"/>
+      <circle class="ev-rem e-rem" r="5.5"/>
+    </svg>
+  </div>
+
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολουθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Επίλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Το Μοντελο Topics → Actions</h2>
+  <p class="section-thesis"><em>Όλα ξεκινούν από εδώ. Δες τι καταγράφει ήδη το RouterOS, και κατάλαβε ότι κάθε γραμμή είναι ένα σύνολο topics που ένας κανόνας στέλνει σε ένα action.</em></p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — οι προεπιλεγμενοι κανονες και το ρολοι που χρειαζονται</span>
+    <pre class="term"><span class="cmt"># Οι έτοιμοι κανόνες: info/error/warning/critical → memory κ.λπ.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging/print</span>
+<span class="cmt"># memory, disk, echo, remote</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging/action/print</span>
+
+<span class="cmt"># Τα logs παίρνουν τοπική ώρα: συγχρόνισε το ρολόι, αλλιώς το χρονολόγιο λέει ψέματα.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/clock/set time-zone-name=Europe/Athens</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/ntp/client/set enabled=yes servers=10.0.0.1</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Ορισε το NTP με IP, Οχι με Ονομα</span>
+    <p>Αν ο NTP server σου είναι ορισμένος με hostname και ο resolver είναι κάτω (ή μόλις πήγες το DNS σε <a href="mikrotik-dns-el.html">DoH</a>, που θέλει σωστό ρολόι), το ρολόι δεν συγχρονίζεται ποτέ και κάθε γραμμή έχει λάθος ώρα, ή 1970. Στρέψε το <code>/system/ntp/client</code> σε <strong>IP</strong>, ή πρόσθεσε εγγραφή <code>/ip/dns/static</code> για τον NTP server, ώστε η ώρα να μην εξαρτάται από την ανάλυση ονομάτων. Επιβεβαίωσε με <code>/system/ntp/client/print</code> ότι δείχνει <code>status: synchronized</code>.</p>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Στειλε σε Απομακρυσμενο Syslog Server</h2>
+  <p class="section-thesis"><em>Όρισε ένα remote action και πρόσθεσε κανόνες για τα topics που θέλεις να κρατήσεις. Είναι η μία αλλαγή που κάνει τα πτητικά logs της RAM μόνιμο αρχείο.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — remote action + κανονες δρομολογησης</span>
+    <pre class="term"><span class="cmt"># 1. Όρισε το ΠΟΥ: προορισμός syslog, με σταθερό IP πηγής.</span>
+<span class="cmt"># Το RouterOS έχει ήδη ένα action με όνομα "remote": ρύθμισέ το. Ένα δεύτερο</span>
+<span class="cmt"># add name=remote αποτυγχάνει με "action already exists" (δοκιμασμένο, 7.24).</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging/action set remote \</span>
+<span class="pc"></span> <span class="out">    remote=10.0.0.5 remote-port=514 src-address=10.0.0.1 \</span>
+<span class="pc"></span> <span class="out">    remote-log-format=syslog syslog-facility=local0</span>
+
+<span class="cmt"># 2. Όρισε το ΤΙ: στείλε σε αυτό το action τα topics που αξίζει να κρατήσεις.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging add topics=info action=remote</span>
+<span class="cmt"># Ένα severity ανά κανόνα: τα topics ενός κανόνα ισχύουν ΟΛΑ μαζί (AND), οπότε</span>
+<span class="cmt"># το topics=error,warning,critical δεν θα ταίριαζε καμία γραμμή (δοκιμασμένο).</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging add topics=error action=remote</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging add topics=warning action=remote</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging add topics=critical action=remote</span>
+<span class="cmt"># logins / logouts</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging add topics=account action=remote</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-syslog/ui-action.webp" type="image/webp"><img src="assets/mikrotik-syslog/ui-action.png" alt="WinBox, System Logging Action remote, με σημαία * (ενσωματωμένο): target remote, Remote Address 10.0.0.5, θύρα 514, Src. Address 10.0.0.1, Remote Log Format BSD syslog, UDP, Syslog Facility 16 (local0), Timestamp BSD." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → Logging → <strong>Actions</strong> → remote: πρόσεξε τη σημαία <strong></strong>* στη λίστα, που δείχνει ενσωματωμένο. Αυτό το action έρχεται με το RouterOS, γι' αυτό το ρυθμίζεις με set αντί να προσθέσεις δεύτερο. Το remote, η διεύθυνση πηγής, η μορφή BSD syslog και το facility local0 είναι οι τιμές του μπλοκ.</figcaption>
+  </figure>
+
+  <p class="wb-only">Η γραμμή <em>syslog</em> πίσω από το παράθυρο έμεινε από το lab ενός άλλου post.</p>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Βγαλε Εξω ενα Θορυβωδες Topic με «!»</span>
+    <p>Τα topics συνδυάζονται, και ένα <code>!</code> μπροστά εξαιρεί. Το <code>topics=firewall,!debug</code> σημαίνει «γεγονότα firewall, αλλά όχι τα επιπέδου debug». Έτσι στέλνεις όλα τα drops του firewall στον collector χωρίς τον χείμαρρο debug ανά πακέτο. Κράτα το action memory για ζωντανό troubleshooting (<code>/log/print follow</code>) και το remote για το μόνιμο, φιλτραρισμένο αρχείο: ο ίδιος διαχωρισμός με τοπικό buffer και collector στη Cisco.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Κανε το Firewall να Μιλησει</h2>
+  <p class="section-thesis"><em>Ένας κανόνας drop είναι σιωπηλός αν δεν του ζητήσεις να γράφει. Βάλε <code>log=yes</code> με ένα prefix, και αυτά τα γεγονότα μπαίνουν στο topic firewall και φτάνουν στον collector σου.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — κατεγραψε τους κανονες που μετρανε, με prefix που βρισκεις ευκολα</span>
+    <pre class="term"><span class="cmt"># Άναψε το logging στον κανόνα drop που ΗΔΗ έχεις. Ένα δεύτερο drop με
+# "add" μπαίνει στο τέλος του chain, μετά το πρώτο, και δεν ταιριάζει ποτέ.
+# Δεν υπάρχει τέτοιο comment στον router σου; Βάλε το comment του δικού σου τελικού drop.
+# Το prefix αφήνει τον collector να φιλτράρει και να ειδοποιεί.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/firewall/filter set \</span>
+<span class="pc"></span> <span class="out">    [find comment="defconf: drop all not coming from LAN"] \</span>
+<span class="pc"></span> <span class="out">    log=yes log-prefix="WAN-DROP:"</span>
+
+<span class="cmt"># Στείλε το topic firewall (χωρίς τον θόρυβο debug) στον απομακρυσμένο collector.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging add topics=firewall,!debug action=remote</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-syslog/ui-rules.webp" type="image/webp"><img src="assets/mikrotik-syslog/ui-rules.png" alt="WinBox, System Logging Rules: account, critical, error, firewall !debug, info και warning προς remote, δίπλα στους προεπιλεγμένους κανόνες critical προς echo και error, info, warning προς memory." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → Logging → <strong>Rules</strong> με φορτωμένα και τα δύο μπλοκ: έξι κανόνες προς <em>remote</em> (account, info, ένας ανά severity, και firewall χωρίς debug) δίπλα στους προεπιλεγμένους (<strong></strong>*) που συνεχίζουν να τροφοδοτούν τη μνήμη και την κονσόλα.</figcaption>
+  </figure>
+
+  <p class="wb-only">Η λίστα topics ενός κανόνα ισχύει ολόκληρη (AND): <code>firewall,!debug</code> σημαίνει γραμμές firewall που δεν είναι debug, και <code>error,warning,critical</code> σε έναν κανόνα δεν έπιασε τίποτα στο lab.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Το log=yes σε Πολυσυχναστο Κανονα Πνιγει τα Παντα</span>
+    <p>Βάλε <code>log=yes</code> σε κανόνα accept με πολλή κίνηση (ή σε drop του WAN που δέχεται port scan) και το RouterOS γράφει μία γραμμή ανά πακέτο, χιλιάδες το δευτερόλεπτο. Αυτό γεμίζει τη μνήμη (και πετάει ό,τι χρήσιμο είχε), σφυροκοπά ένα action <code>disk</code>, και μπορεί να γεμίσει τη γραμμή του syslog. Κατέγραψε <em>αποφάσεις</em>, όχι κίνηση: drops και rejects, νέες συνδέσεις (<code>connection-state=new</code>) και γεγονότα login, ποτέ ένα accept για established. Αν θέλεις μέτρηση όγκου, αυτό είναι δουλειά για <a href="mikrotik-prometheus-el.html">metrics</a>, όχι για syslog.</p>
+  </div>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Φθορα της Flash &amp; η Παγιδα του Ring Buffer</h2>
+  <p class="section-thesis"><em>Οι δύο τρόποι που το logging του RouterOS αποτυγχάνει αθόρυβα: το action disk φθείρει τη flash, και το memory γράφει σιωπηλά πάνω στον εαυτό του. Μάθε ποιο επιζεί και ποιο όχι.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Ενεργεια</th><th>Συμπεριφορα &amp; προσοχη</th></tr></thead>
+    <tbody>
+      <tr><td>memory</td><td>Buffer στη RAM, όριο <code>lines=</code>· γρήγορο, <strong>χάνεται στην επανεκκίνηση</strong>, γράφει σιωπηλά πάνω στα παλιότερα</td></tr>
+      <tr><td>disk</td><td>Επιζεί από επανεκκινήσεις, αλλά <strong>οι εγγραφές φθείρουν τη NAND flash</strong>: μη στέλνεις εδώ φλύαρα topics σε routerboard</td></tr>
+      <tr><td>remote</td><td>UDP/514 από προεπιλογή: στέλνει και ξεχνά, <strong>καμία εγγύηση παράδοσης</strong>, πλαστογραφείται</td></tr>
+      <tr><td>echo</td><td>Μόνο κονσόλα/τερματικό· για ζωντανή παρακολούθηση, όχι για αρχείο</td></tr>
+    </tbody>
+  </table>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — μεγεθος buffer, και η flash ζωντανη</span>
+    <pre class="term"><span class="cmt"># Δώσε στη μνήμη μεγαλύτερο buffer για ζωντανό troubleshooting.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging/action/set memory memory-lines=2000</span>
+
+<span class="cmt"># Αν ΠΡΕΠΕΙ να γράφεις στον δίσκο, βάλε όριο: 4 αρχεία x 5000 γραμμές, φεύγει το παλιότερο
+# (το stop-on-full=no συνεχίζει να γράφει· το =yes θα σταματούσε όταν γεμίσει).</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging/action/set disk disk-lines-per-file=5000 \</span>
+<span class="pc"></span> <span class="out">    disk-file-count=4 disk-stop-on-full=no</span>
+<span class="cmt"># Καλύτερα: κράτα το αρχείο εκτός μηχανήματος, στον collector, και τον δίσκο μόνο ως buffer.</span></pre>
+  </div>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Επαληθευσε <span class="safe-badge">Ασφαλες να το Τρεξεις</span></h2>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — επιβεβαιωσε δρομολογηση και παραδοση</span>
+    <pre class="term"><span class="cmt"># κανόνες: topics→action</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/logging/print</span>
+<span class="cmt"># φίλτρο στο ζωντανό log</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/log/print where topics~"firewall"</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/log/print follow where topics~"account"</span>
+<span class="cmt"># status: synchronized</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/ntp/client/print</span>
+<span class="cmt"># Στον collector: tcpdump udp port 514, για να δεις ότι οι γραμμές φτάνουν στ' αλήθεια.</span></pre>
+  </div>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Μάθε το μοντέλο: topics → κανόνας → action.</strong> Όλο το logging του RouterOS είναι να στέλνεις ένα σύνολο topics σε memory, disk ή remote.</li>
+      <li><strong>Από προεπιλογή όλα πάνε σε πτητική μνήμη</strong>: ρύθμισε το action <code>remote</code> και στείλε εκεί τα topics που χρειάζεσαι, αλλιώς χάνονται στην επόμενη επανεκκίνηση.</li>
+      <li><strong>NTP με IP</strong> (ή static εγγραφή DNS), ώστε οι ώρες να είναι αληθινές και να μην εξαρτώνται από την ανάλυση ονομάτων.</li>
+      <li><strong>Βγάλε τον θόρυβο με <code>!</code></strong> (<code>topics=firewall,!debug</code>) και κατέγραψε <em>αποφάσεις</em> του firewall, ποτέ established κίνηση.</li>
+      <li><strong>Πρόσεχε τη flash</strong>: ο δίσκος φθείρει τη NAND, η μνήμη γράφει σιωπηλά από πάνω, το remote UDP δεν εγγυάται τίποτα. Το πραγματικό αρχείο μένει στον collector.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Logs RouterOS που επιζουν απο μια επανεκκινηση, και απο εναν επιτιθεμενο;</h3>
+    <p>Το προεπιλεγμένο logging του MikroTik κρατά λίγες εκατοντάδες γραμμές στη RAM και τις χάνει τη στιγμή που μετράνε. Στήνω απομακρυσμένο logging με topics σε πολλούς RouterOS: αποφάσεις firewall, logins, αλλαγές config, όλα στον collector σου και δεμένα με το υπόλοιπο δίκτυο. Ας κάνουμε τα δικά σου ανθεκτικά.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

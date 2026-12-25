@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="el" data-view="terminal">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>MikroTik: Ανίχνευση Scan, Port Knocking &amp; Όρια Συνδέσεων — Άμυνα ή Θέατρο; — S. Markakis</title>
+<meta name="description" content="Κανόνες firewall του RouterOS που ξαναγράφουν τον εαυτό τους: ανίχνευση scan με PSD και γιατί οι πλαστές πηγές τη στρέφουν εναντίον σου, port knocking και οι αδυναμίες του, διαχείριση μέσω WireGuard, όρια συνδέσεων ανά πηγή, και ένας πίνακας με το τι είναι άμυνα και τι θέατρο.">
+<meta property="og:title" content="MikroTik: Ανίχνευση Scan, Port Knocking &amp; Όρια Συνδέσεων — Άμυνα ή Θέατρο; — S. Markakis">
+<meta property="og:description" content="Κανόνες firewall του RouterOS που ξαναγράφουν τον εαυτό τους: ανίχνευση scan με PSD και γιατί οι πλαστές πηγές τη στρέφουν εναντίον σου, port knocking και οι αδυναμίες του, διαχείριση μέσω WireGuard, όρια συνδέσεων ανά πηγή, και ένας πίνακας με το τι είναι άμυνα και τι θέατρο.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/mikrotik-dynamic-defenses-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-dynamic-defenses.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-dynamic-defenses.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/mikrotik-dynamic-defenses-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/mikrotik-dynamic-defenses.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/mikrotik-dynamic-defenses-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/mikrotik-dynamic-defenses.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
+</style>
+<script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MikroTik: Ανίχνευση Scan, Port Knocking & Όρια Συνδέσεων — Άμυνα ή Θέατρο;",
+  "description": "Κανόνες firewall του RouterOS που ξαναγράφουν τον εαυτό τους: ανίχνευση scan με PSD και γιατί οι πλαστές πηγές τη στρέφουν εναντίον σου, port knocking και οι αδυναμίες του, διαχείριση μέσω WireGuard, όρια συνδέσεων ανά πηγή, και ένας πίνακας με το τι είναι άμυνα και τι θέατρο.",
+  "datePublished": "2026-11-18",
+  "dateModified": "2026-11-18",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/mikrotik-dynamic-defenses-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/mikrotik-dynamic-defenses.png",
+  "keywords": [
+    "mikrotik",
+    "security"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#mikrotik-dynamic-defenses"
+  },
+  "timeRequired": "PT9M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="mikrotik-dynamic-defenses.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+
+  <p class="post-meta"><span>MikroTik / RouterOS</span> &nbsp;·&nbsp; Κανονες Ασφαλειας &nbsp;·&nbsp; Νοεμβριος 2026</p>
+  <h1 class="post-title">Ανιχνευση Scan,<br>Port Knocking &amp; Ορια</h1>
+  <p class="post-subtitle">Τα forums είναι γεμάτα κανόνες RouterOS που αποκλείουν scanners, κρύβουν το Winbox πίσω από μυστικό χτύπημα και βάζουν όσους μαντεύουν κωδικούς σε blacklist για εβδομάδες. Κάποιοι βοηθούν. Κάποιοι κρύβουν μια υπηρεσία που δεν έπρεπε να είναι εκτεθειμένη, και ένας από αυτούς, αν του δώσεις πλαστά πακέτα, θα μπλοκάρει πρόθυμα τον δικό σου DNS resolver. Αυτό το post στήνει σωστά κάθε μηχανισμό και μετά ρωτά τι προστατεύει στ' αλήθεια.</p>
+  <div class="tags">
+    <span class="tag">RouterOS</span>
+    <span class="tag">Firewall</span>
+    <span class="tag">Address Lists</span>
+    <span class="tag">PSD</span>
+    <span class="tag">Port Knocking</span>
+    <span class="tag">WireGuard</span>
+    <span class="tag">Θωρακιση</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="diagram-wrap" style="margin-bottom:2rem;">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Μια διεύθυνση πηγής προχωρά από λίστα σε λίστα: κάθε νέα προσπάθεια SSH την ανεβάζει ένα στάδιο, μέχρι που η τέταρτη μέσα σε ένα λεπτό τη βάζει σε blacklist δέκα ημερών που πετάει ο πρώτος κανόνας του chain">
+
+      <rect x="0" y="0" width="720" height="220" style="fill:var(--card);"/>
+      <text x="20" y="28" style="font-family:var(--font-body),sans-serif;font-size:12px;font-weight:700;fill:var(--mid);">Ένα firewall που ξαναγράφει τον εαυτό του: μία πηγή, τέσσερις προσπάθειες, μία λίστα</text>
+      <rect x="20" y="70" width="120" height="44" rx="5" style="fill:var(--body);fill-opacity:.15;stroke:var(--body);stroke-width:1.4;"/><text x="80" y="97" style="font-family:var(--font-mono),monospace;font-size:10px;fill:var(--mid);text-anchor:middle;">νέο SSH</text><rect x="160" y="70" width="120" height="44" rx="5" style="fill:var(--gotcha);fill-opacity:.15;stroke:var(--gotcha);stroke-width:1.4;"/><text x="220" y="97" style="font-family:var(--font-mono),monospace;font-size:10px;fill:var(--mid);text-anchor:middle;">stage1 · 1m</text><rect x="300" y="70" width="120" height="44" rx="5" style="fill:var(--gotcha);fill-opacity:.15;stroke:var(--gotcha);stroke-width:1.4;"/><text x="360" y="97" style="font-family:var(--font-mono),monospace;font-size:10px;fill:var(--mid);text-anchor:middle;">stage2 · 1m</text><rect x="440" y="70" width="120" height="44" rx="5" style="fill:var(--gotcha);fill-opacity:.15;stroke:var(--gotcha);stroke-width:1.4;"/><text x="500" y="97" style="font-family:var(--font-mono),monospace;font-size:10px;fill:var(--mid);text-anchor:middle;">stage3 · 1m</text><rect x="580" y="70" width="120" height="44" rx="5" style="fill:var(--accent);fill-opacity:.15;stroke:var(--accent);stroke-width:1.4;"/><text x="640" y="97" style="font-family:var(--font-mono),monospace;font-size:10px;fill:var(--mid);text-anchor:middle;">blacklist · 10d</text>
+      <line x1="140" y1="92" x2="160" y2="92" style="stroke:var(--body);stroke-width:1.6;"/><line x1="280" y1="92" x2="300" y2="92" style="stroke:var(--body);stroke-width:1.6;"/><line x1="420" y1="92" x2="440" y2="92" style="stroke:var(--body);stroke-width:1.6;"/><line x1="560" y1="92" x2="580" y2="92" style="stroke:var(--body);stroke-width:1.6;"/>
+      <text x="360" y="150" style="font-family:var(--font-body),sans-serif;font-size:10px;fill:var(--body);text-anchor:middle;">Ο ίδιος μηχανισμός κόβει ένα bot, κλειδώνει έξω έναν admin στο Wi-Fi ξενοδοχείου ή, με πλαστά πακέτα, βάζει σε blacklist τον DNS resolver σου.</text>
+      <text x="360" y="172" style="font-family:var(--font-body),sans-serif;font-size:10px;fill:var(--accent);text-anchor:middle;font-weight:700;">Ποιο από τα τρία θα κάνει εξαρτάται από το πού τον στρέφεις.</text>
+    </svg>
+  </div>
+
+  <div class="thesis-card">
+    <p>Οι address lists με timeout κάνουν το firewall του RouterOS να ενημερώνεται μόνο του: ένας κανόνας παρατηρεί κάτι και βάζει την πηγή σε λίστα, ένας άλλος ενεργεί με βάση τη λίστα. Το ίδιο εργαλείο κινεί τις παγίδες για brute force, την ανίχνευση scan και το port knocking.</p>
+    <p>Το καθένα στήνεται εύκολα και υπερεκτιμάται εύκολα. Αυτό το post τα στήνει σωστά, δείχνει πώς αποτυγχάνουν ή γίνονται αντικείμενο κατάχρησης, και καταλήγει στη μία αλλαγή που κάνει τα περισσότερα περιττά: διαχείριση μόνο μέσα από WireGuard.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li><a href="mikrotik-firewall-el.html">Το firewall του RouterOS, σωστά</a>, μαζί με τη σταδιακή παγίδα SSH</li>
+      <li><a href="mikrotik-hardening-el.html">Θωράκιση του RouterOS</a></li>
+      <li>Ένας router για lab και ένας εξωτερικός host (VPS) για δοκιμές</li>
+      <li>Ένα input chain με τελευταίο κανόνα που έχει <code>comment="FINAL DROP input"</code>, όπως στα <a href="mikrotik-firewall-templates-el.html">templates</a>. Αν λείπει, τα <code>place-before</code> πιο κάτω σταματούν με «no such item».</li>
+    </ul>
+  </div>
+
+  <!-- 01 -->
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολουθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Επίλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Το Βασικο Εργαλειο: Μια Λιστα που Γραφεται Μονη της</h2>
+  <p class="section-thesis"><em>Κάθε δυναμική άμυνα στο RouterOS είναι το ίδιο κόλπο: ένας κανόνας που βάζει την πηγή σε address list με timeout, κι ένας άλλος που ταιριάζει τη λίστα.</em></p>
+
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — το δομικο στοιχειο <span class="safe-badge">Ασφαλες να το Τρεξεις</span></span>
+    <pre class="term"><span class="cmt"># μόνο παρενέργεια: το πακέτο συνεχίζει στον επόμενο κανόνα</span>
+add chain=input protocol=tcp dst-port=22 connection-state=new \
+    action=add-src-to-address-list address-list=ssh_seen address-list-timeout=1m
+<span class="cmt"># ένας επόμενος κανόνας (ή προηγούμενος, στο επόμενο πακέτο) ενεργεί με βάση τη λίστα</span>
+add chain=input src-address-list=ssh_seen ...
+/ip firewall address-list print where list=ssh_seen</pre>
+  </div>
+
+  <p><a href="mikrotik-firewall-el.html">Το post για το firewall</a> το χρησιμοποιεί ήδη στη σταδιακή παγίδα SSH. Εδώ βλέπουμε τρεις μεγαλύτερες χρήσεις (ανίχνευση port scan, port knocking, όρια συνδέσεων) και την ερώτηση που έμεινε ανοιχτή εκεί: πότε αξίζει κάτι από αυτά;</p>
+
+  <!-- 02 -->
+  <p class="section-num">02</p>
+  <h2 class="section-title">Ανιχνευση Scan με PSD</h2>
+  <p class="section-thesis"><em>Το RouterOS βαθμολογεί μια πηγή από το πόσες θύρες αγγίζει σε λίγο χρόνο και τη βάζει σε λίστα. Δουλεύει, και μπορεί να στραφεί εναντίον σου.</em></p>
+
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — βαλε σε λιστα και πετα τους port scanners στο WAN</span>
+    <pre class="term">/ip firewall address-list
+add list=never-block address=10.0.0.0/8 comment="our own networks"
+add list=never-block address=9.9.9.9 comment="DNS resolver"
+add list=never-block address=203.0.113.50 comment="monitoring server"
+/ip firewall raw
+add chain=prerouting in-interface-list=WAN src-address-list=port_scanners action=drop
+/ip firewall filter
+<span class="cmt"># psd = όριο βάρους, όριο χρόνου, βάρος χαμηλών θυρών, βάρος υψηλών θυρών</span>
+add chain=input in-interface-list=WAN protocol=tcp psd=21,3s,3,1 \
+    src-address-list=!never-block action=add-src-to-address-list \
+    address-list=port_scanners address-list-timeout=1d \
+    place-before=[find comment="FINAL DROP input"]</pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dynamic-defenses/ui-lists.webp" type="image/webp"><img src="assets/mikrotik-dynamic-defenses/ui-lists.png" alt="GW, IP Firewall Address Lists: τρεις εγγραφές never-block με σχόλια: 10.0.0.0/8 τα δικά μας δίκτυα, 9.9.9.9 DNS resolver, 203.0.113.50 monitoring server." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Address Lists</strong>: η λίστα εξαιρέσεων <code>never-block</code>, μία γραμμή ανά μέλος κάτω από το σχόλιό του. Όσα προσθέτει ο κανόνας PSD στο <code>port_scanners</code> φαίνονται κι αυτά εδώ, με <strong>Timeout</strong> που μετρά αντίστροφα από 1d.</figcaption>
+  </figure>
+
+  <p class="wb-only">Ο κανόνας PSD είναι Filter rule στο chain <em>input</em> (καρτέλα Advanced → πεδία <strong>PSD</strong>, Action = <strong>add src to address list</strong>)· το drop για όσους μπήκαν στη λίστα είναι ξεχωριστός κανόνας στην καρτέλα <strong>Raw</strong>.</p>
+
+  <p>Με αυτές τις τιμές, μια πηγή που αγγίζει επτά χαμηλές θύρες (βάρος 3 η καθεμία) ή 21 υψηλές μέσα σε τρία δευτερόλεπτα μπαίνει στη λίστα για μία μέρα, και το RAW την πετάει πριν ξοδέψει οτιδήποτε το connection tracking.</p>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Τα πλαστα πακετα βαζουν στη λιστα οποιον διαλεξει ο επιτιθεμενος</span>
+    <p>Το PSD βαθμολογεί τη <em>διεύθυνση πηγής</em> πακέτων TCP, και η πηγή ενός SYN πλαστογραφείται πανεύκολα. Όποιος ξέρει ότι υπάρχει η παγίδα μπορεί να στείλει μια ριπή SYN «από» τον DNS resolver σου, τον monitoring server ή το gateway του παρόχου, και να κάνει τον router να τους κόβει για μία μέρα. Γι' αυτό υπάρχει το <code>never-block</code>, γι' αυτό το timeout είναι μία μέρα και όχι δύο εβδομάδες, και γι' αυτό το PSD ανήκει μόνο στο input προς το WAN, όπου τίποτα σημαντικό δεν έρχεται απρόσκλητο.</p>
+  </div>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Πισω απο CGNAT, το PSD δεν εχει τι να κανει</span>
+    <p>Σε Starlink ή στα περισσότερα 4G, η απρόσκλητη κίνηση δεν φτάνει ποτέ στο WAN IPv4 του router. Εκεί η ανίχνευση scan προστατεύει μόνο το IPv6, που θέλει τους κανόνες του στο <code>/ipv6 firewall</code> (δες την <a href="mikrotik-dual-stack-firewall-el.html">ισοτιμία dual-stack</a>).</p>
+  </div>
+
+  <!-- 03 -->
+  <p class="section-num">03</p>
+  <h2 class="section-title">Port Knocking</h2>
+  <p class="section-thesis"><em>Μια μυστική ακολουθία πακέτων που ανοίγει τη θύρα διαχείρισης μόνο για τη διεύθυνσή σου. Έξυπνο, φτηνό, και πιο αδύναμο απ' όσο μοιάζει.</em></p>
+
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — τρια χτυπηματα που ανοιγουν το Winbox για μια ωρα</span>
+    <pre class="term">/ip firewall filter
+add chain=input in-interface-list=WAN protocol=udp dst-port=41231 \
+    action=add-src-to-address-list address-list=knock1 address-list-timeout=10s \
+    place-before=[find comment="FINAL DROP input"]
+add chain=input in-interface-list=WAN protocol=udp dst-port=17702 src-address-list=knock1 \
+    action=add-src-to-address-list address-list=knock2 address-list-timeout=10s \
+    place-before=[find comment="FINAL DROP input"]
+add chain=input in-interface-list=WAN protocol=udp dst-port=29013 src-address-list=knock2 \
+    action=add-src-to-address-list address-list=knocked address-list-timeout=1h \
+    place-before=[find comment="FINAL DROP input"]
+add chain=input in-interface-list=WAN protocol=tcp dst-port=8291 src-address-list=knocked \
+    action=accept comment="Winbox after the knock" \
+    place-before=[find comment="FINAL DROP input"]
+<span class="cmt"># το place-before τους κρατά πάνω από το τελικό drop του input: αν έμπαιναν μετά
+# δεν θα ταίριαζαν ποτέ. Τα ίδια τα πακέτα του knock τα πετάει ακόμα το drop.</span></pre>
+  </div>
+
+  <table class="cheat">
+    <thead><tr><th>Αδυναμια</th><th>Τι σημαινει στην πραξη</th></tr></thead>
+    <tbody><tr><td>Η ακολουθία ταξιδεύει φανερά</td><td>Όποιος είναι στη διαδρομή (το Wi-Fi του ξενοδοχείου απ' όπου χτύπησες, ένας πάροχος, ένας παραβιασμένος router) βλέπει τρεις θύρες UDP και τις επαναλαμβάνει.</td></tr><tr><td>Ανοίγει μια διεύθυνση, όχι έναν άνθρωπο</td><td>Χτύπα από ξενοδοχείο, αεροδρόμιο ή οποιοδήποτε δίκτυο CGNAT, και όλοι πίσω από εκείνη τη δημόσια διεύθυνση έχουν Winbox για μία ώρα.</td></tr><tr><td>Λάθος σειρά και θόρυβος</td><td>Ένα scan που τυχαίνει να χτυπήσει την πρώτη θύρα δεν μηδενίζει τίποτα· μια απρόσεκτη ακολουθία μπορεί να βρεθεί κατά τύχη.</td></tr><tr><td>Αυτό που προστατεύει είναι πάλι το Winbox</td><td>Πίσω από το knock υπάρχει μια υπηρεσία με ιστορικό ευπαθειών πριν από το login. Το knocking την κρύβει· δεν τη διορθώνει.</td></tr></tbody>
+  </table>
+
+  <div class="callout defender">
+    <span class="callout-label">💡 Τι να βαλεις στη θεση του: WireGuard</span>
+    <p>Ένα interface WireGuard δεν απαντά τίποτα σε πακέτο που δεν είναι υπογεγραμμένο από γνωστό κλειδί peer. Άρα είναι αόρατο στους scanners όπως ένα knock, και επιπλέον έχει authentication, κρυπτογράφηση και είναι δεμένο σε κλειδί αντί σε διεύθυνση. Δέξου UDP για WireGuard στο WAN, δέξου διαχείριση μόνο από το interface WireGuard, και το knock γίνεται περιττό.</p>
+  </div>
+
+  <!-- 04 -->
+  <p class="section-num">04</p>
+  <h2 class="section-title">Η Καλυτερη Προεπιλογη: Διαχειριση Μεσα απο WireGuard</h2>
+  <p class="section-thesis"><em>Δέκα γραμμές που κάνουν περιττή κάθε δυναμική παγίδα στις θύρες διαχείρισης.</em></p>
+
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — διαχειριση προσβασιμη μονο μεσα απο το tunnel</span>
+    <pre class="term">/interface wireguard add name=wg-admin listen-port=13231
+/interface wireguard peers add interface=wg-admin public-key="&lt;laptop public key&gt;" \
+    allowed-address=10.10.10.2/32 comment="admin laptop"
+/ip address add address=10.10.10.1/24 interface=wg-admin
+/interface list member add list=MGMT interface=wg-admin
+/ip firewall filter
+add chain=input in-interface-list=WAN protocol=udp dst-port=13231 action=accept \
+    comment="WireGuard: silent to anything unsigned" \
+    place-before=[find comment="FINAL DROP input"]
+add chain=input in-interface-list=MGMT action=accept \
+    place-before=[find comment="FINAL DROP input"]
+/ip service set winbox address=10.10.10.0/24,10.0.99.0/24
+/ip service set ssh address=10.10.10.0/24,10.0.99.0/24</pre>
+  </div>
+
+  <p>Από το RouterOS 7.24, το <code>address</code> στο <code>/ip service</code> λέγεται <code>available-from</code> (στο WinBox, <em>Available From</em>). Οι εντολές εδώ γράφουν <code>address=</code> γιατί δουλεύει σε κάθε έκδοση: η 7.24 το δέχεται ακόμα ως παλιό όνομα. Αυτό που αλλάζει είναι η ανάγνωση. Στην 7.24 τα <code>print</code> και <code>export</code> δείχνουν το νέο όνομα, και ένα script που τρέχει <code>get … address</code> παίρνει κενή τιμή ακόμα κι όταν ο περιορισμός υπάρχει.</p>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Starlink και CGNAT: ο router δεν μπορει να ειναι αυτος που ακουει</span>
+    <p>Πίσω από CGNAT τίποτα δεν φτάνει στο UDP 13231 του router. Γύρνα το ανάποδα: ο router καλεί προς τα έξω ένα μικρό VPS ή μια εγκατάσταση με σταθερό IP που παίζει τον WireGuard hub, με <code>persistent-keepalive</code> ώστε η αντιστοίχιση στο CGNAT να μένει ανοιχτή, και οι admins συνδέονται στον hub.</p>
+  </div>
+
+  <!-- 05 -->
+  <p class="section-num">05</p>
+  <h2 class="section-title">Ορια Συνδεσεων</h2>
+  <p class="section-thesis"><em>Όχι παγίδα, απλή αριθμητική: καμία πηγή δεν πρέπει να κρατά εκατοντάδες συνδέσεις προς τον router.</em></p>
+
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — οριο συνδεσεων ανα πηγη προς τις υπηρεσιες του ιδιου του router</span>
+    <pre class="term">/ip firewall filter
+<span class="cmt"># πάνω από 10 ταυτόχρονες συνδέσεις TCP από ένα /32 προς τον router: drop</span>
+add chain=input protocol=tcp connection-limit=10,32 action=drop \
+    comment="per-source cap" place-before=[find comment="FINAL DROP input"]
+<span class="cmt"># DNS για το LAN: όριο νέων ερωτημάτων ανά πηγή, προστατεύει τον resolver από client που τρελάθηκε</span>
+add chain=input in-interface-list=LAN protocol=udp dst-port=53 connection-state=new \
+    dst-limit=50,100,src-address/1m action=accept \
+    place-before=[find comment="FINAL DROP input"]
+add chain=input in-interface-list=LAN protocol=udp dst-port=53 connection-state=new \
+    action=drop \
+    place-before=[find comment="FINAL DROP input"]</pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dynamic-defenses/ui-filter.webp" type="image/webp"><img src="assets/mikrotik-dynamic-defenses/ui-filter.png" alt="GW, IP Firewall Filter Rules, input chain: accept για mgmt, ο κανόνας PSD που γράφει στη λίστα, τρεις κανόνες knock στα UDP 41231/17702/29013, Winbox μετά το knock, το όριο ανά πηγή, accept και drop DNS για το LAN, και τελευταίο το FINAL DROP input." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Filter Rules</strong> με τους κανόνες input αυτού του post φορτωμένους στον router του lab: το PSD, τα τρία knocks και το accept του Winbox, το όριο ανά πηγή και το όριο DNS είναι όλα <strong>πάνω</strong> από το <em>FINAL DROP input</em>. Η γραμμή 1 είναι η σύνδεση διαχείρισης του lab· η γραμμή 0 είναι ο δυναμικός μετρητής του FastTrack.</figcaption>
+  </figure>
+
+  <p class="wb-only">Στο WinBox, σύρε έναν κανόνα πάνω από το <em>FINAL DROP input</em>, ή πρόσθεσέ τον από το τερματικό με <strong>place-before</strong>. Ένας κανόνας κάτω από ένα drop χωρίς όρους δεν βλέπει ποτέ πακέτο.</p>
+
+  <p>Το <code>connection-limit</code> μετρά συνδέσεις του connection tracking ανά μάσκα πηγής· το <code>dst-limit</code> είναι token bucket ανά πηγή (εδώ 50 το δευτερόλεπτο με ριπή 100). Κανένα δεν χρειάζεται λίστα, άρα κανένα δεν δηλητηριάζεται με πλαστές πηγές όπως το PSD.</p>
+
+  <!-- 06 -->
+  <p class="section-num">06</p>
+  <h2 class="section-title">Αμυνα η Θεατρο;</h2>
+  <p class="section-thesis"><em>Κάθε μηχανισμός είναι καλός σε ένα πράγμα. Στραμμένος στο λάθος πρόβλημα, προσθέτει πολυπλοκότητα και έναν ακόμα τρόπο να κλειδωθείς έξω.</em></p>
+
+  <table class="cheat">
+    <thead><tr><th>Απειλη</th><th>Θεατρο</th><th>Τι βοηθα στ' αληθεια</th></tr></thead>
+    <tbody><tr><td>Μάντεμα κωδικών σε SSH/Winbox από το internet</td><td>Σταδιακές λίστες brute force σε υπηρεσία που δεν έπρεπε να είναι εκτεθειμένη</td><td>Να μην την εκθέτεις: WireGuard (ενότητα 4)· κλειδιά για SSH· υπηρεσίες περιορισμένες με <code>address=</code></td></tr><tr><td>Σκανάρισμα όλου του internet</td><td>PSD σε γραμμή CGNAT, blacklists δύο εβδομάδων</td><td>Input chain με default deny· τίποτα να μην ακούει στο WAN</td></tr><tr><td>Bugs του Winbox πριν από το login</td><td>Port knocking μπροστά από router χωρίς ενημερώσεις</td><td>Αναβαθμίσεις στο κανάλι long-term, και το Winbox έξω από το internet</td></tr><tr><td>Client του LAN σε βρόχο ή μολυσμένος που πλημμυρίζει τον router</td><td>τίποτα</td><td><code>connection-limit</code>, <code>dst-limit</code></td></tr><tr><td>Πλημμύρα προς δημόσια υπηρεσία</td><td>blacklists με πλαστές πηγές</td><td>Drops για bogons στο RAW, φιλτράρισμα από τον πάροχο, CDN για την υπηρεσία</td></tr></tbody>
+  </table>
+
+  <div class="callout defender">
+    <span class="callout-label">💡 Η πλευρα της Cisco</span>
+    <p>Το IOS έχει τη δική του εκδοχή για το καθένα: <code>login block-for 120 attempts 3 within 60</code> με <code>login quiet-mode access-class</code> για τους admins (η παγίδα brute force), dynamic ACLs ή «lock-and-key» (παλιότερος συγγενής του port knocking, με τις ίδιες αδυναμίες), και όρια <code>parameter-map type inspect</code> στις μισάνοιχτες συνεδρίες του zone-based firewall (το όριο συνδέσεων). Το συμπέρασμα είναι ίδιο: κράτα τη διαχείριση έξω από το internet και οι παγίδες μετράνε πολύ λιγότερο.</p>
+  </div>
+
+  <!-- 07 -->
+  <p class="section-num">07</p>
+  <h2 class="section-title">Επαληθευσε το</h2>
+  <p class="section-thesis"><em>Προκάλεσε κάθε μηχανισμό από έναν host δοκιμής, και βεβαιώσου ότι εσύ μπαίνεις ακόμα.</em></p>
+
+  <table class="cheat">
+    <thead><tr><th>Ελεγχος</th><th>Αναμενομενο</th></tr></thead>
+    <tbody><tr><td><code>nmap -Pn -p 1-1024 &lt;router WAN&gt;</code> από ένα VPS</td><td>Το VPS εμφανίζεται στο <code>port_scanners</code>· οι επόμενες προσπάθειες πετιούνται στο RAW.</td></tr><tr><td>Πλαστό scan στο lab από διεύθυνση του <code>never-block</code></td><td>Δεν μπαίνει στη λίστα.</td></tr><tr><td>Knock από hotspot κινητού, μετά Winbox</td><td>Το Winbox ανοίγει μόνο για εκείνη τη δημόσια διεύθυνση, για μία ώρα.</td></tr><tr><td>Laptop admin με WireGuard, εκτός εγκατάστασης</td><td>Winbox και SSH δουλεύουν μέσα από το tunnel· τίποτα δεν απαντά στο WAN.</td></tr><tr><td>Άνοιξε 20 συνεδρίες SSH από έναν host του LAN</td><td>Η ενδέκατη πετιέται· ανεβαίνει ο μετρητής στον κανόνα του ορίου.</td></tr></tbody>
+  </table>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Όλα εδώ είναι ένα εργαλείο:</strong> βάλε την πηγή σε λίστα με timeout, ενέργησε με βάση τη λίστα.</li>
+      <li><strong>Το PSD βαθμολογεί διευθύνσεις πηγής, και οι πηγές πλαστογραφούνται.</strong> Λίστα never-block, μικρά timeouts, μόνο στο WAN.</li>
+      <li><strong>Το port knocking κρύβει μια υπηρεσία· δεν αναγνωρίζει κανέναν.</strong> Πίσω από κοινό δημόσιο IP, ένα knock ανοίγει την πόρτα σε όλους.</li>
+      <li><strong>Το WireGuard είναι το knock όπως έπρεπε να είναι:</strong> σιωπηλό στους ξένους, δεμένο με το κλειδί μιας συσκευής. Πίσω από CGNAT, κάλεσε έναν hub.</li>
+      <li><strong>Τα όρια συνδέσεων δεν δηλητηριάζονται</strong> και προστατεύουν τον router από το ίδιο του το LAN.</li>
+      <li><strong>Αν οι θύρες διαχείρισης δεν είναι στο internet, οι περισσότερες παγίδες δεν έχουν τι να κάνουν.</strong></li>
+    </ol>
+  </div>
+
+  <p style="font-size:.9rem;">Μέρος μιας σειράς για τους κανόνες ασφάλειας στο RouterOS: <a href="mikrotik-firewall-structure-el.html">σειρά κανόνων &amp; απόδοση</a> · <a href="mikrotik-dual-stack-firewall-el.html">ισοτιμία dual-stack</a> · <a href="mikrotik-dynamic-defenses-el.html">δυναμικές άμυνες</a> · <a href="mikrotik-firewall-templates-el.html">templates για βίλες, καταστήματα &amp; ξενοδοχεία</a>. Η βάση: <a href="mikrotik-firewall-el.html">το firewall του RouterOS, σωστά</a>.</p>
+
+  <div class="cta-card">
+    <h3>Ο router σου αμυνεται, η παιζει θεατρο;</h3>
+    <p>Ελέγχω routers RouterOS για εκτεθειμένες υπηρεσίες και παγίδες που στήθηκαν εναντίον τους, και περνάω τη διαχείριση πίσω από WireGuard χωρίς να χάσει κανείς την πρόσβασή του.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

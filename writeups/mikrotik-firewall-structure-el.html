@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="el" data-view="terminal">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>MikroTik: Σειρά Κανόνων, Jump Chains &amp; Απόδοση του Firewall — S. Markakis</title>
+<meta name="description" content="Πώς διατρέχει το RouterOS ένα filter chain, πώς βρίσκεις από τους μετρητές κανόνες που σκιάζονται ή πέθαναν, jump chains που αποφασίζουν μία φορά την κατεύθυνση, λίστες αντί για αντιγραμμένους κανόνες, μέτρηση της CPU, notrack για έμπιστες μεγάλες ροές, και μια διάταξη που μπορεί να ελέγξει κάποιος άλλος.">
+<meta property="og:title" content="MikroTik: Σειρά Κανόνων, Jump Chains &amp; Απόδοση του Firewall — S. Markakis">
+<meta property="og:description" content="Πώς διατρέχει το RouterOS ένα filter chain, πώς βρίσκεις από τους μετρητές κανόνες που σκιάζονται ή πέθαναν, jump chains που αποφασίζουν μία φορά την κατεύθυνση, λίστες αντί για αντιγραμμένους κανόνες, μέτρηση της CPU, notrack για έμπιστες μεγάλες ροές, και μια διάταξη που μπορεί να ελέγξει κάποιος άλλος.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/mikrotik-firewall-structure-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-firewall-structure.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-firewall-structure.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/mikrotik-firewall-structure-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/mikrotik-firewall-structure.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/mikrotik-firewall-structure-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/mikrotik-firewall-structure.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
+</style>
+<script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MikroTik: Σειρά Κανόνων, Jump Chains & Απόδοση του Firewall",
+  "description": "Πώς διατρέχει το RouterOS ένα filter chain, πώς βρίσκεις από τους μετρητές κανόνες που σκιάζονται ή πέθαναν, jump chains που αποφασίζουν μία φορά την κατεύθυνση, λίστες αντί για αντιγραμμένους κανόνες, μέτρηση της CPU, notrack για έμπιστες μεγάλες ροές, και μια διάταξη που μπορεί να ελέγξει κάποιος άλλος.",
+  "datePublished": "2026-11-18",
+  "dateModified": "2026-11-18",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/mikrotik-firewall-structure-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/mikrotik-firewall-structure.png",
+  "keywords": [
+    "mikrotik",
+    "security"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#mikrotik-firewall-structure"
+  },
+  "timeRequired": "PT11M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="mikrotik-firewall-structure.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+
+  <p class="post-meta"><span>MikroTik / RouterOS</span> &nbsp;·&nbsp; Κανονες Ασφαλειας &nbsp;·&nbsp; Νοεμβριος 2026</p>
+  <h1 class="post-title">Σειρα Κανονων,<br>Jump Chains &amp; Αποδοση</h1>
+  <p class="post-subtitle">Πολλά firewalls RouterOS δουλεύουν, αλλά κανείς δεν ξέρει να πει γιατί. Μεγάλωσαν κανόνα κανόνα: ένα γενικό accept που σκιάζει το drop που μπήκε αργότερα, το ίδιο interface αντιγραμμένο σε τριάντα κανόνες, ένας ξεχασμένος server που ακόμα επιτρέπεται. Αυτό το post είναι για τη δομή: διάβασμα μετρητών, εύρεση όσων δεν ταιριάζουν ποτέ, jump chains, λίστες, και μέτρηση του αν το firewall κοστίζει καν κάτι.</p>
+  <div class="tags">
+    <span class="tag">RouterOS</span>
+    <span class="tag">Firewall</span>
+    <span class="tag">Jump Chains</span>
+    <span class="tag">Address Lists</span>
+    <span class="tag">Αποδοση</span>
+    <span class="tag">RAW</span>
+    <span class="tag">Auditing</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="diagram-wrap" style="margin-bottom:2rem;">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Ένα επίπεδο forward chain όπου κάθε νέο πακέτο περνά σαράντα κανόνες, σε σύγκριση με ένα forward chain τεσσάρων κανόνων jump που στέλνει κάθε πακέτο σε μικρό sub-chain ανάλογα με την κατεύθυνσή του">
+
+      <rect x="0" y="0" width="720" height="250" style="fill:var(--card);"/>
+      <text x="20" y="28" style="font-family:var(--font-body),sans-serif;font-size:12px;font-weight:700;fill:var(--mid);">ΕΠΙΠΕΔΟ: κάθε νέο πακέτο περνά όλη τη λίστα</text>
+      <rect x="20" y="40" width="300" height="175" rx="6" style="fill:none;stroke:var(--rule);stroke-width:1.5;"/>
+      <rect x="32" y="50" width="276" height="12" rx="2" style="fill:var(--body);fill-opacity:.18;"/><rect x="32" y="67" width="276" height="12" rx="2" style="fill:var(--body);fill-opacity:.18;"/><rect x="32" y="84" width="276" height="12" rx="2" style="fill:var(--body);fill-opacity:.18;"/><rect x="32" y="101" width="276" height="12" rx="2" style="fill:var(--body);fill-opacity:.18;"/><rect x="32" y="118" width="276" height="12" rx="2" style="fill:var(--body);fill-opacity:.18;"/><rect x="32" y="135" width="276" height="12" rx="2" style="fill:var(--body);fill-opacity:.18;"/><rect x="32" y="152" width="276" height="12" rx="2" style="fill:var(--body);fill-opacity:.18;"/><rect x="32" y="169" width="276" height="12" rx="2" style="fill:var(--body);fill-opacity:.18;"/><rect x="32" y="186" width="276" height="12" rx="2" style="fill:var(--body);fill-opacity:.18;"/>
+      <text x="170" y="234" style="font-family:var(--font-mono),monospace;font-size:10px;fill:var(--accent);text-anchor:middle;">κανόνας 40: drop · πρώτα ελέγχθηκε 39 φορές</text>
+      <text x="380" y="28" style="font-family:var(--font-body),sans-serif;font-size:12px;font-weight:700;fill:var(--mid);">ΔΟΜΗΜΕΝΟ: μία απόφαση, μετά μικρή λίστα</text>
+      <rect x="380" y="40" width="130" height="175" rx="6" style="fill:none;stroke:var(--defender);stroke-width:1.5;"/>
+      <text x="445" y="58" style="font-family:var(--font-mono),monospace;font-size:9.5px;fill:var(--defender);text-anchor:middle;">forward</text>
+      <rect x="392" y="70" width="106" height="24" rx="3" style="fill:var(--defender);fill-opacity:.18;"/><text x="445" y="86" style="font-family:var(--font-mono),monospace;font-size:9px;fill:var(--mid);text-anchor:middle;">est/rel · invalid</text><rect x="392" y="106" width="106" height="24" rx="3" style="fill:var(--defender);fill-opacity:.18;"/><text x="445" y="122" style="font-family:var(--font-mono),monospace;font-size:9px;fill:var(--mid);text-anchor:middle;">jump → lan-wan</text><rect x="392" y="142" width="106" height="24" rx="3" style="fill:var(--defender);fill-opacity:.18;"/><text x="445" y="158" style="font-family:var(--font-mono),monospace;font-size:9px;fill:var(--mid);text-anchor:middle;">jump → guest</text><rect x="392" y="178" width="106" height="24" rx="3" style="fill:var(--defender);fill-opacity:.18;"/><text x="445" y="194" style="font-family:var(--font-mono),monospace;font-size:9px;fill:var(--mid);text-anchor:middle;">jump → wan-in</text>
+      <line x1="498" y1="118" x2="560" y2="73" style="stroke:var(--accent);stroke-width:1.4;"/><rect x="560" y="60" width="140" height="26" rx="3" style="fill:var(--accent);fill-opacity:.12;stroke:var(--accent);"/><text x="630" y="77" style="font-family:var(--font-mono),monospace;font-size:9px;fill:var(--mid);text-anchor:middle;">lan-wan · 4 κανόνες</text><line x1="498" y1="154" x2="560" y2="128" style="stroke:var(--accent);stroke-width:1.4;"/><rect x="560" y="115" width="140" height="26" rx="3" style="fill:var(--accent);fill-opacity:.12;stroke:var(--accent);"/><text x="630" y="132" style="font-family:var(--font-mono),monospace;font-size:9px;fill:var(--mid);text-anchor:middle;">guest · 3 κανόνες</text><line x1="498" y1="190" x2="560" y2="183" style="stroke:var(--accent);stroke-width:1.4;"/><rect x="560" y="170" width="140" height="26" rx="3" style="fill:var(--accent);fill-opacity:.12;stroke:var(--accent);"/><text x="630" y="187" style="font-family:var(--font-mono),monospace;font-size:9px;fill:var(--mid);text-anchor:middle;">wan-in · 2 κανόνες</text>
+      <text x="540" y="246" style="font-family:var(--font-body),sans-serif;font-size:9.5px;fill:var(--body);text-anchor:middle;">ένα πακέτο guest συναντά το πολύ 6 κανόνες, κάθε sub-chain μια πολιτική</text>
+    </svg>
+  </div>
+
+  <div class="thesis-card">
+    <p><a href="mikrotik-firewall-el.html">Το firewall του RouterOS, σωστά</a> έστησε τα δύο chains από τις βασικές αρχές. Αυτό το post θεωρεί ότι εκείνο το firewall υπάρχει και κάνει τις επόμενες ερωτήσεις: χρειάζεται ακόμα κάθε κανόνας, είναι στη σωστή θέση, και θα μπορούσε να το διαβάσει κάποιος άλλος;</p>
+    <p>Όλα τα εργαλεία είναι ενσωματωμένα: μετρητές ανά κανόνα, jump chains, λίστες διευθύνσεων και interfaces, <code>/tool profile</code> και RAW. Κανένα δεν αλλάζει τι επιτρέπει το firewall. Αλλάζουν το αν μπορείς να εμπιστευτείς ότι κάνει αυτό που νομίζεις.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li><a href="mikrotik-firewall-el.html">Το firewall του RouterOS, σωστά</a></li>
+      <li><a href="mikrotik-terminal-el.html">Το τερματικό του RouterOS</a>, ειδικά το Safe Mode</li>
+      <li>RouterOS 7.x· ένα CHR ή router για lab στην πρώτη δοκιμή</li>
+    </ul>
+  </div>
+
+  <!-- 01 -->
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολουθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Επίλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Πως Διατρεχει το RouterOS ενα Chain</h2>
+  <p class="section-thesis"><em>Κερδίζει ο πρώτος που ταιριάζει, και κάθε κανόνας πάνω από αυτόν είναι κόστος για κάθε πακέτο που τον φτάνει. Η σειρά είναι και ορθότητα και απόδοση.</em></p>
+
+  <p>Ένα filter chain διαβάζεται από πάνω προς τα κάτω. Ο πρώτος κανόνας που ταιριάζουν όλα του τα κριτήρια αποφασίζει για το πακέτο με <code>accept</code>, <code>drop</code>, <code>reject</code>, ή το στέλνει αλλού με <code>jump</code> και <code>return</code>. Ένας κανόνας που μόνο γράφει log, ή μόνο προσθέτει σε address list, αφήνει το πακέτο να συνεχίσει στον επόμενο. Όλα τα υπόλοιπα βγαίνουν από αυτά τα λίγα δεδομένα.</p>
+
+  <table class="cheat">
+    <thead><tr><th>Ενεργεια</th><th>Τι γινεται με το πακετο</th></tr></thead>
+    <tbody><tr><td>accept / drop / reject</td><td>Η απόφαση βγήκε· τίποτα πιο κάτω σε αυτό το chain δεν ελέγχεται.</td></tr><tr><td>jump jump-target=X</td><td>Ελέγχεται στο chain X από την αρχή. Αν το X τελειώσει χωρίς απόφαση, το πακέτο γυρνά στον κανόνα μετά το jump.</td></tr><tr><td>return</td><td>Φύγε τώρα από το τρέχον chain και συνέχισε μετά το jump που έφερε εδώ το πακέτο.</td></tr><tr><td>log, add-src-to-address-list, passthrough</td><td>Μόνο παρενέργεια· το πακέτο συνεχίζει στον επόμενο κανόνα.</td></tr></tbody>
+  </table>
+
+  <p>Στην πράξη μετράνε δύο συνέπειες. Ένα γενικό <code>accept</code> που μπήκε νωρίς <strong>σκιάζει</strong> κάθε στενότερο κανόνα από κάτω, οπότε αυτοί δεν ταιριάζουν ποτέ και οι μετρητές τους μένουν στο μηδέν. Και αφού συνήθως μόνο πακέτα <code>connection-state=new</code> περνούν τους δύο πρώτους κανόνες, το μήκος του chain που διατρέχουν είναι αυτό που κοστίζει CPU σε έναν φορτωμένο router.</p>
+
+  <!-- 02 -->
+  <p class="section-num">02</p>
+  <h2 class="section-title">Βρες τους Κανονες που δεν Ταιριαζουν Ποτε</h2>
+  <p class="section-thesis"><em>Οι μετρητές είναι η μόνη ειλικρινής περιγραφή ενός firewall. Μηδένισέ τους, περίμενε μια εβδομάδα, και διάβασε τι κάνει πραγματικά τη δουλειά.</em></p>
+
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — μηδενισε, περιμενε, διαβασε τους μετρητες <span class="safe-badge">Ασφαλες να το Τρεξεις</span></span>
+    <pre class="term">/ip firewall filter reset-counters-all
+<span class="cmt"># ...μια κανονική εργάσιμη εβδομάδα αργότερα:</span>
+/ip firewall filter print stats where chain=forward
+<span class="cmt"># Flags: X - disabled, I - invalid; D - dynamic</span>
+<span class="cmt">#  #   CHAIN     ACTION   BYTES          PACKETS</span>
+<span class="cmt">#  0 D forward   passthrough  ...          ...    &lt;- ο εικονικός μετρητής του FastTrack</span>
+<span class="cmt">#  1   forward   fasttrack-connection 91 GiB  71 834 112</span>
+<span class="cmt">#  2   forward   accept   3 214 MiB      4 102 774</span>
+<span class="cmt">#  3   forward   drop     88 KiB         1 207</span>
+<span class="cmt">#  7   forward   accept   0              0       &lt;- αυτός γιατί υπάρχει;</span>
+<span class="cmt"># 12   forward   drop     0              0       &lt;- σκιάζεται, ή δεν το δοκιμάζει ποτέ κανείς</span></pre>
+  </div>
+
+  <p>Ένας κανόνας στο μηδέν μετά από μια εβδομάδα είναι ένα από τρία: <strong>σκιάζεται</strong> από έναν πιο γενικό από πάνω, είναι <strong>ξεπερασμένος</strong> (ο server που επέτρεπε αποσύρθηκε), ή είναι <strong>φύλακας</strong> που πρέπει να μένει στο μηδέν, όπως «drop guest προς CCTV». Βάλε σχόλιο στους φύλακες για να μην τους σβήσει κανείς, και ψάξε τους υπόλοιπους.</p>
+
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — μια κλασικη σκιαση</span>
+    <pre class="term"><span class="cmt"># ο κανόνας 4 δέχεται όλο το TCP από το VLAN του προσωπικού...</span>
+add chain=forward in-interface=vlan20-staff protocol=tcp action=accept
+<span class="cmt"># ...οπότε ο 9, που μπήκε μετά για να κόψει το προσωπικό από το NVR, δεν ταιριάζει ποτέ</span>
+add chain=forward in-interface=vlan20-staff dst-address=10.0.40.10 action=drop \
+    comment=staff-no-nvr
+<span class="cmt"># διόρθωση: βάλε το συγκεκριμένο drop πάνω από το γενικό accept</span>
+/ip firewall filter move [find comment="staff-no-nvr"] destination=4</pre>
+  </div>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Μετριουνται και οι δυναμικοι κανονες</span>
+    <p>Ο κανόνας με <code>D</code> στην κορυφή του forward είναι ο εικονικός που προσθέτει το RouterOS για να δείχνει τους μετρητές του FastTrack· δεν είναι δικός σου και δεν μετακινείται. Δυναμικοί φαίνονται και κανόνες που προσθέτουν scripts ή δυνατότητες όπως το Hotspot. Άφησέ τους έξω όταν αποφασίζεις τι είναι νεκρό.</p>
+  </div>
+
+  <!-- 03 -->
+  <p class="section-num">03</p>
+  <h2 class="section-title">Jump Chains: Αποφασισε Μια Φορα την Κατευθυνση</h2>
+  <p class="section-thesis"><em>Αντί για σαράντα κανόνες που επαναλαμβάνουν in-interface και out-interface, ρώτα μία φορά πού πάει το πακέτο και δώσ' το σε ένα μικρό chain γραμμένο ακριβώς για αυτή την περίπτωση.</em></p>
+
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — ενα forward chain απο jumps</span>
+    <pre class="term">/interface list
+add name=WAN
+add name=LAN
+add name=GUEST
+/ip firewall filter
+add chain=forward connection-state=established,related,untracked action=accept
+add chain=forward connection-state=invalid action=drop
+add chain=forward in-interface-list=LAN out-interface-list=WAN action=jump \
+    jump-target=lan-wan comment="LAN to internet"
+add chain=forward in-interface-list=GUEST action=jump jump-target=guest
+add chain=forward in-interface-list=WAN action=jump jump-target=wan-in
+add chain=forward action=drop comment="anything not routed into a sub-chain"
+<span class="cmt"># κάθε sub-chain είναι μια μικρή πολιτική που διαβάζεται</span>
+add chain=guest out-interface-list=WAN protocol=tcp dst-port=80,443 action=accept
+add chain=guest out-interface-list=WAN protocol=udp dst-port=53,443 action=accept
+add chain=guest action=drop comment="guests: web and DNS out, nothing else"
+add chain=wan-in connection-nat-state=dstnat action=accept comment="port forwards"
+add chain=wan-in action=drop
+add chain=lan-wan src-address-list=no-internet action=drop
+add chain=lan-wan action=accept</pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-firewall-structure/ui-jumps.webp" type="image/webp"><img src="assets/mikrotik-firewall-structure/ui-jumps.png" alt="GW, IP Firewall Filter Rules: forward με accept established/related/untracked, drop invalid, τρία jumps (LAN προς WAN, GUEST, WAN), drop για όλα τα άλλα· από κάτω τα chains guest, wan-in, lan-wan· ένα accept στο input για mgmt." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Filter Rules</strong> με το ruleset αυτής της ενότητας φορτωμένο στον router του lab: το forward είναι έξι κανόνες (state, invalid, <strong>τρία jumps</strong>, το τελικό drop) και η πολιτική κάθε τμήματος είναι στο δικό της μικρό chain (<em>guest</em>, <em>wan-in</em>, <em>lan-wan</em>). Η γραμμή 0 είναι ο δυναμικός μετρητής του FastTrack.</figcaption>
+  </figure>
+
+  <p class="wb-only">Στο WinBox ένα jump είναι Action = <strong>jump</strong> με το όνομα του sub-chain στο <strong>Jump Target</strong>· οι κανόνες του sub-chain έχουν απλώς αυτό το όνομα στο Chain.</p>
+
+  <p>Κάθε sub-chain τελειώνει με δική του απόφαση, ώστε κανένα πακέτο να μην ξαναπέφτει κατά λάθος στο κύριο chain. Το τελικό <code>drop</code> στο <code>forward</code> πιάνει ό,τι δεν ταίριαξε σε κανένα jump: ένα νέο interface που κανείς δεν έβαλε σε λίστα, ή κίνηση ανάμεσα σε δύο VLAN του LAN που πρέπει να πάει στο δικό της sub-chain όταν χρειαστεί.</p>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Ενα sub-chain χωρις τελικη αποφαση επιστρεφει</span>
+    <p>Αν το <code>guest</code> τελείωνε μετά τα δύο accept του, ένα πακέτο guest προς το δίκτυο των καμερών θα έφευγε από το τέλος του <code>guest</code>, θα γύριζε στο <code>forward</code>, θα συνέχιζε στο επόμενο jump, και ίσως γινόταν δεκτό πιο κάτω. Τελείωνε κάθε sub-chain με ρητό <code>drop</code> ή <code>accept</code>, ακόμα κι όταν μοιάζει περιττό.</p>
+  </div>
+
+  <!-- 04 -->
+  <p class="section-num">04</p>
+  <h2 class="section-title">Ενας Κανονας, Πολλες Διευθυνσεις</h2>
+  <p class="section-thesis"><em>Όταν το ίδιο κριτήριο εμφανίζεται σε πάνω από έναν κανόνα, ανήκει σε address list ή interface list. Το firewall γίνεται δεδομένα που αλλάζεις, όχι κώδικας που ξαναγράφεις.</em></p>
+
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — λιστες αντι για αντιγραφα</span>
+    <pre class="term">/ip firewall address-list
+add list=mgmt address=10.0.99.0/24 comment="management VLAN"
+add list=mgmt address=10.10.10.0/24 comment="WireGuard admins"
+<span class="cmt"># ένα όνομα DNS το αναλύει και το κρατά ενημερωμένο ο ίδιος ο router</span>
+add list=payment address=payments.example-processor.com
+add list=bogons address=0.0.0.0/8
+add list=bogons address=100.64.0.0/10
+add list=bogons address=169.254.0.0/16
+add list=bogons address=192.0.2.0/24
+/ip firewall filter
+add chain=input src-address-list=mgmt protocol=tcp dst-port=22,8291 action=accept</pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-firewall-structure/ui-lists.webp" type="image/webp"><img src="assets/mikrotik-firewall-structure/ui-lists.png" alt="GW, IP Firewall Address Lists: bogons 0.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 192.0.2.0/24· mgmt 10.0.99.0/24 και 10.10.10.0/24 με σχόλια· payment payments.example-processor.com." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Address Lists</strong>: μία γραμμή ανά μέλος, το σχόλιο ως επικεφαλίδα. Η εγγραφή <code>payment</code> είναι hostname· με όνομα που αναλύεται, ο router βάζει από κάτω τα IP του ως <strong>δυναμικές (D)</strong> εγγραφές και τις κρατά ενημερωμένες (δοκιμασμένο με πραγματικό όνομα στο lab).</figcaption>
+  </figure>
+
+  <p class="wb-only">Μετά οι κανόνες αναφέρουν τη λίστα με το όνομά της (καρτέλα Advanced → <strong>Src./Dst. Address List</strong>), οπότε για να προσθέσεις μέλος δεν αγγίζεις ποτέ κανόνα.</p>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Μη βαζεις το 100.64.0.0/10 στα bogons πισω απο Starlink</span>
+    <p>Το Starlink και πολλοί πάροχοι 4G δίνουν στον router διεύθυνση CGNAT από το 100.64.0.0/10, και εκεί μέσα είναι και το gateway. Ένα drop για bogons στο input του WAN ή στο RAW που το περιέχει κόβει τον router από τον ίδιο του τον πάροχο. Κράτα τη λίστα ανά εγκατάσταση: βάλε το 100.64/10 σε ίνα με δημόσια διεύθυνση, άφησέ το έξω σε γραμμές CGNAT.</p>
+  </div>
+
+  <p>Οι interface lists κάνουν το ίδιο για τα interfaces. Ένας κανόνας με <code>in-interface-list=LAN</code> συνεχίζει να δουλεύει όταν μπει νέο VLAN στη λίστα, ενώ το <code>in-interface=vlan20</code> θα άφηνε σιωπηλά το νέο VLAN έξω από την πολιτική.</p>
+
+  <!-- 05 -->
+  <p class="section-num">05</p>
+  <h2 class="section-title">Μετρησε Πριν Βελτιστοποιησεις</h2>
+  <p class="section-thesis"><em>Οι περισσότεροι routers δεν χρειάζονται ποτέ ρύθμιση του firewall για απόδοση. Όσοι χρειάζονται το δείχνουν καθαρά, και η λύση συνήθως είναι να φτάνουν λιγότερα πακέτα στο φίλτρο.</em></p>
+
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — ειναι το firewall αυτο που τρωει CPU; <span class="safe-badge">Ασφαλες να το Τρεξεις</span></span>
+    <pre class="term">/tool profile duration=10s
+<span class="cmt"># NAME            CPU   USAGE</span>
+<span class="cmt"># networking      all   18%</span>
+<span class="cmt"># firewall        all   41%   &lt;- τώρα αξίζει να διαβάσεις παρακάτω</span>
+<span class="cmt"># ethernet        all    6%</span>
+/ip firewall connection tracking print
+<span class="cmt"># total-entries: 48 112   max-entries: 524 288</span>
+/ip firewall connection print count-only where connection-state=new</pre>
+  </div>
+
+  <table class="cheat">
+    <thead><tr><th>Αν δεις</th><th>Κανε αυτο</th></tr></thead>
+    <tbody><tr><td>firewall ψηλά, μεγάλα chains</td><td>Jump chains (ενότητα 3)· βάλε πιο πάνω τα accepts με την πιο πολλή κίνηση· λίστες αντί για αντίγραφα.</td></tr><tr><td>firewall ψηλά, κυρίως established κίνηση</td><td>FastTrack για LAN↔WAN, αν δεν υπάρχει queue ή mangle που τη χρειάζεται (δες <a href="mikrotik-firewall-el.html">το post για το firewall</a>).</td></tr><tr><td>Τεράστιες ροές ανάμεσα σε δύο εσωτερικά VLAN</td><td><code>action=notrack</code> στο RAW ακριβώς για αυτό το ζευγάρι (πιο κάτω).</td></tr><tr><td>Ο πίνακας συνδέσεων κοντά στο max-entries</td><td>Πλημμύρα, ή ένας client που φέρεται άσχημα: μικρότερα timeouts UDP, drop στο RAW, βρες την πηγή.</td></tr></tbody>
+  </table>
+
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — παραλειψε το tracking για μια εμπιστη μεγαλη ροη</span>
+    <pre class="term"><span class="cmt"># νυχτερινό backup: NAS (VLAN 12) προς τον router του αντιγράφου εκτός έδρας, 400 GB</span>
+/ip firewall raw
+add chain=prerouting src-address=10.0.12.20 dst-address=10.0.200.0/24 action=notrack
+add chain=prerouting src-address=10.0.200.0/24 dst-address=10.0.12.20 action=notrack
+<span class="cmt"># τα untracked πακέτα θέλουν ρητό accept στο filter. Το έχουν ήδη το defconf και το
+# chain της ενότητας 3 (πρώτος κανόνας)· πρόσθεσέ το ΜΟΝΟ αν λείπει από το δικό σου,
+# αλλιώς θα έχεις τον ίδιο κανόνα δύο φορές.</span>
+/ip firewall filter
+add chain=forward connection-state=established,related,untracked action=accept \
+    place-before=0</pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-firewall-structure/ui-raw.webp" type="image/webp"><img src="assets/mikrotik-firewall-structure/ui-raw.png" alt="GW, IP Firewall Raw: ο δυναμικός μετρητής του FastTrack, και δύο κανόνες notrack στο prerouting ανάμεσα σε 10.0.12.20 και 10.0.200.0/24, και στις δύο κατευθύνσεις." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → Firewall → <strong>Raw</strong>: οι δύο κανόνες <strong>notrack</strong>, ένας ανά κατεύθυνση, στο <em>prerouting</em>, πριν το connection tracking δει ποτέ τη ροή του backup.</figcaption>
+  </figure>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — notrack σημαινει ουτε state ουτε NAT</span>
+    <p>Η untracked κίνηση δεν περνά stateful φίλτρο, δεν κάνει NAT και δεν μπαίνει σε FastTrack. Χρησιμοποίησέ το μόνο ανάμεσα σε εσωτερικά δίκτυα που εμπιστεύεσαι, και στις δύο κατευθύνσεις, και κράτα στενό τον κανόνα που δέχεται <code>untracked</code> αν δεν πρέπει να το κληρονομήσει το υπόλοιπο δίκτυο.</p>
+  </div>
+
+  <!-- 06 -->
+  <p class="section-num">06</p>
+  <h2 class="section-title">Μια Διαταξη που Μπορει να Ελεγξει Καποιος Αλλος</h2>
+  <p class="section-thesis"><em>Σε έξι μήνες αυτός που θα διαβάζει το firewall θα είσαι εσύ, με πίεση. Γράψ' το για εκείνον.</em></p>
+
+  <table class="cheat">
+    <thead><tr><th>Συμβαση</th><th>Γιατι</th></tr></thead>
+    <tbody><tr><td>Κάθε κανόνας έχει <code>comment=</code> που λέει την πρόθεση, όχι τον μηχανισμό</td><td>Το «guests: μόνο web» αντέχει σε έναν έλεγχο· το «tcp 80,443» δεν λέει αν αυτός ήταν ο στόχος.</td></tr><tr><td>Σταθερή σειρά: state → invalid → jumps → τελικό drop</td><td>Ο καθένας βρίσκει πού μπαίνει ένας νέος κανόνας.</td></tr><tr><td>Οι φύλακες έχουν σχόλιο που το λέει</td><td>Το «GUARD: guest→CCTV, αναμένονται 0 hits» εμποδίζει κάποιον να σβήσει έναν κανόνα στο μηδέν που κάνει τη δουλειά του.</td></tr><tr><td>Πρόσθεσε με <code>place-before=</code>, ποτέ στο τέλος</td><td>Ένας κανόνας μετά το τελικό drop είναι κανόνας που δεν τρέχει ποτέ.</td></tr><tr><td>Export και diff πριν και μετά από κάθε αλλαγή</td><td>Το <code>/ip firewall export terse</code> δίνει μία γραμμή ανά κανόνα: εύκολο diff, εύκολη αποθήκευση.</td></tr></tbody>
+  </table>
+
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — η ρουτινα της αλλαγης</span>
+    <pre class="term"><span class="cmt"># Πρώτα Safe Mode (Ctrl+X)· αν χαθεί η συνεδρία γυρίζουν όλα πίσω,
+# ως 100 αλλαγές. Από εκεί και πέρα δεν αναιρεί τίποτα</span>
+/ip firewall export terse file=fw-before
+<span class="cmt"># το place-before θέλει κανόνα που υπάρχει: αν το [find] δεν βρει τίποτα, το add σταματά
+# ("no such item"). Άγκυρα στον κανόνα που πρέπει να προλάβει, το accept του chain:</span>
+/ip firewall filter add place-before=[find chain=lan-wan action=accept] \
+    chain=lan-wan dst-address-list=blocked-sites action=drop \
+    comment="block list for staff, ticket #214"
+/ip firewall export terse file=fw-after
+<span class="cmt"># σύγκρινε τα δύο στο laptop σου, μετά βγες από το Safe Mode για να μείνουν οι αλλαγές</span></pre>
+  </div>
+
+  <div class="callout defender">
+    <span class="callout-label">💡 Η ιδια ιδεα στην πλευρα της Cisco</span>
+    <p>Στο IOS, μετρητές είναι τα hits του <code>show access-lists</code> και το <code>show policy-map type inspect zone-pair</code>· τα object-groups παίζουν τον ρόλο των address lists· και το zone-based firewall είναι ήδη «αποφάσισε μία φορά την κατεύθυνση»: κάθε zone-pair είναι ένα sub-chain. Οι συνήθειες μεταφέρονται μία προς μία: σχόλιο για την πρόθεση, κράτα τους φύλακες, διάβασε μετρητές πριν σβήσεις.</p>
+  </div>
+
+  <!-- 07 -->
+  <p class="section-num">07</p>
+  <h2 class="section-title">Επαληθευσε το</h2>
+  <p class="section-thesis"><em>Απόδειξε ότι το αναδιοργανωμένο firewall παίρνει τις ίδιες αποφάσεις με το παλιό, πριν προσέξει κανείς ότι το άλλαξες.</em></p>
+
+  <table class="cheat">
+    <thead><tr><th>Ελεγχος</th><th>Αναμενομενο</th></tr></thead>
+    <tbody><tr><td>Laptop guest: άνοιξε σελίδες, μετά ping στο 10.0.40.10 (NVR)</td><td>Το web δουλεύει· το ping αποτυγχάνει· ο φύλακας στο <code>guest</code> μετρά την προσπάθεια.</td></tr><tr><td>PC προσωπικού προς το NVR, μετά τη διόρθωση της σκίασης</td><td>Το πετάει ο συγκεκριμένος κανόνας, που τώρα έχει hits.</td></tr><tr><td><code>print stats</code> μία εβδομάδα αργότερα</td><td>Κανένας ανεξήγητος κανόνας στο μηδέν· οι φύλακες έχουν σχόλιο.</td></tr><tr><td><code>/tool profile</code> στην ώρα αιχμής</td><td>Μερίδιο του firewall χαμηλότερο από πριν, ή ίδιο σε router που δεν χρειαζόταν ποτέ ρύθμιση.</td></tr></tbody>
+  </table>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Κερδίζει ο πρώτος που ταιριάζει.</strong> Γενικό accept πάνω από στενό drop σημαίνει ότι το drop δεν τρέχει ποτέ· το δείχνουν οι μετρητές.</li>
+      <li><strong>Μηδέν hits μετά από μια εβδομάδα είναι ερώτηση</strong>: σκιασμένος, ξεπερασμένος ή φύλακας. Βάλε σχόλιο στους φύλακες.</li>
+      <li><strong>Τα jump chains αποφασίζουν μία φορά την κατεύθυνση</strong> και κάνουν το firewall μικρές πολιτικές που διαβάζονται. Τελείωνε κάθε sub-chain με απόφαση.</li>
+      <li><strong>Λίστες, όχι αντίγραφα.</strong> Μια λίστα διευθύνσεων ή interfaces αλλάζει σε ένα σημείο και τα νέα μέλη κληρονομούν την πολιτική.</li>
+      <li><strong>Πρώτα μέτρησε.</strong> Το <code>/tool profile</code> σου λέει αν το firewall κοστίζει κάτι πριν το βελτιστοποιήσεις.</li>
+      <li><strong>Το notrack είναι νυστέρι.</strong> Ούτε state ούτε NAT: μόνο για συγκεκριμένες εσωτερικές ροές, και στις δύο κατευθύνσεις.</li>
+    </ol>
+  </div>
+
+  <p style="font-size:.9rem;">Μέρος μιας σειράς για τους κανόνες ασφάλειας στο RouterOS: <a href="mikrotik-firewall-structure-el.html">σειρά κανόνων &amp; απόδοση</a> · <a href="mikrotik-dual-stack-firewall-el.html">ισοτιμία dual-stack</a> · <a href="mikrotik-dynamic-defenses-el.html">δυναμικές άμυνες</a> · <a href="mikrotik-firewall-templates-el.html">templates για βίλες, καταστήματα &amp; ξενοδοχεία</a>. Η βάση: <a href="mikrotik-firewall-el.html">το firewall του RouterOS, σωστά</a>.</p>
+
+  <div class="cta-card">
+    <h3>Ξερει κανεις γιατι υπαρχουν οι κανονες του firewall σου;</h3>
+    <p>Ελέγχω firewalls RouterOS από τους μετρητές και τα exports τους, βγάζω ό,τι δεν ταιριάζει ποτέ, και αφήνω πίσω μια δομή που ο επόμενος μηχανικός σου μπορεί να διαβάσει.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

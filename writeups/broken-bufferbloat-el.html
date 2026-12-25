@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Broken by Design: Δεν Είναι Αργή η Γραμμή, Είναι Γεμάτη η Ουρά — S. Markakis</title>
+<meta name="description" content="Γιατί το latency εκτοξεύεται υπό φορτίο ενώ το bandwidth είναι μια χαρά: τεράστιοι buffers χωρίς διαχείριση γεμίζουν και κάθε πακέτο περιμένει πίσω από την ουρά. Το bufferbloat, και γιατί το διορθώνει ένα AQM όπως το CAKE ή το fq_codel.">
+<meta property="og:title" content="Broken by Design: Δεν Είναι Αργή η Γραμμή, Είναι Γεμάτη η Ουρά — S. Markakis">
+<meta property="og:description" content="Γιατί το latency εκτοξεύεται υπό φορτίο ενώ το bandwidth είναι μια χαρά: τεράστιοι buffers χωρίς διαχείριση γεμίζουν και κάθε πακέτο περιμένει πίσω από την ουρά. Το bufferbloat, και γιατί το διορθώνει ένα AQM όπως το CAKE ή το fq_codel.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/broken-bufferbloat-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/broken-bufferbloat.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/broken-bufferbloat.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/broken-bufferbloat-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/broken-bufferbloat.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/broken-bufferbloat-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/broken-bufferbloat.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.cmt{color:var(--body);font-style:italic;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  /* bufferbloat (bbl-) */
+  .bbl-box{fill:var(--bg);stroke:var(--mid);stroke-width:1.6;}
+  .bbl-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:12px;fill:var(--mid);text-anchor:middle;}
+  .bbl-cap{font-family:var(--font-body),sans-serif;font-size:11px;fill:var(--body);text-anchor:middle;}
+  @keyframes bblBloat{0%,44%{opacity:1;}50%,94%{opacity:0;}100%{opacity:1;}}
+  @keyframes bblOk{0%,44%{opacity:0;}50%,94%{opacity:1;}100%{opacity:0;}}
+  .bbl-bloat{animation:bblBloat 12s ease-in-out infinite;}
+  .bbl-ok{animation:bblOk 12s ease-in-out infinite;}
+  .bbl-needle{transform-box:fill-box;transform-origin:left center;}
+  @keyframes bblHigh{0%{transform:rotate(8deg);}30%{transform:rotate(74deg);}44%{transform:rotate(74deg);}100%{transform:rotate(74deg);}}
+  @keyframes bblLow{0%{transform:rotate(8deg);}100%{transform:rotate(20deg);}}
+  .bbl-nh{animation:bblHigh 12s ease-in-out infinite;}
+  .bbl-nl{animation:bblLow 12s ease-in-out infinite;}
+  @media (prefers-reduced-motion:reduce){.bbl-bloat{animation:none;opacity:0;}.bbl-ok{animation:none;opacity:1;}.bbl-nh,.bbl-nl{animation:none;}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Broken by Design: Δεν Είναι Αργή η Γραμμή, Είναι Γεμάτη η Ουρά",
+  "description": "Γιατί το latency εκτοξεύεται υπό φορτίο ενώ το bandwidth είναι μια χαρά: τεράστιοι buffers χωρίς διαχείριση γεμίζουν και κάθε πακέτο περιμένει πίσω από την ουρά. Το bufferbloat, και γιατί το διορθώνει ένα AQM όπως το CAKE ή το fq_codel.",
+  "datePublished": "2026-10-27",
+  "dateModified": "2026-10-27",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/broken-bufferbloat-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/broken-bufferbloat.png",
+  "keywords": [
+    "broken-by-design",
+    "routing"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#broken-bufferbloat"
+  },
+  "timeRequired": "PT6M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="broken-bufferbloat.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span class="series-chip">Broken by Design</span> &nbsp;·&nbsp; Queueing · Πως Σπανε τα Δικτυα · Οκτωβριος 2026</p>
+  <h1 class="post-title">Broken by Design<br>Δεν Ειναι Αργη η Γραμμη,<br>Ειναι Γεματη η Ουρα</h1>
+  <p class="post-subtitle">Το speed test λέει ότι η γραμμή είναι γρήγορη. Κι όμως, μόλις κάποιος ανεβάσει ένα αρχείο, η βιντεοκλήση γίνεται slideshow, το παιχνίδι κολλάει, και ένα ping που ήταν 12 ms γίνεται ξαφνικά 800. Το bandwidth είναι εντάξει· το πρόβλημα είναι ένας buffer που έχει γεμίσει ως πάνω, και κάθε πακέτο που βιάζεται περιμένει πίσω από έναν σωρό κίνηση που δεν βιάζεται. Αυτό είναι το bufferbloat: βλάβη στην ουρά, όχι στη χωρητικότητα.</p>
+  <div class="tags">
+    <span class="tag">Broken by Design</span>
+    <span class="tag">Bufferbloat</span>
+    <span class="tag">Latency</span>
+    <span class="tag">AQM</span>
+    <span class="tag">CAKE</span>
+    <span class="tag">fq_codel</span></div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Bandwidth και latency είναι διαφορετικά πράγματα, και ο buffer ανταλλάσσει το ένα με το άλλο. Υπάρχει για να απορροφά μια σύντομη έξαρση ώστε να μη χάνονται πακέτα· χρήσιμο, με μέτρο. Αλλά οι buffers σε πολλά οικιακά modem, κάρτες δικτύου και drivers είναι <strong>τεράστιοι και χωρίς διαχείριση</strong>, και το TCP από τη φύση του γεμίζει όποιον buffer βρει, μέχρι να δει απώλεια. Άρα με συνεχές φορτίο ο buffer στο στενό σημείο γεμίζει ως πάνω και <em>μένει</em> γεμάτος.</p>
+    <p>Από εκεί και πέρα κάθε νέο πακέτο, ακόμα κι ένα μικρό και επείγον πακέτο VoIP ή παιχνιδιού, περιμένει πίσω από όλη την ουρά πριν σταλεί. Αυτή η αναμονή είναι καθαρό επιπλέον latency: η ζεύξη των 12 ms γίνεται 500–800 ms, ενώ το γράφημα throughput δείχνει τέλειο. Αυτό είναι το <strong>bufferbloat</strong>, και επειδή το speed test συνεχίζει να περνάει, η διάγνωση βγαίνει σχεδόν πάντα λάθος: «το internet είναι αργό» αντί για «η ουρά δεν έχει διαχείριση».</p>
+    <div class="prereqs-label">Μερος της σειρας</div>
+    <ul class="prereqs-list">
+      <li><strong><a href="broken-index-el.html">Broken by Design</a></strong> — πώς σπάνε στ' αλήθεια τα δίκτυα, και πώς εντοπίζεις γρήγορα κάθε βλάβη</li>
+      <li>Διάβασέ το μαζί με: <a href="mikrotik-qos-el.html">QoS &amp; queues</a>, <a href="build-villa.html">το build με CAKE</a>, <a href="cisco-qos-voip-el.html">QoS για VoIP</a></li>
+    </ul>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Ενας Γεματος Buffer, και το Latency που Κρυβει</h2>
+  <p class="section-thesis"><em>Αριστερά, ο buffer χωρίς διαχείριση είναι γεμάτος και το επείγον πακέτο περιμένει στην ουρά: το ping εκτοξεύεται. Δεξιά, το AQM κρατά την ουρά μικρή: το ping μένει χαμηλό με το ίδιο bandwidth.</em></p>
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 280" role="img" aria-label="Με τεράστιο buffer χωρίς διαχείριση ένα μικρό πακέτο που βιάζεται περιμένει πίσω από μεγάλη ουρά και ο δείκτης latency είναι ψηλά· με AQM η ουρά μένει μικρή και ο δείκτης είναι χαμηλά με το ίδιο throughput">
+      <!-- gauge -->
+      <path d="M560 200 A90 90 0 0 1 740 200" style="fill:none;stroke:var(--rule);stroke-width:8;"/>
+      <text class="bbl-cap" x="650" y="150">latency υπό φορτίο</text>
+      <text class="bbl-cap" x="572" y="216" style="fill:var(--defender);">χαμηλό</text><text class="bbl-cap" x="728" y="216" style="fill:var(--accent);">υψηλό</text>
+      <g class="bbl-bloat"><rect class="bbl-needle bbl-nh" x="650" y="197" width="86" height="5" rx="2" style="fill:var(--accent);"/></g>
+      <g class="bbl-ok"><rect class="bbl-needle bbl-nl" x="650" y="197" width="86" height="5" rx="2" style="fill:var(--defender);"/></g>
+      <circle cx="650" cy="200" r="6" style="fill:var(--mid);"/>
+      <!-- BLOAT -->
+      <g class="bbl-bloat">
+        <text class="bbl-cap" x="240" y="44" style="fill:var(--accent);font-weight:700;">Buffer χωρίς διαχείριση: ΓΕΜΑΤΟΣ</text>
+        <rect x="70" y="60" width="360" height="46" rx="5" style="fill:none;stroke:var(--mid);stroke-width:1.6;"/>
+        <rect x="74" y="64" width="80" height="38" rx="2" style="fill:var(--defender);opacity:.5;"/>
+        <rect x="158" y="64" width="80" height="38" rx="2" style="fill:var(--defender);opacity:.5;"/>
+        <rect x="242" y="64" width="80" height="38" rx="2" style="fill:var(--defender);opacity:.5;"/>
+        <rect x="326" y="64" width="54" height="38" rx="2" style="fill:var(--defender);opacity:.5;"/>
+        <rect x="384" y="64" width="20" height="38" rx="2" style="fill:var(--accent);"/>
+        <text class="bbl-cap" x="240" y="130">ένα μεγάλο download γεμίζει τον buffer· το πακέτο κλήσης (κόκκινο) κολλάει στο τέλος</text>
+      </g>
+      <!-- OK -->
+      <g class="bbl-ok">
+        <text class="bbl-cap" x="240" y="44" style="fill:var(--defender);font-weight:700;">AQM (CAKE): η ουρά μένει ΜΙΚΡΗ</text>
+        <rect x="70" y="60" width="360" height="46" rx="5" style="fill:none;stroke:var(--mid);stroke-width:1.6;"/>
+        <rect x="74" y="64" width="46" height="38" rx="2" style="fill:var(--defender);opacity:.5;"/>
+        <rect x="124" y="64" width="20" height="38" rx="2" style="fill:var(--accent);"/>
+        <text class="bbl-cap" x="240" y="130">το AQM ειδοποιεί νωρίς τους αποστολείς, και το πακέτο κλήσης περνά σχεδόν αμέσως</text>
+      </g>
+      <text class="bbl-cap" x="380" y="190">Ίδιο download, ίδιο bandwidth. Η μόνη διαφορά είναι η διαχείριση της ουράς.</text>
+      <text class="bbl-cap" x="380" y="262" style="fill:var(--mid);font-weight:700;">Bufferbloat είναι latency κρυμμένο μέσα σε μια «γρήγορη» γραμμή. Διορθώνεις την ουρά, όχι τα Mbps.</text>
+    </svg>
+  </div>
+  <p>Περισσότερο bandwidth δεν το διορθώνει· απλώς θέλει λίγο παραπάνω για να γεμίσει έναν μεγαλύτερο buffer. Η μόνη θεραπεία είναι να διαχειρίζεσαι την ουρά ώστε να μη στέκεται ποτέ μόνιμα, και αυτό σημαίνει ότι η ουρά πρέπει να ζει κάπου που ελέγχεις εσύ, όχι στο modem του παρόχου.</p>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Γιατι Συμβαινει</h2>
+  <p class="section-thesis"><em>Μεγάλοι χαζοί buffers και άπληστο TCP, σε ένα στενό σημείο που δεν διαχειρίζεσαι.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Συστατικο</th><th>Ρολος</th></tr></thead>
+    <tbody>
+      <tr><td>Τεράστιοι buffers χωρίς διαχείριση</td><td>Modem, κάρτες δικτύου και drivers έρχονται με πελώριους buffers FIFO, με χώρο για ουρά μισού δευτερολέπτου.</td></tr>
+      <tr><td>Το TCP γεμίζει κάθε buffer</td><td>Ο έλεγχος συμφόρησης που βασίζεται σε απώλειες επιταχύνει μέχρι να δει drop, άρα γεμίζει τον buffer ως πάνω.</td></tr>
+      <tr><td>Το στενό σημείο είναι στον πάροχο</td><td>Αν η ουρά στέκεται στο modem, το QoS του router σου δεν μπορεί να την αγγίξει.</td></tr>
+      <tr><td>Το speed test το κρύβει</td><td>Το throughput δεν επηρεάζεται· η ζημιά είναι στο latency, που δεν φαίνεται σε έναν αριθμό Mbps.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Τα Συμπτωματα</h2>
+  <p class="section-thesis"><em>Latency σε ηρεμία εντάξει, υπό φορτίο χάλια. Η διαφορά ανάμεσα στα δύο είναι όλη η διάγνωση.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Τι βλεπεις</th><th>Τι σου λεει</th></tr></thead>
+    <tbody>
+      <tr><td>Ping 12 ms σε ηρεμία, 500–800 ms υπό φορτίο</td><td>Μόνιμη ουρά στο στενό σημείο: bufferbloat όπως στα βιβλία.</td></tr>
+      <tr><td>Κλήσεις και παιχνίδια διαλύονται όταν κάποιος ανεβάζει</td><td>Ο buffer του upload γεμίζει· τα μικρά πακέτα περιμένουν πίσω του.</td></tr>
+      <tr><td>Speed test γρήγορο, εμπειρία κακή</td><td>Άφθονο bandwidth, κακή διαχείριση latency.</td></tr>
+      <tr><td>Ένα bufferbloat test βγάζει βαθμό C–F</td><td>Άμεση μέτρηση της διαφοράς latency ανάμεσα σε ηρεμία και φορτίο.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Η Διορθωση: Φερε την Ουρα Εκει που την Ελεγχεις</h2>
+  <p class="section-thesis"><em>Βάλε σύγχρονο AQM στο στενό σημείο και όρισε ρυθμό λίγο κάτω από την πραγματική ταχύτητα, ώστε η ουρά να σχηματίζεται στον δικό σου router, όπου ο αλγόριθμος την κρατά μικρή.</em></p>
+  <p>Το <strong>CAKE</strong> (ή το fq_codel) είναι ενεργή διαχείριση ουράς: ειδοποιεί τους αποστολείς να κόψουν ταχύτητα <em>πριν</em> μαζευτεί μεγάλη ουρά, και μοιράζει δίκαια τη ζεύξη ανά ροή ώστε μία μεγάλη μεταφορά να μην την πάρει όλη. Η κρίσιμη λεπτομέρεια είναι το όριο ρυθμού: βάλ' το λίγο <em>κάτω</em> από αυτό που δίνει πραγματικά η γραμμή, ώστε το στενό σημείο, άρα και η ουρά, να είναι στον router σου και όχι στο modem του παρόχου, όπου το AQM δεν φτάνει.</p>
+  <div class="term-wrap"><span class="term-label">CAKE στο ~90% του πραγματικου ρυθμου (RouterOS)</span><pre class="term">/queue type
+add name=cake-up kind=cake cake-diffserv=diffserv4 cake-nat=yes cake-flowmode=dual-srchost
+/queue tree
+<span class="cmt"># ~90% ενός uplink 20M</span>
+add name=up parent=ether1-wan queue=cake-up max-limit=18M
+<span class="cmt"># ΣΗΜΕΙΩΣΗ: χωρίς FastTrack, γιατί τα fast-tracked πακέτα δεν περνούν από την ουρά</span>
+/ip firewall filter remove [find action=fasttrack-connection]</pre></div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — βαλε το οριο πολυ ψηλα και η ουρα σου ξεφευγει</span>
+    <p>Αν κάνεις shaping στον πραγματικό ρυθμό της γραμμής ή πιο πάνω, το στενό σημείο μένει στο modem του παρόχου και η ουρά στέκεται ~εκεί~, όπου το CAKE δεν έχει έλεγχο. Το bufferbloat συνεχίζεται παρότι «έβαλες QoS». Όρισέ το λίγο κάτω από το μετρημένο throughput (ξεκίνα στο ~90% και κατέβαινε μέχρι να κλείσει η διαφορά στο latency υπό φορτίο). Και ποτέ FastTrack: μια fast-tracked σύνδεση παρακάμπτει την ουρά, δηλαδή ακριβώς αυτό από το οποίο θέλεις να περάσει.</p>
+  </div>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Πιασ' το σε 30 Δευτερολεπτα <span class="safe-badge">Ελεγχος πεδιου</span></h2>
+  <p class="section-thesis"><em>Κάνε ping όσο γεμίζεις τη γραμμή. Το άλμα από ηρεμία σε φορτίο είναι το bufferbloat, μετρημένο.</em></p>
+  <div class="term-wrap"><span class="term-label">Μετρησε τη διαφορα latency υπο φορτιο</span><pre class="term"><span class="cmt"># αφετηρία: ping με τη γραμμή άδεια</span>
+ping -c 20 1.1.1.1            <span class="cmt"># π.χ. ~12 ms</span>
+<span class="cmt"># τώρα γέμισε το UPLINK και κάνε ping ξανά την ίδια ώρα</span>
+<span class="cmt"># (ξεκίνα ένα μεγάλο upload, ή: iperf3 -c HOST -t 30 &amp; )</span>
+ping -c 20 1.1.1.1            <span class="cmt"># 500-800 ms υπό φορτίο = bufferbloat</span>
+<span class="cmt"># ή τρέξε ένα bufferbloat test στον browser (waveform / dslreports)</span></pre></div>
+  <p>Ένα ping εντάξει σε ηρεμία που εκτοξεύεται υπό φορτίο είναι ολόκληρη η διάγνωση· δεν χρειάζεσαι πιο βαριά εργαλεία. Βάλε CAKE στο στενό σημείο, κάτω από τον ρυθμό της γραμμής, ξανατρέξε το test, και το ping υπό φορτίο πρέπει να μείνει λίγα milliseconds πάνω από της ηρεμίας.</p>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Bandwidth και latency είναι διαφορετικά</strong>: ένας γεμάτος buffer θυσιάζει το latency ενώ τα Mbps δείχνουν μια χαρά.</li>
+      <li><strong>Τεράστιοι buffers χωρίς διαχείριση + άπληστο TCP</strong> φτιάχνουν μόνιμη ουρά, και κάθε επείγον πακέτο περιμένει πίσω της.</li>
+      <li><strong>Περισσότερο bandwidth δεν το διορθώνει</strong>: απλώς γεμίζει μεγαλύτερο buffer. Το πρόβλημα είναι η ουρά.</li>
+      <li><strong>Η θεραπεία είναι το AQM (CAKE / fq_codel)</strong>: κρατά την ουρά μικρή και μοιράζει δίκαια τη ζεύξη ανά ροή.</li>
+      <li><strong>Όρισε ρυθμό κάτω από την πραγματική ταχύτητα</strong> ώστε η ουρά να ζει στον router σου και όχι στο modem, και ποτέ FastTrack γύρω της.</li>
+      <li><strong>Ping υπό φορτίο για απόδειξη</strong>: η διαφορά από την ηρεμία είναι όλη η μέτρηση.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Γρηγορη γραμμη, αλλα οι κλησεις χαλανε μολις καποιος ανεβασει κατι;</h3>
+    <p>Το bufferbloat είναι πρόβλημα ουράς που κανένα bandwidth δεν διορθώνει. Βάζω σύγχρονο AQM (CAKE / fq_codel) στο πραγματικό στενό σημείο, ρυθμισμένο ώστε η ουρά να είναι εκεί που ελέγχεται, και οι κλήσεις σου μένουν καθαρές υπό φορτίο.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

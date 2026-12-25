@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="el" data-view="terminal">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>MikroTik: Ένα Διάφανο Inline Tap — S. Markakis</title>
+<meta name="description" content="Κάνε ένα εφεδρικό MikroTik διάφανο inline tap ανάμεσα σε δύο switches: ένα σιωπηλό bridge μέσα στη διαδρομή που αντιγράφει τη ζεύξη σε μηχάνημα καταγραφής με πλήρη ταχύτητα. Το στήσιμο του bridge, η αντιγραφή στο switch chip, και τα τίμια όρια που το χωρίζουν από ένα πραγματικό παθητικό tap. Μόνο με εξουσιοδότηση.">
+<meta property="og:title" content="MikroTik: Ένα Διάφανο Inline Tap — S. Markakis">
+<meta property="og:description" content="Κάνε ένα εφεδρικό MikroTik διάφανο inline tap ανάμεσα σε δύο switches: ένα σιωπηλό bridge μέσα στη διαδρομή που αντιγράφει τη ζεύξη σε μηχάνημα καταγραφής με πλήρη ταχύτητα. Το στήσιμο του bridge, η αντιγραφή στο switch chip, και τα τίμια όρια που το χωρίζουν από ένα πραγματικό παθητικό tap. Μόνο με εξουσιοδότηση.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/mikrotik-inline-tap-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-inline-tap.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-inline-tap.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/mikrotik-inline-tap-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/mikrotik-inline-tap.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/mikrotik-inline-tap-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/mikrotik-inline-tap.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"\203A";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
+</style>
+<script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MikroTik: Ένα Διάφανο Inline Tap",
+  "description": "Κάνε ένα εφεδρικό MikroTik διάφανο inline tap ανάμεσα σε δύο switches: ένα σιωπηλό bridge μέσα στη διαδρομή που αντιγράφει τη ζεύξη σε μηχάνημα καταγραφής με πλήρη ταχύτητα. Το στήσιμο του bridge, η αντιγραφή στο switch chip, και τα τίμια όρια που το χωρίζουν από ένα πραγματικό παθητικό tap. Μόνο με εξουσιοδότηση.",
+  "datePublished": "2026-11-21",
+  "dateModified": "2026-11-21",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/mikrotik-inline-tap-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/mikrotik-inline-tap.png",
+  "keywords": [
+    "mikrotik",
+    "monitoring"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#mikrotik-inline-tap"
+  },
+  "timeRequired": "PT8M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="mikrotik-inline-tap.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span>MikroTik / RouterOS</span> &nbsp;·&nbsp; Monitoring &nbsp;·&nbsp; Νοεμβριος 2026</p>
+  <h1 class="post-title">MikroTik<br>Inline Tap</h1>
+  <p class="post-subtitle">Μερικές φορές οι δύο συσκευές που πρέπει να παρακολουθήσεις μιλούν κατευθείαν μεταξύ τους και καμία δεν σου δίνει θύρα SPAN. Μπορείς να βάλεις ένα εφεδρικό MikroTik μέσα στη ζεύξη ως <strong>διάφανο bridge</strong>: τα δύο switches συνεχίζουν να μιλούν σαν να μην άλλαξε τίποτα, ενώ μια τρίτη θύρα αντιγράφει κάθε frame σε ένα μηχάνημα καταγραφής με πλήρη ταχύτητα. Είναι ο ξάδελφος του <a href="mikrotik-sniffer-mirror-el.html">Packet Sniffer &amp; Port Mirror</a>: εκεί αντιγράφεις μια θύρα σε switch δικό σου· εδώ βάζεις έναν σιωπηλό παρατηρητή ανάμεσα σε δύο που δεν ελέγχεις. <strong>Μόνο σε εξουσιοδοτημένη δουλειά ή στο δικό σου lab</strong>, δες §5.</p>
+  <div class="tags">
+    <span class="tag">MikroTik</span>
+    <span class="tag">Tap</span>
+    <span class="tag">SPAN</span>
+    <span class="tag">Καταγραφη</span>
+    <span class="tag">RouterOS</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Ένα tap κάνει μία δουλειά: αντιγράφει μια συνομιλία χωρίς να την ενοχλεί. Ένα πραγματικό tap είναι παθητικό: μοιράζει το σήμα και συνεχίζει να περνά κίνηση ακόμα κι αν χάσει ρεύμα. Ένα MikroTik δεν μπορεί να το κάνει αυτό, μπορεί όμως το αμέσως καλύτερο: να <strong>γεφυρώσει δύο θύρες του</strong> ώστε η κίνηση να περνά κατευθείαν, να μη δώσει στο bridge <strong>ούτε IP ούτε δική του φωνή</strong>, και να βάλει το switch chip να <strong>αντιγράφει τη ζεύξη σε τρίτη θύρα</strong>. Τα δύο switches βλέπουν ένα απλό καλώδιο· εσύ βλέπεις κάθε πακέτο.</p>
+    <p>Όλη η αξία είναι να μένει αόρατο και να μην εμποδίζει. Αυτό σημαίνει τρεις συνειδητές επιλογές: ένα bridge χωρίς παρουσία στο L3, κανένα δικό σου μήνυμα spanning tree ή discovery, και αντιγραφή στο <em>hardware</em> ώστε το μηχάνημα να προλαβαίνει. Όλο το υπόλοιπο post είναι οι τρόποι που διαρρέει αυτή η αορατότητα, και τα όρια που δέχεσαι χρησιμοποιώντας router αντί για πραγματικό tap.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li>Ένα εφεδρικό MikroTik με <strong>3+ θύρες Ethernet στο ίδιο switch chip</strong> (π.χ. σειρά hAP, hEX): δύο για τη ζεύξη, μία για την αντιγραφή</li>
+      <li><strong>Γραπτή εξουσιοδότηση</strong> να υποκλέψεις τη ζεύξη, και <strong>παράθυρο συντήρησης</strong>: η τοποθέτηση του tap κόβει για λίγο τη σύνδεση</li>
+      <li>Ένα μηχάνημα καταγραφής (laptop / Pi / mini-PC) και, ιδανικά, πρώτα το SPAN ενός managed switch, που είναι η λιγότερο παρεμβατική επιλογή</li>
+    </ul>
+  </div>
+
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 232" role="img" aria-label="Animated inline tap: η κίνηση ανάμεσα στο Switch A και το Switch B περνά κατευθείαν από ένα διάφανο bridge MikroTik, ενώ ένα αντίγραφο κάθε frame βγαίνει από τρίτη θύρα σε μηχάνημα καταγραφής">
+      <style>
+        .tpbox{fill:var(--card);stroke:var(--rule);stroke-width:1.5;}
+        .tpbr{fill:var(--card);stroke:var(--accent);stroke-width:1.5;}
+        .tpcap{fill:var(--card);stroke:var(--defender);stroke-width:1.5;}
+        .tplbl{fill:var(--mid);font-family:var(--font-disp),sans-serif;font-weight:700;font-size:13px;letter-spacing:.03em;}
+        .tpsub{fill:var(--body);font-family:var(--font-mono),monospace;font-size:9px;}
+        .tpwire{stroke:var(--rule);stroke-width:2;fill:none;}
+        .tpspur{stroke:var(--defender);stroke-width:2;fill:none;opacity:.5;stroke-dasharray:4 3;}
+        .tpcapt{fill:var(--body);font-family:var(--font-body),sans-serif;font-size:9px;}
+        @keyframes tpthru{0%{offset-distance:0%;}100%{offset-distance:100%;}}
+        @keyframes tpcopy{0%{offset-distance:0%;opacity:0;}20%{opacity:0;}24%{opacity:1;}100%{offset-distance:100%;opacity:1;}}
+        .tpp1{fill:var(--accent);offset-path:path('M 150 96 L 330 96 L 430 96 L 610 96');animation:tpthru 3s linear infinite;}
+        .tpp2{fill:var(--defender);offset-path:path('M 380 112 L 380 180 L 610 180');animation:tpcopy 3s linear infinite;}
+        @media (prefers-reduced-motion:reduce){
+          .tpp1{animation:none;offset-distance:50%;}
+          .tpp2{animation:none;offset-distance:60%;opacity:1;}
+        }
+      </style>
+      <rect class="tpbox" x="14" y="68" width="136" height="56" rx="6"/>
+      <text class="tplbl" x="82" y="92" text-anchor="middle">SWITCH A</text>
+      <text class="tpsub" x="82" y="108" text-anchor="middle">παραγωγή</text>
+      <rect class="tpbr" x="330" y="70" width="100" height="84" rx="6"/>
+      <text class="tplbl" x="380" y="96" text-anchor="middle">BRIDGE</text>
+      <text class="tpsub" x="380" y="112" text-anchor="middle">χωρίς IP · σιωπηλό</text>
+      <text class="tpsub" x="380" y="126" text-anchor="middle">ether1 · ether2</text>
+      <rect class="tpbox" x="610" y="68" width="136" height="56" rx="6"/>
+      <text class="tplbl" x="678" y="92" text-anchor="middle">SWITCH B</text>
+      <text class="tpsub" x="678" y="108" text-anchor="middle">παραγωγή</text>
+      <rect class="tpcap" x="596" y="160" width="150" height="56" rx="6"/>
+      <text class="tplbl" x="671" y="184" text-anchor="middle">ΚΑΤΑΓΡΑΦΗ</text>
+      <text class="tpsub" x="671" y="200" text-anchor="middle">ether3 · χωρίς IP</text>
+      <path class="tpwire" d="M150,96 L330,96"/>
+      <path class="tpwire" d="M430,96 L610,96"/>
+      <path class="tpspur" d="M380,154 L380,180 L596,180"/>
+      <text class="tpcapt" x="490" y="172" text-anchor="middle">αντίγραφο</text>
+      <circle class="tpp1" r="5.5"/>
+      <circle class="tpp2" r="5"/>
+    </svg>
+  </div>
+
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολουθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Επίλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Το Διαφανο Bridge</h2>
+  <p class="section-thesis"><em>Δύο θύρες, ένα bridge, κανένα IP. Το νόημα είναι ότι το MikroTik προωθεί τη ζεύξη σαν καλώδιο και δεν ανακοινώνει τίποτα, οπότε τα switches στις δύο πλευρές δεν μαθαίνουν ποτέ ότι υπάρχει.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — ενα L2 bridge χωρις δικη του παρουσια</span>
+    <pre class="term"><span class="cmt"># Γεφύρωσε τις δύο θύρες της διαδρομής. protocol-mode=none: δεν τρέχουμε δικό μας STP</span>
+<span class="cmt"># (τα BPDU περνούν κανονικά), άρα δεν προσθέτουμε ταυτότητα spanning tree στη ζεύξη.</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/bridge/add name=tap protocol-mode=none \</span>
+<span class="pc"></span> <span class="out">    igmp-snooping=no dhcp-snooping=no</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/bridge/port/add bridge=tap interface=ether1 hw=yes</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/bridge/port/add bridge=tap interface=ether2 hw=yes</span>
+
+<span class="cmt"># Σίγασε ό,τι θα μας πρόδιδε: κανένα IP στο bridge, ασύρματα κλειστά,</span>
+<span class="cmt"># discovery + διαχείριση ΕΞΩ από τη ζεύξη (χρησιμοποίησε ξεχωριστή θύρα mgmt).</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/wifi/disable [find]</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/ip/neighbor/discovery-settings/set discover-interface-list=none</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/tool/mac-server/set allowed-interface-list=none</span>
+<span class="cmt"># MAC-WinBox και MAC ping είναι ξεχωριστοί διακόπτες: η γραμμή από πάνω τα αφήνει ανοιχτά.</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/tool/mac-server/mac-winbox/set allowed-interface-list=none</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/tool/mac-server/ping/set enabled=no</span>
+<span class="cmt"># Χωρίς IPv4 δεν σημαίνει «χωρίς IP»: το bridge παίρνει link-local fe80:: και στέλνει</span>
+<span class="cmt"># frames DAD/ND και από τις δύο θύρες σε κάθε link-up (δοκιμασμένο, 7.24).</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/ipv6/settings/set disable-link-local-address=yes</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-inline-tap/ui-ports.webp" type="image/webp"><img src="assets/mikrotik-inline-tap/ui-ports.png" alt="WinBox, καρτέλα Bridge Ports: οι ether2 και ether5 είναι μέλη του bridge tap, χωρίς horizon, όχι trusted, PVID 1." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Bridge → <strong>Ports</strong> με το μπλοκ φορτωμένο: δύο μέλη του <em>tap</em> και τίποτα άλλο. Το CHR του lab έχει ether2 και ether5 στη θέση των ether1/ether2. Ένα CHR δεν έχει switch chip, οπότε λείπει η σημαία <em>H</em> (hardware offload) που θα έβλεπες σε hAP ή CRS.</figcaption>
+  </figure>
+
+  <p class="wb-only">Η καρτέλα Bridge δείχνει το <em>tap</em> χωρίς κανένα IP στο IP → Addresses και, μετά την τελευταία γραμμή, ούτε στο IPv6 → Addresses.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Ενα IP στο Bridge η το MNDP σε Προδιδει</span>
+    <p>Μόλις βάλεις IP στο bridge <code>tap</code>, το μηχάνημα απαντά σε ARP και εμφανίζεται ως hop: τέλος η διαφάνεια. Το ίδιο κάνει το <strong>MNDP</strong> (η ανακάλυψη γειτόνων της MikroTik), που τρέχει από προεπιλογή μαζί με πιθανά DHCP/LLDP, και το ίδιο κάνει και το IPv6: χωρίς καμία ρυθμισμένη διεύθυνση το bridge παίρνει link-local <code>fe80::</code>, και στο lab κάθε link-up έστελνε περίπου δεκαπέντε frames από κάθε θύρα, μέχρι που το <code>disable-link-local-address=yes</code> τα μηδένισε. Οτιδήποτε από αυτά βάζει στο καλώδιο frame με το δικό σου MAC, που θα το προσέξει ο πίνακας MAC ενός switch ή ένας προσεκτικός αμυνόμενος. Κράτα <em>όλη</em> τη διαχείριση σε τέταρτη θύρα με δικό της subnet, και επαλήθευσε με ένα γρήγορο capture ότι οι θύρες της ζεύξης δεν στέλνουν τίποτα πριν εμπιστευτείς ότι το tap είναι σιωπηλό.</p>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Αντιγραψε τη Ζευξη, στο Hardware</h2>
+  <p class="section-thesis"><em>Αντίγραψε μία από τις γεφυρωμένες θύρες στη θύρα καταγραφής με το switch chip, ώστε να γίνεται σε πλήρη ταχύτητα με άδεια CPU. Μία θύρα φτάνει για όλη τη συνομιλία, γιατί ό,τι πάει A↔B περνά από αυτήν.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — mirror στο switch chip (πηγη + στοχος στο ιδιο chip)</span>
+    <pre class="term"><span class="cmt"># Η ether1 είναι η ΠΗΓΗ (rx+tx), η ether3 ο ΣΤΟΧΟΣ -&gt; μηχάνημα καταγραφής.</span>
+<span class="cmt"># Και οι δύο θύρες πρέπει να είναι στο ίδιο switch chip, αλλιώς το αρνείται.</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/ethernet/switch/set switch1 \</span>
+<span class="pc"></span> <span class="out">    mirror-source=ether1 mirror-target=ether3</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-inline-tap/ui-ipv6.webp" type="image/webp"><img src="assets/mikrotik-inline-tap/ui-ipv6.png" alt="WinBox, παράθυρο IPv6 Settings: Disable IPv6 χωρίς επιλογή, Disable Link-Local Address επιλεγμένο." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IPv6 → <strong>Settings</strong>: επιλεγμένο το <em>Disable Link-Local Address</em>. Πριν από αυτό, κάθε επανεκκίνηση του bridge έστελνε 15–16 frames από κάθε θύρα· μετά, οι μετρητές tx έμειναν στο <strong>0</strong>.</figcaption>
+  </figure>
+
+  <p class="wb-only">Ισχύει για όλο το μηχάνημα, κάτι που σε ένα αφιερωμένο tap δεν πειράζει: η διαχείριση γίνεται με IPv4 από την ξεχωριστή θύρα.</p>
+  <p>Οι λεπτομέρειες του mirror (switch chip ή CPU, φίλτρα του <code>/tool sniffer</code>, αποστολή στο Wireshark με TZSP) είναι ίδιες με το <a href="mikrotik-sniffer-mirror-el.html">Packet Sniffer &amp; Port Mirror</a>· το μόνο καινούριο εδώ είναι ότι η θύρα πηγής είναι το ένα πόδι ενός bridge μέσα στη διαδρομή και όχι μια access port που διαχειρίζεσαι.</p>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Φιλτραρε το Mirror για να Μην Ξεχειλισει</span>
+    <p>Μια ζεύξη gigabit γεμάτη και στις δύο κατευθύνσεις είναι ως 2 Gbps, και μια θύρα mirror του 1 Gbps δεν τα χωρά: χάνει <em>αντίγραφα</em> (ποτέ κίνηση παραγωγής) και έχεις μισή εικόνα. Αν χρειάζεσαι μόνο μέρος της συνομιλίας, βάλε την επιλογή μέσα στο switch chip με έναν κανόνα (<code>/interface ethernet switch rule</code> με <code>mirror=yes copy-to-cpu=no</code> και κριτήριο π.χ. ένα VLAN ή ένα ζευγάρι hosts), ώστε στη θύρα καταγραφής να φτάνει μόνο ό,τι σε νοιάζει. Επιβεβαίωσε στο Wireshark ότι ο κανόνας ταιριάζει στ' αλήθεια· τα πεδία που υποστηρίζει το hardware διαφέρουν ανά μοντέλο.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Το Μηχανημα Καταγραφης</h2>
+  <p class="section-thesis"><em>Η θύρα mirror είναι άχρηστη αν δεν γράφει κάτι από πίσω. Το μηχάνημα καταγραφής πρέπει να είναι σιωπηλό όσο και το tap: μια κάρτα που ακούει και δεν μιλά ποτέ σε εκείνο το τμήμα.</em></p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">Linux — παθητικη καρτα καταγραφης + κυκλικα pcap</span>
+    <pre class="term"><span class="cmt"># Σήκωσε την κάρτα ΧΩΡΙΣ IP, σε promiscuous: δεν πρέπει να εκπέμπει.</span>
+<span class="pc">capbox#</span> <span class="out">ip link set eth1 up promisc on arp off</span>
+<span class="pc">capbox#</span> <span class="out">sysctl -w net.ipv6.conf.eth1.disable_ipv6=1</span>   <span class="cmt"># χωρίς SLAAC/DAD</span>
+
+<span class="cmt"># Κυκλικά: νέο αρχείο κάθε ώρα, κράτα 48 -&gt; ~2 μέρες, μετά γράφει πάνω στο παλιότερο.</span>
+<span class="pc">capbox#</span> <span class="out">tcpdump -i eth1 -nn -s0 -G 3600 -W 48 -w tap-%Y%m%d-%H%M%S.pcap</span>
+
+<span class="cmt"># Διαχείριση και μεταφορά αρχείων από ΞΕΧΩΡΙΣΤΗ σύνδεση (eth0 / LTE), ποτέ από eth1.</span></pre>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Αναλυσε, Μη Μαζευεις Απλως pcap</span>
+    <p>Για κάτι παραπάνω από μια γρήγορη ματιά, στρέψε το <strong>Zeek</strong> στην κάρτα καταγραφής και άσε το να κάνει τη ροή logs conn/dns/http/tls· θα ψάχνεις «ποιος μίλησε με τι» αντί να κατεβαίνεις frames. Κράτα το interface διαχείρισης σε δικό του δίκτυο: η κάρτα καταγραφής δεν έχει IP ούτε routes, οπότε ακόμα κι ένα παραβιασμένο μηχάνημα ανάλυσης δεν μπορεί να τη χρησιμοποιήσει για να γυρίσει στο τμήμα που παρακολουθείς. Αυτός ο διαχωρισμός μίας κατεύθυνσης είναι που κρατά το tap, tap.</p>
+  </div>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Τι <em>Δεν</em> Ειναι ενα Tap με MikroTik</h2>
+  <p class="section-thesis"><em>Ένας router που παίζει tap έχει πραγματικά όρια. Μάθε τα πριν κόψεις μια ζεύξη που μετράει· κάποια από αυτά ρίχνουν όλο το τμήμα, όχι μόνο την καταγραφή σου.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Οριο</th><th>Τι σημαινει στην πραξη</th></tr></thead>
+    <tbody>
+      <tr><td>χωρίς fail-open</td><td>Αν χάσει ρεύμα, η ζεύξη <strong>πέφτει</strong>. Ένα πραγματικό παθητικό tap συνεχίζει να περνά κίνηση· αυτό όχι. Μην το βάλεις ποτέ σε ζεύξη που δεν πρέπει να πέσει.</td></tr>
+      <tr><td>διακοπή στην τοποθέτηση</td><td>Όταν το συνδέεις, <strong>η ζεύξη ανεβοκατεβαίνει</strong> και μπορεί να ξαναϋπολογιστεί το STP και στα δύο switches. Γι' αυτό το παράθυρο συντήρησης.</td></tr>
+      <tr><td>υπερφόρτωση</td><td>Μια γεμάτη full-duplex ζεύξη ξεπερνά μία θύρα mirror· χάνονται αντίγραφα υπό φορτίο (η κίνηση παραγωγής δεν επηρεάζεται).</td></tr>
+      <tr><td>δεσμευμένα multicast</td><td>Τα <strong>LACP, 802.1X/EAPOL, LLDP</strong> χρησιμοποιούν διευθύνσεις <code>01:80:C2:00:00:0x</code> που ένα bridge μπορεί να μην προωθεί. Μην κάνεις tap σε LAG ή σε ζεύξη με authentication θύρας χωρίς δοκιμή πρώτα.</td></tr>
+    </tbody>
+  </table>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Δοκιμασε τον Τυπο της Ζευξης Πριν τη Δουλεια, Οχι Πανω σε Αυτην</span>
+    <p>Αν η ζεύξη A↔B είναι <strong>port-channel (LACP)</strong> ή τρέχει <strong>802.1X</strong>, ένα διάφανο bridge μπορεί να τη χαλάσει σιωπηλά: τα frames ελέγχου που κρατούν ζωντανή τη δέσμη ή τη συνεδρία ίσως δεν περνούν από το bridge σου, και η ζεύξη πέφτει τη στιγμή που μπαίνεις. Βρες το στο lab με τον ίδιο εξοπλισμό, όχι μπροστά στον πελάτη. Αν έχεις αμφιβολία, το SPAN ενός managed switch (ή ένα πραγματικό παθητικό tap) είναι πιο ασφαλές όργανο· πήγαινε στο MikroTik όταν δεν υπάρχουν αυτά.</p>
+  </div>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Επαληθευση &amp; Εξουσιοδοτηση <span class="safe-badge">Διαβασε με</span></h2>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — επιβεβαιωσε οτι προωθει και οτι σιωπα</span>
+    <pre class="term"><span class="cmt"># ether1+ether2 στο tap, hw=yes</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/bridge/port/print</span>
+<span class="cmt"># ορισμένα mirror-source/target</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/interface/ethernet/switch/print</span>
+<span class="cmt"># ΚΑΜΙΑ διεύθυνση στο bridge tap</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/ip/address/print</span>
+<span class="cmt"># ούτε IPv6: το bridge tap δεν πρέπει να εμφανίζεται εδώ</span>
+<span class="pc">[admin@tap] &gt;</span> <span class="out">/ipv6/address/print</span>
+<span class="cmt"># Στο μηχάνημα καταγραφής: tcpdump -i eth1 -c 5, φαίνεται η κίνηση και των δύο switches.</span>
+<span class="cmt"># Και απόδειξε τη σιωπή: το capture πρέπει να δείχνει ΜΗΔΕΝ frames από δικά μας MAC.</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Εξουσιοδοτηση — Αυτο Υποκλεπτει την Κινηση Καποιου</span>
+    <p>Ένα tap αντιγράφει ό,τι περνά από τη ζεύξη, κάτι που στις περισσότερες χώρες είναι υποκλοπή και είναι νόμιμο μόνο με σαφή άδεια: το δικό σου lab, ή υπογεγραμμένο πεδίο εργασίας που ονομάζει το τμήμα. Πάρ' το <strong>γραπτά</strong>, κάνε tap μόνο σε ό,τι καλύπτει, κράτα τα δεδομένα κρυπτογραφημένα και για λίγο, και κατάστρεψέ τα στο κλείσιμο. Η τεχνική είναι ουδέτερη· η εξουσιοδότηση κάνει τη χρήση της νόμιμη. Αν δεν μπορείς να δείξεις την άδεια, μην κόψεις το καλώδιο.</p>
+  </div>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Ένα tap είναι ένα διάφανο bridge:</strong> δύο θύρες γεφυρωμένες, <code>protocol-mode=none</code>, κανένα IP (ούτε link-local IPv6), ασύρματα κλειστά, discovery και κάθε υπηρεσία διαχείρισης, και το MAC-WinBox, έξω από τη ζεύξη.</li>
+      <li><strong>Αντίγραψε στο hardware</strong> με mirror στο switch chip (πηγή + στόχος στο ίδιο chip) ώστε να προλαβαίνει σε πλήρη ταχύτητα· μία γεφυρωμένη θύρα πιάνει και τις δύο κατευθύνσεις.</li>
+      <li><strong>Φίλτραρε το mirror</strong> όταν η ζεύξη είναι φορτωμένη, αλλιώς μια θύρα 1 Gbps χάνει frames από τα 2 Gbps μιας full-duplex ζεύξης.</li>
+      <li><strong>Κράτα σιωπηλό και το μηχάνημα καταγραφής</strong>: κάρτα promiscuous χωρίς IP, διαχείριση από ξεχωριστή σύνδεση, Zeek για ανάλυση.</li>
+      <li><strong>Δεν είναι πραγματικό tap:</strong> δεν κάνει fail-open, κόβει για λίγο τη ζεύξη όταν μπαίνει, και LACP/802.1X/LLDP μπορεί να μην περνούν. Δοκίμασε πρώτα τον τύπο της ζεύξης στο lab.</li>
+      <li><strong>Η εξουσιοδότηση είναι το παν</strong>: tap μόνο στο lab σου ή σε υπογεγραμμένο πεδίο εργασίας, και καταστροφή των δεδομένων στο κλείσιμο.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Θελεις να δεις μια ζευξη που δεν σου δινει θυρα SPAN;</h3>
+    <p>Ένα VoIP trunk με διακοπές, τι στέλνει στ' αλήθεια μια κλειστή συσκευή, αν κρατά ένα όριο segmentation: στήνω και τρέχω εξουσιοδοτημένες καταγραφές σε RouterOS και managed switches, μαζί με την ανάλυση και τον καθαρισμό που τις συνοδεύουν. Ας ορίσουμε σωστά το πεδίο.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

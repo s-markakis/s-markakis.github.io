@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Broken by Design: Η Επιστροφή που Χάθηκε — S. Markakis</title>
+<meta name="description" content="Γιατί ένα stateful firewall πετάει αθόρυβα το δεύτερο μισό μιας σύνδεσης όταν η κίνηση φεύγει από έναν δρόμο και γυρνά από άλλον, πώς το προκαλούν το dual-WAN και το ECMP, και πώς κρατάς τις ροές συμμετρικές με connection marking.">
+<meta property="og:title" content="Broken by Design: Η Επιστροφή που Χάθηκε — S. Markakis">
+<meta property="og:description" content="Γιατί ένα stateful firewall πετάει αθόρυβα το δεύτερο μισό μιας σύνδεσης όταν η κίνηση φεύγει από έναν δρόμο και γυρνά από άλλον, πώς το προκαλούν το dual-WAN και το ECMP, και πώς κρατάς τις ροές συμμετρικές με connection marking.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/broken-asymmetric-routing-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/broken-asymmetric-routing.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/broken-asymmetric-routing.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/broken-asymmetric-routing-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/broken-asymmetric-routing.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/broken-asymmetric-routing-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/broken-asymmetric-routing.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.cmt{color:var(--body);font-style:italic;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  /* asymmetric routing (bar-) */
+  .bar-box{fill:var(--bg);stroke:var(--mid);stroke-width:1.6;}
+  .bar-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:12px;fill:var(--mid);text-anchor:middle;}
+  .bar-cap{font-family:var(--font-body),sans-serif;font-size:11px;fill:var(--body);text-anchor:middle;}
+  .bar-link{stroke:var(--body);stroke-width:1.6;fill:none;opacity:.6;}
+  .bar-out{fill:var(--defender);offset-path:path('M110 150 L300 86 L650 150');offset-rotate:0deg;animation:barout 4.4s linear infinite;}
+  @keyframes barout{0%{offset-distance:0%;opacity:0;}4%{opacity:1;}55%{offset-distance:100%;opacity:1;}60%,100%{offset-distance:100%;opacity:0;}}
+  .bar-ret{fill:var(--accent);offset-path:path('M650 150 L470 214');offset-rotate:0deg;animation:barret 4.4s linear infinite;}
+  @keyframes barret{0%,58%{offset-distance:0%;opacity:0;}62%{opacity:1;}90%{offset-distance:100%;opacity:1;}94%,100%{offset-distance:100%;opacity:0;}}
+  @media (prefers-reduced-motion:reduce){.bar-out,.bar-ret{animation:none;opacity:0;}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Broken by Design: Η Επιστροφή που Χάθηκε",
+  "description": "Γιατί ένα stateful firewall πετάει αθόρυβα το δεύτερο μισό μιας σύνδεσης όταν η κίνηση φεύγει από έναν δρόμο και γυρνά από άλλον, πώς το προκαλούν το dual-WAN και το ECMP, και πώς κρατάς τις ροές συμμετρικές με connection marking.",
+  "datePublished": "2026-10-27",
+  "dateModified": "2026-10-27",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/broken-asymmetric-routing-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/broken-asymmetric-routing.png",
+  "keywords": [
+    "broken-by-design",
+    "routing"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#broken-asymmetric-routing"
+  },
+  "timeRequired": "PT7M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="broken-asymmetric-routing.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span class="series-chip">Broken by Design</span> &nbsp;·&nbsp; Layer 3 · Πως Σπανε τα Δικτυα · Οκτωβριος 2026</p>
+  <h1 class="post-title">Broken by Design<br>Η Επιστροφη που Χαθηκε</h1>
+  <p class="post-subtitle">Τα ping δουλεύουν. Το DNS δουλεύει. Αλλά οι μισές συνδέσεις TCP κολλάνε στο «connecting…» και δεν τελειώνουν ποτέ. Η αιτία σχεδόν δεν φαίνεται: η κίνηση φεύγει από έναν δρόμο και προσπαθεί να γυρίσει από άλλον, και ένα stateful firewall στην επιστροφή την πετάει γιατί δεν είδε ποτέ τη σύνδεση να ξεκινά. Είναι το ασύμμετρο routing που συναντά το stateful inspection, και σε τρελαίνει μέχρι να το δεις.</p>
+  <div class="tags">
+    <span class="tag">Broken by Design</span>
+    <span class="tag">Ασυμμετρο Routing</span>
+    <span class="tag">Stateful Firewall</span>
+    <span class="tag">Dual-WAN</span>
+    <span class="tag">Conntrack</span>
+    <span class="tag">PBR</span></div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Ένα <strong>stateful firewall</strong> θυμάται κάθε σύνδεση που έχει δει: όταν ένας client στέλνει TCP SYN προς τα έξω, το firewall γράφει εγγραφή conntrack ώστε να αναγνωρίσει το αντίστοιχο SYN-ACK που γυρνά και να το αφήσει να μπει. Αυτή είναι όλη η αξία του: επιτρέπεις μόνο την έξοδο, και η επιστροφή περνά αυτόματα <em>επειδή το firewall την είδε να ξεκινά</em>.</p>
+    <p>Το <strong>ασύμμετρο routing</strong> χαλάει αυτή την υπόθεση. Αν το πακέτο φύγει από έναν δρόμο και η απάντηση γυρίσει από άλλον (δεύτερο WAN, δεύτερο firewall, ECMP hash που βγαίνει διαφορετικό σε κάθε κατεύθυνση), τότε το μηχάνημα στην επιστροφή δεν είδε ποτέ το SYN, δεν έχει state για τη ροή, και πετάει το SYN-ACK σαν πακέτο που δεν ζήτησε κανείς. Η σύνδεση μισανοίγει και κολλάει. Τίποτα δεν είναι «κάτω»· ο δρόμος έχει απλώς μια βαλβίδα μίας κατεύθυνσης που κανείς δεν σχεδίασε.</p>
+    <div class="prereqs-label">Μερος της σειρας</div>
+    <ul class="prereqs-list">
+      <li><strong><a href="broken-index-el.html">Broken by Design</a></strong> — πώς σπάνε στ' αλήθεια τα δίκτυα, και πώς εντοπίζεις γρήγορα κάθε βλάβη</li>
+      <li>Διάβασέ το μαζί με: <a href="mikrotik-routing-rules-el.html">routing rules &amp; marks</a>, <a href="cisco-ipsla-failover-el.html">dual-WAN</a>, <a href="mikrotik-firewall-el.html">το firewall</a></li>
+    </ul>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Η Μισανοιχτη Συνδεση</h2>
+  <p class="section-thesis"><em>Το SYN βγαίνει από τη μία· το SYN-ACK γυρνά από την άλλη, σε ένα firewall που δεν ξέρει τίποτα για τη ροή, και πεθαίνει εκεί.</em></p>
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 300" role="img" aria-label="Ένα SYN φεύγει από τον client μέσω του router R1 προς το internet· το SYN-ACK γυρνά μέσω R2 σε stateful firewall που δεν είδε ποτέ το SYN και το πετάει, αφήνοντας τη σύνδεση μισάνοιχτη">
+      <line class="bar-link" x1="110" y1="150" x2="300" y2="86"/>
+      <line class="bar-link" x1="300" y1="86" x2="650" y2="150"/>
+      <line class="bar-link" x1="650" y1="150" x2="470" y2="214"/>
+      <line class="bar-link" x1="470" y1="214" x2="110" y2="150" style="stroke-dasharray:5,4;"/>
+      <rect class="bar-box" x="60" y="130" width="100" height="40" rx="5"/><text class="bar-name" x="110" y="155">Client</text>
+      <rect class="bar-box" x="252" y="66" width="96" height="38" rx="5"/><text class="bar-name" x="300" y="90">R1 (WAN-A)</text>
+      <rect class="bar-box" x="600" y="130" width="100" height="40" rx="5"/><text class="bar-name" x="650" y="155">Server</text>
+      <rect class="bar-box" x="420" y="196" width="100" height="38" rx="5" style="stroke:var(--defender);stroke-width:1.8;"/><text class="bar-name" x="470" y="220" style="fill:var(--defender);">FW (WAN-B)</text>
+      <rect class="bar-out" x="-7" y="-5" width="14" height="10" rx="2"/>
+      <rect class="bar-ret" x="-7" y="-5" width="14" height="10" rx="2"/>
+      <circle cx="470" cy="214" r="12" style="fill:var(--bg);stroke:var(--accent);stroke-width:2;"/><text x="470" y="219" style="font-family:var(--font-disp),sans-serif;font-weight:800;font-size:15px;fill:var(--accent);text-anchor:middle;">&times;</text>
+      <text class="bar-cap" x="250" y="60" style="fill:var(--defender);">SYN έξω → μέσω R1</text>
+      <text class="bar-cap" x="575" y="205" style="fill:var(--accent);">SYN-ACK πίσω → μέσω FW: χωρίς state, drop</text>
+      <text class="bar-cap" x="380" y="280" style="fill:var(--mid);font-weight:700;">Το firewall στην επιστροφή δεν είδε ποτέ το SYN, οπότε η απάντηση μοιάζει απρόσκλητη και η σύνδεση κολλάει.</text>
+    </svg>
+  </div>
+  <p>Το χαρακτηριστικό σημάδι είναι ότι <em>κάτι</em> δουλεύει. Η κίνηση χωρίς state (μεγάλο μέρος του UDP, το ICMP) περνά κανονικά γιατί δεν υπάρχει state να λείπει, οπότε το ping και συχνά το DNS είναι μια χαρά. Στο TCP πονάει: το three-way handshake δεν ολοκληρώνεται γιατί το SYN-ACK πετιέται, και ο client ξαναστέλνει το SYN μέχρι να τα παρατήσει.</p>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Γιατι Συμβαινει</h2>
+  <p class="section-thesis"><em>Κάθε συστατικό μόνο του είναι φυσιολογικό. Βάλε δύο εξόδους κι ένα stateful μηχάνημα μαζί, χωρίς να καρφώσεις τον δρόμο, και έφτιαξες βαλβίδα μίας κατεύθυνσης.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Αιτια</th><th>Πως χωριζει ο δρομος</th></tr></thead>
+    <tbody>
+      <tr><td>Dual-WAN χωρίς καρφωμένες ροές</td><td>Έξοδος από το WAN-A (default route), αλλά η απάντηση έρχεται στο WAN-B επειδή ο server προσεγγίστηκε μέσω της διεύθυνσης του B, ή η επιστροφή δρομολογείται από κανόνα διαφορετικό από την αναχώρηση.</td></tr>
+      <tr><td>Δύο firewalls / ζεύγος HA χωρίς state sync</td><td>Αναχώρηση από τον έναν κόμβο, επιστροφή από τον άλλον· ο δεύτερος δεν έχει εγγραφή conntrack για τη ροή.</td></tr>
+      <tr><td>ECMP / multipath</td><td>Load balancing ανά πακέτο, ή με διαφορετικό hash, στέλνει τις δύο κατευθύνσεις σε άλλα next-hops, μέσα από άλλα stateful μηχανήματα.</td></tr>
+      <tr><td>Policy routing που σημαδεύει μόνο τη μία κατεύθυνση</td><td>Ένας κανόνας PBR οδηγεί την έξοδο, αλλά η επιστροφή μένει στον κανονικό πίνακα και γυρνά από αλλού.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Τα Συμπτωματα</h2>
+  <p class="section-thesis"><em>«Το ping δουλεύει αλλά δεν φορτώνει τίποτα», μαζί με μια εκνευριστική ασυνέπεια (κάποιοι προορισμοί εντάξει, άλλοι νεκροί), δείχνει κατευθείαν εδώ.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Τι βλεπεις</th><th>Τι σου λεει</th></tr></thead>
+    <tbody>
+      <tr><td>Ping και DNS εντάξει, οι συνδέσεις TCP κολλάνε</td><td>Το stateless περνά, η stateful επιστροφή πετιέται: η υπογραφή της βλάβης.</td></tr>
+      <tr><td>Κάποια sites δουλεύουν, άλλα ποτέ</td><td>Ο δρόμος κάθε ροής εξαρτάται από τον προορισμό και το hash· οι συμμετρικές δουλεύουν, οι ασύμμετρες όχι.</td></tr>
+      <tr><td>Το conntrack δείχνει κολλημένο SYN_SENT</td><td>Το firewall κατέγραψε το SYN που βγήκε, αλλά καμία απάντηση δεν ταίριαξε ποτέ.</td></tr>
+      <tr><td>Ξεκίνησε αφού μπήκε δεύτερο WAN ή ζεύγος HA</td><td>Η αλλαγή που έφερε δεύτερο δρόμο είναι η αιτία.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Η Διορθωση: Κανε τις Ροες Συμμετρικες</h2>
+  <p class="section-thesis"><em>Διάλεξε μία από δύο στρατηγικές, δηλαδή κάρφωσε την επιστροφή στον δρόμο της αναχώρησης ή κάνε τα stateful μηχανήματα να μοιράζονται state, και εφάρμοσέ τη συνειδητά.</em></p>
+  <p>Η συνηθισμένη λύση σε dual-WAN είναι το <strong>connection marking</strong>: σημάδεψε μια σύνδεση όταν το πρώτο της πακέτο φτάσει σε ένα WAN, και μετά ανάγκασε κάθε πακέτο αυτής της σύνδεσης, και της επιστροφής, να βγει από το ίδιο WAN, ό,τι κι αν λέει ο πίνακας δρομολόγησης. Είναι το πιο χρήσιμο μοτίβο για να μείνει συμμετρική η άκρη.</p>
+  <div class="term-wrap"><span class="term-label">Καρφωσε καθε συνδεση στο WAN απ' οπου ηρθε (RouterOS)</span><pre class="term"><span class="cmt"># θυμήσου ποιο WAN χρησιμοποίησε μια ΝΕΑ σύνδεση, και σημάδεψε τα πακέτα της</span>
+<span class="cmt"># v7: ο πίνακας πρέπει να υπάρχει πριν τον αναφέρει το mangle ή ένα route</span>
+/routing table add name=to-A fib
+/ip firewall mangle
+<span class="cmt"># σημάδεψε τη σύνδεση από το WAN όπου έφτασε το πρώτο της πακέτο</span>
+add chain=prerouting in-interface=ether1-wanA connection-state=new \
+    action=mark-connection new-connection-mark=from-A passthrough=yes
+<span class="cmt"># απαντήσεις από server πίσω μας: ανάγκασέ τες στο ίδιο WAN (transit)</span>
+add chain=prerouting connection-mark=from-A in-interface-list=LAN \
+    action=mark-routing new-routing-mark=to-A passthrough=no
+<span class="cmt"># οι απαντήσεις των υπηρεσιών του ίδιου του router περνούν από output, όχι prerouting</span>
+add chain=output connection-mark=from-A action=mark-routing new-routing-mark=to-A
+<span class="cmt"># στείλε ό,τι έχει to-A από το WAN-A· το ίδιο ζεύγος και για το WAN-B</span>
+/ip route add dst-address=0.0.0.0/0 gateway=wanA-gw routing-table=to-A</pre></div>
+  <p>Στη Cisco το αντίστοιχο είναι policy-based routing που ταιριάζει τη σύνδεση και ορίζει την έξοδο, ή συγχρονισμός state στο ζεύγος firewall (cluster failover/HA που μοιράζεται τον πίνακα συνδέσεων, ώστε κάθε κόμβος να αναγνωρίζει τη ροή). Σε HA firewall το σωστό είναι το state sync· στο ECMP, κάνε το hash ανά ροή (όχι ανά πακέτο) και βεβαιώσου ότι βγαίνει ίδιο και στις δύο κατευθύνσεις, ή βγάλε το δεύτερο stateful μηχάνημα από τη μία.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — η «διορθωση» που το κρυβει: να χαλαρωσεις το firewall</span>
+    <p>Είναι δελεαστικό να «διορθώσεις» την ασυμμετρία λέγοντας στο firewall να δέχεται invalid πακέτα, ή να μην παρακολουθεί καθόλου τη ροή. Το σύμπτωμα χάνεται, και μαζί του όλο το νόημα του stateful firewall: τώρα περνούν SYN-ACK από οπουδήποτε. Διόρθωσε τον <em>δρόμο</em>, όχι το firewall. Αν πρέπει οπωσδήποτε να χαλαρώσεις το state, κάν' το μόνο για τη συγκεκριμένη ροή, ποτέ συνολικά.</p>
+  </div>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Πιασ' το σε 30 Δευτερολεπτα <span class="safe-badge">Ελεγχος πεδιου</span></h2>
+  <p class="section-thesis"><em>Απόδειξε την κατεύθυνση: το SYN φεύγει, το SYN-ACK φαίνεται στο καλώδιο, αλλά ποτέ στο firewall που έπρεπε να το περάσει.</em></p>
+  <div class="term-wrap"><span class="term-label">Επιβεβαιωσε γρηγορα την ασυμμετρια</span><pre class="term"><span class="cmt"># RouterOS: σύνδεση κολλημένη σε SYN_SENT χωρίς bytes απάντησης</span>
+/ip firewall connection print where tcp-state=syn-sent
+<span class="cmt"># capture και στα ΔΥΟ WAN μαζί: SYN έξω στο A, SYN-ACK μέσα στο B = ασύμμετρο</span>
+/tool sniffer quick interface=ether1-wanA,ether2-wanB ip-protocol=tcp
+
+<span class="cmt"># από host Linux: το SYN ξαναστέλνεται χωρίς να ολοκληρωθεί handshake</span>
+sudo tcpdump -ni any 'tcp[tcpflags] &amp; (tcp-syn) != 0 and host SERVER'</pre></div>
+  <p>Αν το SYN βγαίνει από ένα interface και το SYN-ACK φτάνει σε άλλο, ή φτάνει σε firewall που το γράφει invalid/no-state, έχεις ασυμμετρία. Κάρφωσε τη ροή και η σύνδεση ολοκληρώνεται αμέσως.</p>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Τα stateful firewalls επιτρέπουν την επιστροφή επειδή είδαν την αρχή.</strong> Στείλε την επιστροφή από αλλού και μοιάζει απρόσκλητη: drop.</li>
+      <li><strong>Η υπογραφή είναι «το ping δουλεύει, το TCP κολλάει»</strong>, με κάποιους προορισμούς εντάξει και άλλους νεκρούς. Το stateless περνά, οι ασύμμετρες stateful ροές όχι.</li>
+      <li><strong>Dual-WAN, ζεύγη HA firewall και ECMP είναι οι συνηθισμένες αιτίες</strong>: ένας δεύτερος δρόμος που μπήκε χωρίς να καρφωθεί η κατεύθυνση.</li>
+      <li><strong>Διόρθωσε τον δρόμο, όχι το firewall:</strong> connection marks ώστε οι ροές να βγαίνουν από το WAN απ' όπου ήρθαν, ή state sync στο ζεύγος firewall.</li>
+      <li><strong>Μην το «διορθώσεις» ποτέ δεχόμενος invalid πακέτα συνολικά</strong>: ακυρώνεις τον λόγο που υπάρχει το firewall.</li>
+      <li><strong>Απόδειξέ το με capture και στους δύο δρόμους μαζί:</strong> SYN έξω από εδώ, SYN-ACK μέσα από εκεί = ασύμμετρο, τέλος συζήτησης.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>TCP που μισοσυνδεεται και κολλαει χωρις λογο;</h3>
+    <p>Οι ασύμμετροι δρόμοι μέσα από stateful firewall είναι από τις πιο δύσκολες βλάβες να τις καταλάβεις από το σύμπτωμα. Ακολουθώ τη ροή και στις δύο κατευθύνσεις, βρίσκω πού χάνεται η επιστροφή, και καρφώνω τους δρόμους ώστε οι συνδέσεις να ολοκληρώνονται.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

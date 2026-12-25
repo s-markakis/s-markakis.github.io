@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Broken by Design: Ο Βρόχος στα Switches — S. Markakis</title>
+<meta name="description" content="Πώς δημιουργείται ένας βρόχος layer 2, γιατί το Ethernet δεν έχει φυσικό φρένο, και τα τρία πράγματα που σταματούν ένα broadcast storm: STP/RSTP, BPDU guard με loop protection, και storm control. Με animated διάγραμμα του storm που φουντώνει και σπάει.">
+<meta property="og:title" content="Broken by Design: Ο Βρόχος στα Switches — S. Markakis">
+<meta property="og:description" content="Πώς δημιουργείται ένας βρόχος layer 2, γιατί το Ethernet δεν έχει φυσικό φρένο, και τα τρία πράγματα που σταματούν ένα broadcast storm: STP/RSTP, BPDU guard με loop protection, και storm control. Με animated διάγραμμα του storm που φουντώνει και σπάει.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/broken-stp-loop-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/broken-stp-loop.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/broken-stp-loop.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/broken-stp-loop-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/broken-stp-loop.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/broken-stp-loop-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/broken-stp-loop.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.cmt{color:var(--body);font-style:italic;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  /* --- hero animation: broken switching loop (prefix bsl-) --- */
+  .bsl-box{fill:var(--bg);stroke:var(--mid);stroke-width:1.6;}
+  .bsl-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:13px;fill:var(--mid);text-anchor:middle;}
+  .bsl-cap{font-family:var(--font-body),sans-serif;font-size:11px;fill:var(--body);text-anchor:middle;}
+  .bsl-mono{font-family:var(--font-mono),monospace;font-size:9px;fill:var(--body);text-anchor:middle;}
+  .bsl-link{stroke:var(--body);stroke-width:2;fill:none;opacity:.7;}
+  .bsl-pkt{fill:var(--accent);}
+  .bsl-p0{offset-path:path('M380 84 L196 266 L564 266 Z');offset-rotate:0deg;animation:bslrun 2.2s linear infinite;}
+  @keyframes bslrun{from{offset-distance:0%;}to{offset-distance:100%;}}
+  @keyframes bslstorm{0%,42%{opacity:1;}50%,92%{opacity:0;}100%{opacity:1;}}
+  @keyframes bslok{0%,42%{opacity:0;}50%,92%{opacity:1;}100%{opacity:0;}}
+  .bsl-storm{animation:bslstorm 14s ease-in-out infinite;}
+  .bsl-ok{animation:bslok 14s ease-in-out infinite;}
+  .bsl-fill{transform-box:fill-box;transform-origin:bottom;animation:bslcpu 14s ease-in-out infinite;}
+  @keyframes bslcpu{0%{transform:scaleY(.12);}40%{transform:scaleY(1);}50%,92%{transform:scaleY(.12);}100%{transform:scaleY(.12);}}
+  @media (prefers-reduced-motion:reduce){.bsl-p0{animation:none;opacity:0;}.bsl-storm{animation:none;opacity:0;}.bsl-ok{animation:none;opacity:1;}.bsl-fill{animation:none;transform:scaleY(.12);}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Broken by Design: Ο Βρόχος στα Switches",
+  "description": "Πώς δημιουργείται ένας βρόχος layer 2, γιατί το Ethernet δεν έχει φυσικό φρένο, και τα τρία πράγματα που σταματούν ένα broadcast storm: STP/RSTP, BPDU guard με loop protection, και storm control. Με animated διάγραμμα του storm που φουντώνει και σπάει.",
+  "datePublished": "2026-10-27",
+  "dateModified": "2026-10-27",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/broken-stp-loop-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/broken-stp-loop.png",
+  "keywords": [
+    "broken-by-design",
+    "labs",
+    "switching"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#broken-stp-loop"
+  },
+  "timeRequired": "PT8M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="broken-stp-loop.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span class="series-chip">Broken by Design</span> &nbsp;·&nbsp; Layer 2 &nbsp;·&nbsp; Πως Σπανε τα Δικτυα &nbsp;·&nbsp; Οκτωβριος 2026</p>
+  <h1 class="post-title">Broken by Design<br>Ο Βροχος στα Switches</h1>
+  <p class="post-subtitle">Κάποιος βάζει δεύτερο καλώδιο ανάμεσα σε δύο switches «για εφεδρεία». Μέσα σε δευτερόλεπτα όλα τα link LED ανάβουν σταθερά, οι CPU όλων των switches κολλάνε στο 100% και όλο το κτίριο μένει χωρίς δίκτυο, μαζί και το management που θα χρησιμοποιούσες για να το φτιάξεις. Αυτό είναι το broadcast storm: η πιο γρήγορη και πιο ολική βλάβη layer 2 που υπάρχει, και η μόνη χωρίς φυσικό φρένο. Εδώ θα δεις πώς ακριβώς δημιουργείται και ποια τρία πράγματα το σταματούν.</p>
+  <div class="tags">
+    <span class="tag">Broken by Design</span>
+    <span class="tag">STP / RSTP</span>
+    <span class="tag">Layer 2</span>
+    <span class="tag">Broadcast Storm</span>
+    <span class="tag">BPDU Guard</span>
+    <span class="tag">Storm Control</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Ένας <strong>βρόχος (switching loop)</strong> είναι μια διαδρομή layer 2 που αφήνει ένα frame να γυρίσει εκεί απ' όπου ξεκίνησε. Το πακέτο IP έχει TTL που μετράει αντίστροφα και κάποτε το πετάει· <strong>το Ethernet frame δεν έχει τέτοιο πεδίο</strong>. Ένα broadcast, ή οποιοδήποτε frame προς διεύθυνση που τα switches δεν έχουν μάθει ακόμα, βγαίνει από όλες τις θύρες. Αν δύο switches έχουν δύο διαδρομές μεταξύ τους, αυτό το flood γυρίζει για πάντα, και σε κάθε γύρο τα switches το ξαναστέλνουν παντού: το ένα frame γίνεται δύο, μετά τέσσερα, μέχρι να γεμίσει κάθε θύρα.</p>
+    <p>Το αποτέλεσμα είναι <strong>broadcast storm</strong>: οι CPU γονατίζουν επεξεργαζόμενες frames, οι πίνακες MAC τρελαίνονται γιατί η ίδια πηγή εμφανίζεται σε κάθε θύρα με τη σειρά, και το management σταματά να απαντά ακριβώς όταν το χρειάζεσαι. Η λύση δεν είναι «πρόσεχε τα καλώδια»· είναι ένα πρωτόκολλο που η μόνη του δουλειά είναι να βρει τον βρόχο και να μπλοκάρει ένα σκέλος πριν προλάβει να γυρίσει έστω κι ένα frame. Αυτό το post δείχνει πώς φουντώνει το storm και τα τρία στρώματα που το σταματούν.</p>
+    <div class="prereqs-label">Μερος της σειρας</div>
+    <ul class="prereqs-list">
+      <li><strong><a href="broken-index-el.html">Broken by Design</a></strong> — μια σειρά για το πώς σπάνε στ' αλήθεια τα δίκτυα, και πώς εντοπίζεις γρήγορα κάθε βλάβη</li>
+      <li>Διάβασέ το μαζί με: <a href="mikrotik-stp-bonding-el.html">STP &amp; bonding</a>, <a href="cisco-stp-etherchannel-el.html">STP &amp; EtherChannel</a>, <a href="cisco-switch-security-el.html">ασφάλεια switch</a></li>
+    </ul>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Το Storm, απο το Ξεκινημα ως το Τελος</h2>
+  <p class="section-thesis"><em>Τρία switches, δύο καλώδια ανάμεσα στα δύο, κι ένα broadcast. Δες το να γυρίζει και να πολλαπλασιάζεται μέχρι να γονατίσουν οι CPU, και μετά το RSTP να μπλοκάρει μία θύρα και τον βρόχο να σβήνει.</em></p>
+
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 360" role="img" aria-label="Animated βρόχος: ένα broadcast frame γυρίζει σε τρίγωνο τριών switches και πολλαπλασιάζεται μέχρι κάθε CPU να φτάσει στο 100%· μετά το RSTP μπλοκάρει μία θύρα, ο βρόχος σταματά και οι CPU ηρεμούν">
+      <!-- shared: three switches + the triangle links -->
+      <line class="bsl-link" x1="380" y1="84" x2="196" y2="266"/>
+      <line class="bsl-link" x1="196" y1="266" x2="564" y2="266"/>
+      <g class="bsl-ok"><line x1="564" y1="266" x2="380" y2="84" style="stroke:var(--defender);stroke-width:2.4;stroke-dasharray:6,5;"/></g>
+      <g class="bsl-storm"><line x1="564" y1="266" x2="380" y2="84" class="bsl-link"/></g>
+      <rect class="bsl-box" x="330" y="44" width="100" height="40" rx="5"/><text class="bsl-name" x="380" y="69">SW-1</text>
+      <rect class="bsl-box" x="146" y="246" width="100" height="40" rx="5"/><text class="bsl-name" x="196" y="271">SW-2</text>
+      <rect class="bsl-box" x="514" y="246" width="100" height="40" rx="5"/><text class="bsl-name" x="564" y="271">SW-3</text>
+      <!-- CPU meters -->
+      <g>
+        <rect x="438" y="44" width="10" height="40" rx="2" style="fill:none;stroke:var(--rule);stroke-width:1;"/>
+        <rect class="bsl-fill" x="438" y="44" width="10" height="40" rx="2" style="fill:var(--accent);"/>
+        <rect x="104" y="246" width="10" height="40" rx="2" style="fill:none;stroke:var(--rule);stroke-width:1;"/>
+        <rect class="bsl-fill" x="104" y="246" width="10" height="40" rx="2" style="fill:var(--accent);"/>
+        <rect x="622" y="246" width="10" height="40" rx="2" style="fill:none;stroke:var(--rule);stroke-width:1;"/>
+        <rect class="bsl-fill" x="622" y="246" width="10" height="40" rx="2" style="fill:var(--accent);"/>
+        <text class="bsl-mono" x="443" y="98">CPU</text>
+      </g>
+      <!-- storm state: multiplying packets + caption -->
+      <g class="bsl-storm">
+        <circle class="bsl-pkt bsl-p0" cx="0" cy="0" r="6" style="animation-delay:0s;"/>
+        <circle class="bsl-pkt bsl-p0" cx="0" cy="0" r="6" style="animation-delay:-.55s;"/>
+        <circle class="bsl-pkt bsl-p0" cx="0" cy="0" r="6" style="animation-delay:-1.1s;"/>
+        <circle class="bsl-pkt bsl-p0" cx="0" cy="0" r="6" style="animation-delay:-1.65s;"/>
+        <text class="bsl-cap" x="380" y="330" style="fill:var(--accent);font-weight:700;">Χωρίς προστασία: ένα broadcast γυρίζει και πολλαπλασιάζεται, CPU 100%, όλα κάτω</text>
+      </g>
+      <!-- ok state: blocked port + caption -->
+      <g class="bsl-ok">
+        <circle cx="472" cy="175" r="11" style="fill:var(--bg);stroke:var(--defender);stroke-width:2;"/>
+        <text x="472" y="179" style="font-family:var(--font-disp),sans-serif;font-weight:800;font-size:13px;fill:var(--defender);text-anchor:middle;">×</text>
+        <text class="bsl-cap" x="472" y="150" style="fill:var(--defender);font-weight:700;">RSTP: θύρα μπλοκαρισμένη</text>
+        <text class="bsl-cap" x="380" y="330" style="fill:var(--defender);font-weight:700;">Το RSTP μπλοκάρει ένα σκέλος: η εφεδρική ζεύξη μένει έτοιμη, κανένα frame δεν γυρίζει</text>
+      </g>
+      <text class="bsl-mono" x="380" y="20" style="fill:var(--body);">το broadcast frame δεν έχει TTL, τίποτα δεν το σταματά μόνο του</text>
+    </svg>
+  </div>
+
+  <p>Το λάθος δεν είναι η εφεδρική ζεύξη· η εφεδρεία ανάμεσα σε switches είναι σωστός σχεδιασμός. Το λάθος είναι μια <em>δεύτερη ενεργή διαδρομή</em> χωρίς κάτι που να αποφασίζει ποιο σκέλος θα είναι σε αναμονή. Το RSTP (Rapid Spanning Tree) είναι αυτή η απόφαση: τα switches εκλέγουν root, υπολογίζουν τη συντομότερη διαδρομή προς αυτόν και βάζουν κάθε άλλη εφεδρική θύρα σε κατάσταση <strong>blocking</strong>, όπου δεν περνά δεδομένα αλλά συνεχίζει να ακούει. Το καλώδιο μένει στη θέση του· αν πέσει το ενεργό σκέλος, η μπλοκαρισμένη θύρα ανοίγει σε λιγότερο από ένα δευτερόλεπτο. Κρατάς την εφεδρεία και χάνεις τον βρόχο.</p>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Γιατι το Layer 2 Δεν Εχει Φρενο</h2>
+  <p class="section-thesis"><em>Τρεις ιδιότητες του switching φτιάχνουν μαζί έναν κύκλο που τρέφει τον εαυτό του. Καθεμία μόνη της είναι σωστή· με έναν φυσικό βρόχο, μαζί δεν ισορροπούν ποτέ.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Συμπεριφορα του switch</th><th>Γιατι τρεφει το storm</th></tr></thead>
+    <tbody>
+      <tr><td>Κανένα TTL στο L2</td><td>Το Ethernet frame δεν έχει μετρητή hops. Τίποτα μέσα του δεν λήγει, οπότε ένα frame σε βρόχο ζει μέχρι κάποιο switch να σταματήσει να το προωθεί, και με βρόχο αυτό δεν συμβαίνει ποτέ.</td></tr>
+      <tr><td>Flood στο άγνωστο</td><td>Τα broadcast, τα multicast και τα <em>unknown-unicast</em> (προορισμός που δεν είναι ακόμα στον πίνακα MAC) βγαίνουν από όλες τις θύρες εκτός από αυτήν που ήρθαν. Ο βρόχος κάνει κάθε flood έναν ακόμα γύρο.</td></tr>
+      <tr><td>Νέο flood σε κάθε γύρο</td><td>Κάθε switch ξαναστέλνει το frame παντού όταν ξαναπεράσει, οπότε το ένα γίνεται πολλά. Ο πολλαπλασιασμός είναι εκθετικός μέχρι κάθε θύρα να γεμίσει.</td></tr>
+      <tr><td>Χάος στον πίνακα MAC</td><td>Το source MAC του frame εμφανίζεται σε άλλη θύρα κάθε λίγα μικροδευτερόλεπτα και τα switches ξαναγράφουν συνεχώς τον πίνακα, οπότε ούτε η κανονική κίνηση πηγαίνει πια σωστά.</td></tr>
+    </tbody>
+  </table>
+  <p>Γι' αυτό ο βρόχος είναι η πιο <em>ολική</em> βλάβη layer 2: δεν επιβαρύνει το δίκτυο, το σταματά, και μάλιστα σε δευτερόλεπτα. Συνήθως παίρνει μαζί του και το management (SSH, Winbox, τον controller), γιατί τρέχει στις ίδιες γονατισμένες CPU. Αυτό κάνει τόσο δύσκολη τη διόρθωση από μακριά, και είναι ο λόγος που αξίζει το <a href="arch-oob-management-el.html">out-of-band management</a>.</p>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Τα Συμπτωματα, και Τι Σημαινουν</h2>
+  <p class="section-thesis"><em>Αν δεις έναν βρόχο μία φορά, τον αναγνωρίζεις πάντα. Αυτά είναι τα σημάδια, με τη σειρά που συνήθως τα προσέχεις.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Τι βλεπεις</th><th>Τι σημαινει</th></tr></thead>
+    <tbody>
+      <tr><td>Όλα τα link LED σταθερά (δεν αναβοσβήνουν)</td><td>Οι θύρες περνούν κίνηση στο μέγιστο, συνέχεια. Φαίνεται από την άλλη άκρη του δωματίου.</td></tr>
+      <tr><td>CPU του switch στο 100%, η συσκευή σέρνεται</td><td>Η CPU πνίγεται στα frames· το web ή το CLI αργεί ή κάνει timeout.</td></tr>
+      <tr><td>Έπεσε όλο το L2 domain μαζί</td><td>Όχι ένα VLAN ή ένας host· ό,τι είναι στο ίδιο broadcast domain, ταυτόχρονα.</td></tr>
+      <tr><td>Ο πίνακας MAC/FDB αλλάζει συνέχεια</td><td>Το ίδιο MAC μαθαίνεται ξανά και ξανά σε άλλη θύρα. Στο RouterOS βλέπεις στο log ότι ένα MAC μετακινείται· στο IOS, μηνύματα <code>%SW_MATM</code> για host flapping.</td></tr>
+      <tr><td>Ξεκίνησε αμέσως μετά από αλλαγή</td><td>Ένα νέο patch cord, ένα μικρό switch κάτω από ένα γραφείο, δύο πρίζες που ενώθηκαν: ο βρόχος έχει σχεδόν πάντα ανθρώπινη αιτία λίγα δευτερόλεπτα πριν.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Τα Τρια Πραγματα που το Σταματουν</h2>
+  <p class="section-thesis"><em>Άμυνα σε βάθος: ένα πρωτόκολλο που προλαβαίνει τον βρόχο, ένας φύλακας που τον κόβει αμέσως στην άκρη, κι ένα όριο που περιορίζει τη ζημιά αν κάτι ξεφύγει.</em></p>
+
+  <h3 class="sub">1 · Spanning Tree (RSTP): προλαβαινει τον βροχο</h3>
+  <p>Βάλε RSTP παντού από προεπιλογή. Είναι ο μηχανισμός που κάνει ασφαλή την εφεδρική ζεύξη: ένα σκέλος προωθεί, τα άλλα μπλοκάρουν, και η αλλαγή γίνεται σε λιγότερο από ένα δευτερόλεπτο. Το συνηθισμένο λάθος είναι να το κλείσεις <em>εντελώς</em> «για απόδοση» σε δίκτυο που έχει, ή κάποτε θα αποκτήσει, δεύτερη διαδρομή.</p>
+  <div class="term-wrap"><span class="term-label">Ενεργοποιηση RSTP σε RouterOS και Cisco</span><pre class="term"><span class="cmt"># RouterOS: το RSTP είναι το default του bridge· γράψ' το ρητά</span>
+/interface bridge set bridge protocol-mode=rstp
+
+<span class="cmt"># Cisco: το rapid-PVST είναι η σωστή σύγχρονη επιλογή</span>
+spanning-tree mode rapid-pvst</pre></div>
+
+  <h3 class="sub">2 · BPDU guard &amp; loop protection: κοβουν αμεσως τους βροχους στην ακρη</h3>
+  <p>Το RSTP θέλει λίγο χρόνο για να συγκλίνει, και ένας βρόχος σε θύρα <em>access</em> (κάποιος ένωσε δύο πρίζες, ένα φτηνό switch μπήκε ανάποδα) μπορεί να ξεσπάσει νωρίτερα. Το BPDU guard κλείνει τη θύρα μόλις δει frame spanning-tree εκεί που δεν έπρεπε να υπάρχει· το loop protection πιάνει την περίπτωση που δεν έρχονται BPDU αλλά υπάρχει βρόχος.</p>
+  <div class="term-wrap"><span class="term-label">Προστασια της ακρης</span><pre class="term"><span class="cmt"># Cisco: σε κάθε access port</span>
+interface range Gi1/0/1 - 24
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+
+<span class="cmt"># RouterOS: loop protection στις ακριανές θύρες του bridge (RouterOS 7)</span>
+/interface bridge port
+set [find interface=ether2] edge=yes-discover
+<span class="cmt"># το loop-protect ρυθμίζεται στη θύρα ethernet, όχι στο bridge port</span>
+/interface ethernet
+set ether2 loop-protect=on</pre></div>
+
+  <h3 class="sub">3 · Storm control: περιοριζει τη ζημια</h3>
+  <p>Η τελευταία γραμμή άμυνας: αν το storm γίνει παρ' όλα αυτά, περιόρισε broadcast, multicast και unknown-unicast σε μικρό ποσοστό της ζεύξης, ώστε η CPU και η κανονική κίνηση να αντέξουν όσο ψάχνεις το καλώδιο.</p>
+  <div class="term-wrap"><span class="term-label">Storm control</span><pre class="term"><span class="cmt"># Cisco: όριο σε broadcast και unknown-unicast ανά θύρα</span>
+interface range Gi1/0/1 - 24
+ storm-control broadcast level 2.00
+ storm-control action shutdown</pre></div>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — ο βροχος που φτιαχνεις μονος σου στον παγκο</span>
+    <p>Το πιο συχνό storm που προκαλούμε μόνοι μας: συνδέεις ένα νέο switch στον πάγκο με δύο καλώδια προς το ζωντανό δίκτυο πριν μπει το config του (και το STP), ή ενεργοποιείς ένα bridge στο RouterOS με δύο θύρες ήδη συνδεδεμένες. Ρύθμισε τα νέα switches <strong>εκτός δικτύου παραγωγής</strong>, σήκωσε πρώτα το STP και σύνδεσε το δεύτερο uplink τελευταίο. Ειδικά στο RouterOS, αν βάλεις δύο ήδη συνδεδεμένες θύρες σε bridge χωρίς STP, έχεις βρόχο την ίδια στιγμή. Για τον ίδιο λόγο τα builds αυτής της σειράς ενεργοποιούν <code>vlan-filtering</code> και bridges προσεκτικά, σε Safe Mode (<kbd>Ctrl</kbd>+<kbd>X</kbd>).</p>
+  </div>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Πιασ' το σε 30 Δευτερολεπτα <span class="safe-badge">Ελεγχος πεδιου</span></h2>
+  <p class="section-thesis"><em>Όταν «έπεσαν όλα μαζί» και μόλις έγινε μια αλλαγή, επιβεβαίωσε ή απόκλεισε τον βρόχο πριν από οτιδήποτε άλλο.</em></p>
+  <div class="term-wrap"><span class="term-label">Επιβεβαιωσε γρηγορα εναν βροχο</span><pre class="term"><span class="cmt"># RouterOS: πρώτα η CPU, μετά ψάξε MAC που μαθαίνεται σε πολλές θύρες</span>
+/system resource monitor
+<span class="cmt"># ίδιο MAC, η θύρα αλλάζει;</span>
+/interface bridge host print where !local
+<span class="cmt"># μπλοκάρει κάτι το STP;</span>
+/interface bridge port print where role=disabled
+
+<span class="cmt"># Cisco: το log για host flapping είναι η απόδειξη</span>
+show processes cpu sorted | include CPU
+show spanning-tree blockedports
+show logging | include MATM        <span class="cmt"># host flapping ανάμεσα σε θύρες = βρόχος</span></pre></div>
+  <p>Αν δεις ένα MAC να πηδάει ανάμεσα σε δύο θύρες και καμία μπλοκαρισμένη θύρα στο spanning tree, έχεις βρόχο χωρίς φρένο. Η άμεση ενέργεια είναι φυσική: βρες και βγάλε το ένοχο καλώδιο (συνήθως το πιο καινούριο, ή αυτό που πάει εκεί που δεν έπρεπε να υπάρχει switch). Μετά διόρθωσε την αιτία, δηλαδή άναψε το RSTP και προστάτευσε την άκρη, πριν ξανασυνδέσεις οτιδήποτε.</p>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Ο βρόχος δεν έχει φυσικό φρένο.</strong> Τα Ethernet frames δεν έχουν TTL, οπότε το flood γυρίζει και πολλαπλασιάζεται για πάντα, εκθετικά, μέσα σε δευτερόλεπτα.</li>
+      <li><strong>Το πρόβλημα δεν είναι το εφεδρικό καλώδιο</strong>, είναι η <em>απόφαση</em> που λείπει για το ποιο σκέλος μπλοκάρει. Αυτή η απόφαση είναι το spanning tree.</li>
+      <li><strong>RSTP από προεπιλογή</strong>, παντού. Αν το κλείσεις «για απόδοση», μια μελλοντική εφεδρική ζεύξη γίνεται διακοπή.</li>
+      <li><strong>Προστάτευσε την άκρη</strong> με BPDU guard και loop protection: οι access ports ξεσπούν πιο γρήγορα απ' όσο συγκλίνει το RSTP.</li>
+      <li><strong>Περιόρισε τη ζημιά</strong> με storm control, ώστε ό,τι ξεφύγει να ενοχλεί αντί να καταστρέφει.</li>
+      <li><strong>Διάγνωση από τα σημάδια:</strong> σταθερά LED, CPU 100%, όλο το domain κάτω, ένα MAC που αλλάζει θύρες, αμέσως μετά από αλλαγή. Βγάλε το καλώδιο, μετά διόρθωσε την αιτία.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Κληρονομησες ενα flat δικτυο που κρατιεται απο τυχη;</h3>
+    <p>Ένα λάθος καλώδιο δεν πρέπει να μπορεί να ρίξει όλη την εγκατάσταση. Ελέγχω το layer 2 για κίνδυνο βρόχου (spanning tree, προστασία άκρης, storm control) και χωρίζω το δίκτυο ώστε ένα λάθος να μένει μικρό.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

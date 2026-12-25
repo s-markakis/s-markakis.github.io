@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Cisco IOS: Syslog &amp; Κεντρικό Logging — S. Markakis</title>
+<meta name="description" content="Στείλε τα logs της Cisco κάπου που επιζούν από μια επανεκκίνηση και από έναν επιτιθέμενο: severity levels, timestamps που εξαρτώνται από το NTP, logging σε collector, rate-limiting και discriminators για τον θόρυβο, και ασφαλής μεταφορά.">
+<meta property="og:title" content="Cisco IOS: Syslog &amp; Κεντρικό Logging — S. Markakis">
+<meta property="og:description" content="Στείλε τα logs της Cisco κάπου που επιζούν από μια επανεκκίνηση και από έναν επιτιθέμενο: severity levels, timestamps που εξαρτώνται από το NTP, logging σε collector, rate-limiting και discriminators για τον θόρυβο, και ασφαλής μεταφορά.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/cisco-syslog-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/cisco-syslog.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/cisco-syslog.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/cisco-syslog-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/cisco-syslog.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/cisco-syslog-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/cisco-syslog.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"\203A";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Cisco IOS: Syslog & Κεντρικό Logging",
+  "description": "Στείλε τα logs της Cisco κάπου που επιζούν από μια επανεκκίνηση και από έναν επιτιθέμενο: severity levels, timestamps που εξαρτώνται από το NTP, logging σε collector, rate-limiting και discriminators για τον θόρυβο, και ασφαλής μεταφορά.",
+  "datePublished": "2026-10-05",
+  "dateModified": "2026-11-06",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/cisco-syslog-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/cisco-syslog.png",
+  "keywords": [
+    "cisco",
+    "monitoring"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#cisco-syslog"
+  },
+  "timeRequired": "PT11M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="cisco-syslog.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span>Cisco / IOS</span> &nbsp;·&nbsp; Monitoring &nbsp;·&nbsp; Οκτωβριος 2026</p>
+  <h1 class="post-title">Cisco IOS<br>Syslog &amp; Logging</h1>
+  <p class="post-subtitle">Ένα log που ζει μόνο στη RAM του router χάνεται στην επόμενη επανεκκίνηση, και είναι το πρώτο που σβήνει ένας εισβολέας. Το <strong>κεντρικό logging</strong> βγάζει κάθε γεγονός από το μηχάνημα, με τη σειρά και με πραγματική ώρα, σε έναν collector που ελέγχεις εσύ. Αυτό το post καλύπτει τα severity levels, την εξάρτηση από το NTP που κανείς δεν αναφέρει, την αποστολή σε collector, και το κόψιμο του θορύβου που κάνει τα logs άχρηστα. Το αντίστοιχο σε MikroTik είναι το <a href="mikrotik-syslog-el.html">MikroTik: Logging &amp; Remote Syslog</a>· για μετρήσεις αντί για γεγονότα δες το <a href="cisco-observability-el.html">Cisco observability</a>.</p>
+  <div class="tags">
+    <span class="tag">Cisco IOS</span>
+    <span class="tag">Syslog</span>
+    <span class="tag">Logging</span>
+    <span class="tag">Monitoring</span>
+    <span class="tag">Θωρακιση</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Το logging στο IOS είναι ένας αγωγός με φίλτρο στη μέση. Κάθε υποσύστημα βγάζει μηνύματα με <strong>severity</strong> 0–7 (από emergency ως debug). Κάθε προορισμός (η κονσόλα, η συνεδρία SSH, ο τοπικός buffer, ένας απομακρυσμένος collector) έχει δικό του όριο severity, και περνούν μόνο όσα μηνύματα το πιάνουν ή είναι σοβαρότερα. Βάλε λάθος όρια και ή πνίγεσαι σε debug ή χάνεις το <code>%LINK-3-UPDOWN</code> που εξηγούσε τη βλάβη.</p>
+    <p>Ο στόχος είναι απλός: στείλε <em>informational και πάνω</em> σε έναν κεντρικό syslog server, με ώρα από NTP ώστε τα γεγονότα σαράντα συσκευών να μπαίνουν σε ένα χρονολόγιο, από μεταφορά που ένας επιτιθέμενος δεν μπορεί να κόψει αθόρυβα. Οι τοπικοί buffers είναι ευκολία· το αρχείο είναι ο collector.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li>Ένας syslog collector (rsyslog, syslog-ng, Graylog, ένα SIEM) που τον φτάνουν οι συσκευές</li>
+      <li><strong>NTP που δουλεύει</strong>: χωρίς αυτό τα timestamps δεν σημαίνουν τίποτα· δες τη <a href="cisco-hardening-el.html">θωράκιση</a></li>
+      <li>Μια σύμβαση για το source interface διαχείρισης (loopback) ήδη σε χρήση</li>
+    </ul>
+  </div>
+
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 200" role="img" aria-label="Animated αγωγός syslog: μια συσκευή βγάζει γεγονότα που περνούν από πύλη severity· informational και πάνω φτάνουν στον collector ενώ το debug πετιέται">
+      <style>
+        .sbox{fill:var(--card);stroke:var(--rule);stroke-width:1.5;}
+        .sgate{fill:var(--card);stroke:var(--accent);stroke-width:1.5;}
+        .slbl{fill:var(--mid);font-family:var(--font-disp),sans-serif;font-weight:700;font-size:14px;letter-spacing:.03em;}
+        .ssub{fill:var(--body);font-family:var(--font-mono),monospace;font-size:10px;}
+        .sarr{stroke:var(--accent);stroke-width:2;fill:none;opacity:.4;}
+        .scap{fill:var(--body);font-family:var(--font-body),sans-serif;font-size:10px;}
+        .pass{fill:var(--accent);}
+        .drop{fill:var(--gotcha);}
+        @keyframes passflow{
+          0%{transform:translate(168px,100px);opacity:0;}
+          6%{opacity:1;}
+          42%{transform:translate(300px,100px);opacity:1;}
+          50%{transform:translate(300px,100px);opacity:1;}
+          92%{transform:translate(600px,100px);opacity:1;}
+          100%{transform:translate(600px,100px);opacity:0;}
+        }
+        @keyframes dropflow{
+          0%{transform:translate(168px,100px);opacity:0;}
+          10%{opacity:1;}
+          46%{transform:translate(300px,100px);opacity:1;}
+          58%{transform:translate(360px,100px);opacity:0;}
+          100%{transform:translate(360px,100px);opacity:0;}
+        }
+        .p1{animation:passflow 4s ease-in-out infinite;}
+        .p2{animation:passflow 4s ease-in-out infinite;animation-delay:1.6s;}
+        .d1{animation:dropflow 4s ease-in-out infinite;animation-delay:.8s;}
+        @media (prefers-reduced-motion:reduce){
+          .p1{animation:none;transform:translate(470px,100px);opacity:1;}
+          .p2{animation:none;transform:translate(230px,100px);opacity:1;}
+          .d1{animation:none;transform:translate(320px,100px);opacity:.6;}
+          .sarr{opacity:.8;}
+        }
+      </style>
+      <defs><marker id="sah" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--accent)"/></marker></defs>
+      <rect class="sbox" x="24" y="68" width="144" height="64" rx="6"/>
+      <text class="slbl" x="96" y="94" text-anchor="middle">ΣΥΣΚΕΥΗ</text>
+      <text class="ssub" x="96" y="112" text-anchor="middle">βγάζει γεγονότα 0–7</text>
+      <rect class="sgate" x="300" y="52" width="130" height="96" rx="6"/>
+      <text class="slbl" x="365" y="86" text-anchor="middle">SEVERITY</text>
+      <text class="slbl" x="365" y="104" text-anchor="middle">GATE</text>
+      <text class="ssub" x="365" y="124" text-anchor="middle">trap ≤ 6</text>
+      <rect class="sbox" x="596" y="68" width="144" height="64" rx="6"/>
+      <text class="slbl" x="668" y="94" text-anchor="middle">COLLECTOR</text>
+      <text class="ssub" x="668" y="112" text-anchor="middle">rsyslog / SIEM</text>
+      <path class="sarr" d="M170,100 L298,100" marker-end="url(#sah)"/>
+      <path class="sarr" d="M432,100 L594,100" marker-end="url(#sah)"/>
+      <text class="scap" x="235" y="90" text-anchor="middle">UDP/TCP 514</text>
+      <text class="scap" x="500" y="90" text-anchor="middle">περνά το φίλτρο</text>
+      <text class="scap" x="365" y="40" text-anchor="middle" style="fill:var(--gotcha);">debug (7) πετιέται ✕</text>
+      <circle class="pass p1" r="6"/>
+      <circle class="pass p2" r="6"/>
+      <circle class="drop d1" r="5"/>
+    </svg>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Severity, Timestamps &amp; η Εξαρτηση απο το NTP</h2>
+  <p class="section-thesis"><em>Πριν στείλεις logs οπουδήποτε, κάνε τα timestamps αληθινά. Ένα log με λάθος ώρα είναι χειρότερο από κανένα: σε στέλνει στα λάθος πέντε λεπτά.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">IOS — timestamps που ταιριαζουν αναμεσα σε συσκευες</span>
+    <pre class="term"><span class="cmt"># Βάλε σε κάθε γραμμή ημερομηνία+ώρα με χιλιοστά, σε ονομασμένη</span>
+<span class="cmt"># ζώνη ώρας, ώστε σαράντα συσκευές να έχουν ένα χρονολόγιο.</span>
+<span class="pc">R1(config)#</span> <span class="out">service timestamps log datetime msec localtime show-timezone</span>
+<span class="pc">R1(config)#</span> <span class="out">service timestamps debug datetime msec localtime show-timezone</span>
+
+<span class="cmt"># Αρίθμησε τα μηνύματα ώστε να βλέπεις κενό (log που σβήστηκε ή χάθηκε).</span>
+<span class="pc">R1(config)#</span> <span class="out">service sequence-numbers</span>
+
+<span class="cmt"># Όλο αυτό δεν αξίζει τίποτα χωρίς συγχρονισμένο ρολόι.</span>
+<span class="pc">R1(config)#</span> <span class="out">ntp server 10.0.0.1</span>
+<span class="pc">R1(config)#</span> <span class="out">clock timezone EET 2 0</span></pre>
+  </div>
+  <table class="cheat">
+    <thead><tr><th>Επιπεδο</th><th>Λεξη — σημασια</th></tr></thead>
+    <tbody>
+      <tr><td>0–2</td><td>emergency / alert / critical — το μηχάνημα έχει σοβαρό πρόβλημα</td></tr>
+      <tr><td>3</td><td>errors — <code>%LINK-3-UPDOWN</code>, βλάβες interface/πρωτοκόλλου</td></tr>
+      <tr><td>4–5</td><td>warnings / notifications — αλλαγές config, όρια</td></tr>
+      <tr><td>6</td><td>informational — το λογικό όριο για τον collector</td></tr>
+      <tr><td>7</td><td>debugging — χείμαρρος· ποτέ σε collector στην παραγωγή</td></tr>
+    </tbody>
+  </table>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Απο Προεπιλογη η Ωρα Ειναι Uptime, και Ειναι Αχρηστη</span>
+    <p>Από το κουτί το IOS γράφει στα logs το <em>uptime</em> (<code>%LINK-3-UPDOWN: 3w4d: ...</code>), όχι πραγματική ώρα. Να το ταιριάξεις με log από firewall ή με packet capture είναι μαντεψιά. Το <code>service timestamps log datetime</code> διορθώνει τη μορφή, αλλά λέει αλήθεια μόνο αν το NTP είναι όντως συγχρονισμένο. Έλεγξε ότι το <code>show ntp status</code> γράφει <em>Clock is synchronized</em> πριν εμπιστευτείς έστω κι ένα timestamp.</p>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Βγαλ' τα απο το Μηχανημα</h2>
+  <p class="section-thesis"><em>Στρέψε τη συσκευή σε έναν collector, όρισε το όριο και κάρφωσε την πηγή. Ο buffer μένει για τοπική ευκολία· το επίσημο αρχείο είναι ο collector.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">IOS — απομακρυσμενος collector + τοπικος buffer</span>
+    <pre class="term"><span class="cmt"># Στείλε informational και πάνω στον collector.</span>
+<span class="pc">R1(config)#</span> <span class="out">logging host 10.0.0.5</span>
+<span class="pc">R1(config)#</span> <span class="out">logging trap informational</span>        <span class="cmt"># level 6, όχι debugging</span>
+
+<span class="cmt"># Κάρφωσε την πηγή ώστε ο collector να βλέπει πάντα ένα IP (ACLs, parsing).</span>
+<span class="pc">R1(config)#</span> <span class="out">logging source-interface Loopback0</span>
+
+<span class="cmt"># Κράτα κι έναν καλό τοπικό buffer· αντέχει σε πτώση γραμμής, όχι σε reboot.</span>
+<span class="pc">R1(config)#</span> <span class="out">logging buffered 128000 informational</span>
+
+<span class="cmt"># Μη γεμίζεις την κονσόλα με logs (είναι σύγχρονη και μπορεί να κολλήσει το μηχάνημα).</span>
+<span class="pc">R1(config)#</span> <span class="out">logging console critical</span>
+<span class="pc">R1(config)#</span> <span class="out">logging monitor informational</span>      <span class="cmt"># vty: 'terminal monitor' για να τα δεις</span></pre>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Δυο Collectors, Ενα Config</span>
+    <p>Πρόσθεσε δεύτερο <code>logging host</code> και τα μηνύματα πάνε και στους δύο: ένα αντίγραφο στον collector της λειτουργίας κι ένα στο SIEM, ώστε ένα καθάρισμα στον έναν να μη σου κοστίσει ποτέ το ιστορικό ασφάλειας. Κάρφωσε το ίδιο source-interface και δήλωσε αυτό το IP και στους δύο. Είναι το αντίστοιχο, για γεγονότα, του καρφώματος πηγής σε <a href="cisco-aaa-tacacs-el.html">AAA</a> και NTP.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Κοψε τον Θορυβο: Rate-Limit &amp; Discriminators</h2>
+  <p class="section-thesis"><em>Ένα interface που ανεβοκατεβαίνει ή ένα φλύαρο υποσύστημα μπορεί να θάψει τη μία γραμμή που μετράει. Το IOS μπορεί να περιορίσει τον όγκο και να φιλτράρει συγκεκριμένα μηνύματα πριν φτάσουν στον collector.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">IOS — περιορισμος και φιλτρα</span>
+    <pre class="term"><span class="cmt"># Όριο στις εξάρσεις, ώστε ένα flap storm να μη ρίξει το ίδιο σου το logging.</span>
+<span class="pc">R1(config)#</span> <span class="out">logging rate-limit 20 except errors</span>   <span class="cmt"># κράτα όλα τα level ≤3</span>
+
+<span class="cmt"># Discriminator: πέτα ένα γνωστό θορυβώδες μήνυμα, κράτα όλα τα άλλα.
+# UPDOWN είναι το mnemonic στο %LINK-3-UPDOWN, όχι κείμενο μέσα στο μήνυμα.
+# Το όνομα έχει ως 8 χαρακτήρες.</span>
+<span class="pc">R1(config)#</span> <span class="out">logging discriminator NOFLAP mnemonics drops UPDOWN</span>
+<span class="pc">R1(config)#</span> <span class="out">logging host 10.0.0.5 discriminator NOFLAP</span>
+
+<span class="cmt"># Προτίμησε να διορθώσεις το flap. Αν φιλτράρεις θόρυβο που έπρεπε να</span>
+<span class="cmt"># θεραπεύσεις, κρύβεις το πρόβλημα και από τον collector.</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Ενας Discriminator Μπορει να Φιμωσει τις Αποδειξεις σου</span>
+    <p>Οι discriminators ταιριάζουν facility, severity, mnemonic ή κείμενο μηνύματος και ισχύουν <em>ανά host</em>. Εύκολα γράφεις έναν που πετάει περισσότερα απ' όσα ήθελες: με <code>mnemonics drops UPDOWN</code> χάνεις κι ένα πραγματικό flap την ώρα της βλάβης. Κράτα τους στενούς, άφησε το <code>except errors</code> στα rate-limits ώστε τα κρίσιμα να περνούν πάντα, και τεκμηρίωσε κάθε φίλτρο: ένας ήσυχος collector εξαιτίας ενός ξεχασμένου discriminator μοιάζει ακριβώς με ήσυχο δίκτυο.</p>
+  </div>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Ασφαλης Μεταφορα &amp; Τι Αξιζει να Καταγραφεις</h2>
+  <p class="section-thesis"><em>Το απλό syslog είναι UDP/514: χωρίς authentication, χωρίς κρυπτογράφηση, εύκολο να πλαστογραφηθεί ή να χαθεί. Για ό,τι μεταφέρει γεγονότα ασφάλειας, πήγαινε σε TLS.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">IOS — syslog πανω απο TLS (οπου το υποστηριζει η πλατφορμα)</span>
+    <pre class="term"><span class="cmt"># Πρώτα μεταφορά TCP (αξιόπιστη), μετά TLS με trustpoint για τη CA του</span>
+<span class="cmt"># collector, ώστε τα logs να κρυπτογραφούνται και η άλλη άκρη να ελέγχεται.</span>
+<span class="pc">R1(config)#</span> <span class="out">logging host 10.0.0.5 transport tls port 6514</span>
+<span class="pc">R1(config)#</span> <span class="out">crypto pki trustpoint SYSLOG-CA</span>
+<span class="pc">R1(config-pki)#</span> <span class="out">enrollment terminal</span>
+<span class="cmt"># ...βάλε το πιστοποιητικό CA του collector, και το IOS ελέγχει την άκρη TLS.</span>
+
+<span class="cmt"># Βεβαιώσου ότι τα γεγονότα που μετράνε παράγονται καν:</span>
+<span class="pc">R1(config)#</span> <span class="out">login on-failure log</span>              <span class="cmt"># αποτυχημένα logins</span>
+<span class="pc">R1(config)#</span> <span class="out">login on-success log</span>              <span class="cmt"># επιτυχημένα logins</span>
+<span class="pc">R1(config)#</span> <span class="out">archive</span>
+<span class="pc">R1(config-archive)#</span> <span class="out">log config</span>
+<span class="pc">R1(config-archive-log-cfg)#</span> <span class="out">logging enable</span>   <span class="cmt"># ποιος άλλαξε ποιο config</span>
+<span class="pc">R1(config-archive-log-cfg)#</span> <span class="out">hidekeys</span>         <span class="cmt"># κράτα τους κωδικούς έξω από το log</span></pre>
+  </div>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Μια Πραγματικη Εγκατασταση, απο Ακρη σε Ακρη</h2>
+  <p class="section-thesis"><em>Τα παραπάνω είναι η εκδοχή για διδασκαλία. Εδώ είναι η πραγματική δουλειά: μία εγκατάσταση, όλο το config του edge router όπως μπήκε στο μηχάνημα, και το config του collector που κανείς δεν δείχνει, γιατί τα logs που στέλνει ο router δεν πάνε πουθενά μέχρι να πεις στο rsyslog να τα πιάσει και να τα κρατήσει.</em></p>
+  <p><strong>Η εγκατάσταση.</strong> Ένα ξενοδοχείο 36 δωματίων έξω από τα Χανιά: ένας Cisco <code>C1111-8P</code> ως edge router (<code>CHQ-EDGE-01</code>), ένα VLAN διαχείρισης με ένα μικρό VM Ubuntu 22.04 για collector (<code>log01</code>, <code>10.0.0.5</code>), και το loopback του ίδιου του router καρφωμένο ως πηγή, ώστε κάθε γραμμή να έρχεται από ένα προβλέψιμο IP. Το NTP έρχεται από το upstream <code>10.0.0.1</code>. Τίποτα εξωτικό· έτσι μοιάζουν οι περισσότερες μικρές εγκαταστάσεις που στήνω.</p>
+
+  <h3 class="sub">Στον router: το config οπως μπηκε</h3>
+  <div class="term-wrap">
+    <span class="term-label">CHQ-EDGE-01 — ολο το μπλοκ logging, με ενα paste</span>
+    <pre class="term"><span class="cmt">! πρώτα πραγματική ώρα: η Κρήτη είναι EET (UTC+2), τη θερινή την κάνει ο κανόνας πιο κάτω</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">service timestamps log datetime msec localtime show-timezone</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">service timestamps debug datetime msec localtime show-timezone</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">service sequence-numbers</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">clock timezone EET 2 0</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">clock summer-time EEST recurring last Sun Mar 3:00 last Sun Oct 4:00</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">ntp server 10.0.0.1</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">interface Loopback0</span>
+<span class="pc">CHQ-EDGE-01(config-if)#</span> <span class="out">ip address 10.0.255.1 255.255.255.255</span>
+<span class="pc">CHQ-EDGE-01(config-if)#</span> <span class="out">exit</span>
+
+<span class="cmt">! στείλε informational και πάνω στο log01, με πηγή το loopback</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">logging source-interface Loopback0</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">logging host 10.0.0.5 transport udp port 514</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">logging trap informational</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">logging buffered 128000 informational</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">logging console critical</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">logging monitor informational</span>
+
+<span class="cmt">! το DHCP pool των επισκεπτών κάνει έναν dialer να ανεβοκατεβαίνει· σίγασε αυτή τη μία γραμμή</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">logging rate-limit 20 except errors</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">logging discriminator NODIAL msg-body drops Dialer0</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">logging host 10.0.0.5 discriminator NODIAL</span>
+
+<span class="cmt">! κάνε να υπάρχουν στ' αλήθεια τα γεγονότα που μετράνε στον έλεγχο ενός ξενοδοχείου</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">login on-failure log</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">login on-success log</span>
+<span class="pc">CHQ-EDGE-01(config)#</span> <span class="out">archive</span>
+<span class="pc">CHQ-EDGE-01(config-archive)#</span> <span class="out">log config</span>
+<span class="pc">CHQ-EDGE-01(config-archive-log-cfg)#</span> <span class="out">logging enable</span>
+<span class="pc">CHQ-EDGE-01(config-archive-log-cfg)#</span> <span class="out">hidekeys</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Η Θερινη Ωρα Ειναι Γραμμη στο Config, Οχι Μαγεια</span>
+    <p>Το IOS <strong>δεν</strong> αλλάζει μόνο του σε θερινή ώρα. Χωρίς <code>clock summer-time</code>, κάθε log είναι μία ώρα λάθος τον μισό χρόνο, και σε μια ανάλυση περιστατικού αυτή η ώρα είναι ακριβώς εκεί που θα ψάχνεις. Ο κανόνας <code>recurring</code> παραπάνω είναι η αλλαγή ώρας της ΕΕ· τον βάζεις μία φορά και ο router την ακολουθεί. Επιβεβαίωσε με <code>show clock</code> ότι δείχνει <code>EEST</code> το καλοκαίρι και <code>EET</code> τον χειμώνα.</p>
+  </div>
+
+  <h3 class="sub">Στον collector: το rsyslog τα πιανει και τα κρατα</h3>
+  <p>Αυτό είναι το μισό που παραλείπει κάθε οδηγός. Ο router πια φωνάζει στο <code>10.0.0.5</code>, αλλά το rsyslog όπως έρχεται ανακατεύει τα απομακρυσμένα μηνύματα στο <code>/var/log/syslog</code> μαζί με του ίδιου του host: άχρηστο με πολλές συσκευές. Το διορθώνει ένα αρχείο: άκου στο 514 και γράψε ένα αρχείο ανά IP πηγής.</p>
+  <div class="term-wrap">
+    <span class="term-label">log01 — /etc/rsyslog.d/10-netdev.conf</span>
+    <pre class="term"><span class="cmt"># φόρτωσε μία φορά τους listeners του δικτύου</span>
+<span class="out">module(load="imudp")</span>
+<span class="out">module(load="imtcp" MaxSessions="200")</span>
+
+<span class="cmt"># ένας κατάλογος + αρχείο ανά συσκευή, με κλειδί το IP πηγής</span>
+<span class="cmt"># (γι' αυτό καρφώσαμε το Loopback0: το κλειδί δεν αλλάζει)</span>
+<span class="out">template(name="PerHost" type="string"</span>
+<span class="out">         string="/var/log/netdev/%FROMHOST-IP%/messages.log")</span>
+
+<span class="out">ruleset(name="netdev") {</span>
+<span class="out">    action(type="omfile" dynaFile="PerHost"</span>
+<span class="out">           dirCreateMode="0750" fileCreateMode="0640"</span>
+<span class="out">           dirOwner="syslog" fileOwner="syslog")</span>
+<span class="out">    stop   <span class="cmt"># μην τα γράφεις και στο /var/log/syslog</span></span>
+<span class="out">}</span>
+
+<span class="cmt"># το απλό 514 είναι εντάξει ΜΟΝΟ σε έμπιστο VLAN διαχείρισης· το TLS είναι πιο κάτω</span>
+<span class="out">input(type="imudp" port="514" ruleset="netdev")</span>
+<span class="out">input(type="imtcp" port="514" ruleset="netdev")</span></pre>
+  </div>
+  <div class="term-wrap">
+    <span class="term-label">log01 — ο TLS listener (6514), ταιριαζει με το trustpoint του router</span>
+    <pre class="term"><span class="cmt"># apt install rsyslog-gnutls ; πιστοποιητικά από την εσωτερική σου CA</span>
+<span class="out">global(</span>
+<span class="out">  defaultNetstreamDriver="gtls"</span>
+<span class="out">  defaultNetstreamDriverCAFile="/etc/rsyslog.d/certs/ca.pem"</span>
+<span class="out">  defaultNetstreamDriverCertFile="/etc/rsyslog.d/certs/log01.pem"</span>
+<span class="out">  defaultNetstreamDriverKeyFile="/etc/rsyslog.d/certs/log01-key.pem"</span>
+<span class="out">)</span>
+<span class="out">input(type="imtcp" port="6514" ruleset="netdev"</span>
+<span class="out">      streamDriver.name="gtls" streamDriver.mode="1"</span>
+<span class="out">      streamDriver.authMode="anon")   <span class="cmt"># έλεγχος μόνο του server: το IOS ελέγχει εμάς, όχι το αντίστροφο</span></span></pre>
+  </div>
+  <div class="term-wrap">
+    <span class="term-label">log01 — rotation στα logs ανα συσκευη, μετα reload</span>
+    <pre class="term"><span class="cmt"># /etc/logrotate.d/netdev — 30 μέρες, συμπιεσμένα, χωρίς να χαθεί το ανοιχτό αρχείο</span>
+<span class="pc">$</span> <span class="out">cat /etc/logrotate.d/netdev</span>
+<span class="out">/var/log/netdev/*/messages.log {</span>
+<span class="out">    daily</span>
+<span class="out">    rotate 30</span>
+<span class="out">    compress</span>
+<span class="out">    missingok</span>
+<span class="out">    notifempty</span>
+<span class="out">    sharedscripts</span>
+<span class="out">    postrotate</span>
+<span class="out">        /usr/lib/rsyslog/rsyslog-rotate</span>
+<span class="out">    endscript</span>
+<span class="out">}</span>
+<span class="pc">$</span> <span class="out">sudo rsyslogd -N1</span>                      <span class="cmt"># έλεγξε το config πριν το reload</span>
+<span class="pc">$</span> <span class="out">sudo systemctl restart rsyslog</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Το AppArmor Τρωει Σιωπηλα τα Logs Εξω απο το /var/log</span>
+    <p>Στο Ubuntu, το rsyslog τρέχει κάτω από προφίλ AppArmor. Ένας νέος κατάλογος <code>/var/log/netdev/</code> δουλεύει επειδή είναι κάτω από το <code>/var/log</code>, αλλά αν βάλεις τη διαδρομή οπουδήποτε αλλού το rsyslog ξεκινά κανονικά, δεν γράφει τίποτα και δεν αφήνει σφάλμα που θα προσέξεις· η άρνηση είναι στο <code>dmesg</code>/<code>audit.log</code>, όχι στο δικό του log. Κράτα τα δυναμικά αρχεία κάτω από το <code>/var/log</code>, ή πρόσθεσε τη διαδρομή στο <code>/etc/apparmor.d/local/usr.sbin.rsyslogd</code>. Στην πρώτη μου εγκατάσταση rsyslog έχασα ένα απόγευμα ακριβώς σε αυτό.</p>
+  </div>
+
+  <h3 class="sub">Τι φτανει στ' αληθεια</h3>
+  <p>Στείλε τη δοκιμή από τον router (<code>send log level 6 "syslog test from CHQ-EDGE-01"</code>) και δες τη να φτάνει: ένα αρχείο, με κλειδί το loopback, πραγματική ώρα, στη σειρά:</p>
+  <div class="term-wrap">
+    <span class="term-label">log01 — tail στο αρχειο της συσκευης</span>
+    <pre class="term"><span class="pc">$</span> <span class="out">sudo tail -f /var/log/netdev/10.0.255.1/messages.log</span>
+<span class="cmt">2026-11-06T09:14:22+02:00 10.0.255.1 1001847: Nov  6 09:14:22.431 EET:</span>
+<span class="cmt">  %SYS-5-CONFIG_I: Configured from console by noc on vty0 (10.0.0.42)</span>
+<span class="cmt">2026-11-06T09:14:48+02:00 10.0.255.1 1001849: Nov  6 09:14:48.002 EET:</span>
+<span class="cmt">  %SEC_LOGIN-4-LOGIN_FAILED: Login failed [user: admin] [Source: 185.x.x.x]</span>
+<span class="cmt">2026-11-06T09:15:03+02:00 10.0.255.1 1001850: Nov  6 09:15:03.774 EET:</span>
+<span class="cmt">  %SYS-6-LOGGINGHOST_STARTSTOP: Logging to host 10.0.0.5 started - reconnection</span></pre>
+  </div>
+  <p>Πρόσεξε τρία πράγματα: τον <strong>αύξοντα αριθμό</strong> (<code>1001847</code> → <code>1001849</code>· το κενό σημαίνει γραμμή που χάθηκε ή σβήστηκε), ότι το <strong>IP πηγής είναι το loopback</strong> και όχι όποιο interface έτυχε να βγει το πακέτο, και ότι οι γραμμές <code>CONFIG_I</code> / <code>LOGIN_FAILED</code> είναι ακριβώς αυτές που χρειάζεται ο έλεγχος μιας παραβίασης σε ξενοδοχείο. Υπάρχουν μόνο επειδή τις ανάψαμε στην ενότητα 04.</p>
+
+  <p class="section-num">06</p>
+  <h2 class="section-title">Επαληθευσε <span class="safe-badge">Ασφαλες να το Τρεξεις</span></h2>
+  <div class="term-wrap">
+    <span class="term-label">IOS — επιβεβαιωσε τον αγωγο απο ακρη σε ακρη</span>
+    <pre class="term"><span class="pc">R1#</span> <span class="out">show logging</span>                    <span class="cmt"># όρια, hosts, buffer, μετρητές</span>
+<span class="pc">R1#</span> <span class="out">show ntp status</span>                 <span class="cmt"># ΠΡΕΠΕΙ να γράφει 'Clock is synchronized'</span>
+<span class="pc">R1#</span> <span class="out">show logging history</span>
+<span class="pc">R1#</span> <span class="out">send log level 6 "syslog test from R1"</span>   <span class="cmt"># απόδειξε ότι φτάνει στον collector</span></pre>
+  </div>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Διόρθωσε πρώτα τα timestamps</strong>: <code>service timestamps log datetime msec localtime</code> + συγχρονισμένο NTP, αλλιώς κάθε log λέει ψέματα για το πότε έγινε κάτι.</li>
+      <li><strong><code>logging trap informational</code> (6), ποτέ debugging (7)</strong> προς τον collector, και κράτα τοπικό buffer για τα κενά όταν πέφτει η γραμμή.</li>
+      <li><strong>Κάρφωσε το <code>logging source-interface</code></strong> σε ένα loopback· δήλωσε αυτό το IP στον collector.</li>
+      <li><strong>Rate-limit με <code>except errors</code></strong> και στενοί discriminators: ένα ξεχασμένο φίλτρο μοιάζει με ήσυχο δίκτυο.</li>
+      <li><strong>TLS (6514)</strong> για ό,τι αφορά ασφάλεια, και άναψε το logging για logins και αλλαγές config ώστε να υπάρχουν καν τα γεγονότα που χρειάζεσαι.</li>
+      <li><strong>Δύο collectors</strong>, λειτουργίας και SIEM, ώστε ένα καθάρισμα να μη σου κοστίσει ποτέ το ιστορικό.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Logs που μπορεις να εμπιστευτεις σε ενα περιστατικο;</h3>
+    <p>Τα περισσότερα δίκτυα γράφουν logs στο κενό: λάθος ώρες, τίποτα εκτός μηχανήματος, η μία χρήσιμη γραμμή θαμμένη σε θόρυβο. Στήνω κεντρικό logging για Cisco και MikroTik, με πραγματική ώρα, που καταλήγει στον collector ή στο SIEM που ήδη τρέχεις. Ας κάνουμε τα logs σου να λένε αλήθεια.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

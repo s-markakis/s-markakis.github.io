@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Χειρουργείο σε Ζωντανό Δίκτυο: Φέρνοντας το Routing στην Άκρη — S. Markakis</title>
+<meta name="description" content="Πώς περνάς ένα ζωντανό δίκτυο από layer 2 στην πρόσβαση (VLAN με trunk προς έναν κεντρικό router, ένα μεγάλο spanning tree) σε routed access, όπου κάθε access switch δρομολογεί προς το core: μικρότερη ζημιά σε κάθε βλάβη, χωρίς διακοπή.">
+<meta property="og:title" content="Χειρουργείο σε Ζωντανό Δίκτυο: Φέρνοντας το Routing στην Άκρη — S. Markakis">
+<meta property="og:description" content="Πώς περνάς ένα ζωντανό δίκτυο από layer 2 στην πρόσβαση (VLAN με trunk προς έναν κεντρικό router, ένα μεγάλο spanning tree) σε routed access, όπου κάθε access switch δρομολογεί προς το core: μικρότερη ζημιά σε κάθε βλάβη, χωρίς διακοπή.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/surgery-l2-to-l3-access-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/surgery-l2-to-l3-access.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/surgery-l2-to-l3-access.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/surgery-l2-to-l3-access-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/surgery-l2-to-l3-access.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/surgery-l2-to-l3-access-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/surgery-l2-to-l3-access.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.cmt{color:var(--body);font-style:italic;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  /* l2->l3 (sl3-) */
+  .sl3-box{fill:var(--bg);stroke:var(--mid);stroke-width:1.6;}
+  .sl3-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:11px;fill:var(--mid);text-anchor:middle;}
+  .sl3-cap{font-family:var(--font-body),sans-serif;font-size:11px;fill:var(--body);text-anchor:middle;}
+  .sl3-link{stroke:var(--body);stroke-width:1.6;fill:none;opacity:.6;}
+  @keyframes sl3A{0%,42%{opacity:1;}48%,94%{opacity:0;}100%{opacity:1;}}
+  @keyframes sl3B{0%,42%{opacity:0;}48%,94%{opacity:1;}100%{opacity:0;}}
+  .sl3-a{animation:sl3A 12s ease-in-out infinite;}.sl3-b{animation:sl3B 12s ease-in-out infinite;}
+  @media (prefers-reduced-motion:reduce){.sl3-a{animation:none;opacity:0;}.sl3-b{animation:none;opacity:1;}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Χειρουργείο σε Ζωντανό Δίκτυο: Φέρνοντας το Routing στην Άκρη",
+  "description": "Πώς περνάς ένα ζωντανό δίκτυο από layer 2 στην πρόσβαση (VLAN με trunk προς έναν κεντρικό router, ένα μεγάλο spanning tree) σε routed access, όπου κάθε access switch δρομολογεί προς το core: μικρότερη ζημιά σε κάθε βλάβη, χωρίς διακοπή.",
+  "datePublished": "2026-10-27",
+  "dateModified": "2026-10-27",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/surgery-l2-to-l3-access-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/surgery-l2-to-l3-access.png",
+  "keywords": [
+    "surgery"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#surgery-l2-to-l3-access"
+  },
+  "timeRequired": "PT5M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="surgery-l2-to-l3-access.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span class="series-chip">Χειρουργειο σε Ζωντανο Δικτυο</span> &nbsp;·&nbsp; Μεταβαση · Οκτωβριος 2026</p>
+  <h1 class="post-title">Χειρουργειο σε Ζωντανο Δικτυο<br><span style="font-size:1.5rem;color:var(--accent);">Φερνοντας το Routing στην Ακρη</span></h1>
+  <p class="post-subtitle">Το campus σου είναι ένα μεγάλο layer 2: κάθε VLAN με trunk από κάθε access switch πίσω σε ένα κεντρικό ζευγάρι, το spanning tree να αποφασίζει τους δρόμους, και ένας βρόχος ή ένα core να ρίχνει όλη την εγκατάσταση. Το routed access το διορθώνει: κάθε access switch γίνεται layer 3 και δρομολογεί προς το core. Όμως το gateway κάθε subnet πρέπει να μετακινηθεί από το core στην άκρη όσο ο κόσμος το χρησιμοποιεί. Εδώ είναι πώς γίνεται, ένα subnet τη φορά.</p>
+  <div class="tags">
+    <span class="tag">Χειρουργειο</span>
+    <span class="tag">Μεταβαση</span>
+    <span class="tag">Routed Access</span>
+    <span class="tag">OSPF</span>
+    <span class="tag">Spanning Tree</span>
+    <span class="tag">Εμβελεια Βλαβης</span></div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Με <strong>layer 2 στην πρόσβαση</strong> τα access switches είναι απλά: κάθε VLAN ανεβαίνει με trunk σε έναν κεντρικό router ή ζευγάρι core που κρατά όλα τα gateways, και το spanning tree διαλέγει ποιο trunk προωθεί και ποιο μπλοκάρει. Είναι εύκολο, αλλά όλο το campus είναι ένα broadcast domain και ένα spanning tree: ένας βρόχος οπουδήποτε, ή μια βλάβη στο core, επηρεάζει τα πάντα, και τα μισά uplinks κάθονται άδεια σε blocking.</p>
+    <p>Με <strong>routed access</strong>, κάθε access switch είναι layer 3: κρατά τα gateways των δικών του subnets και δρομολογεί προς το core με πρωτόκολλο δρομολόγησης, οπότε δεν υπάρχει spanning tree σε όλη την εγκατάσταση, κάθε uplink είναι ενεργό (ECMP), και μια βλάβη μένει σε ένα switch. Η μετάβαση μετακινεί το gateway κάθε subnet από το core στην άκρη, δηλαδή αλλάζει το default gateway των hosts του, γι' αυτό γίνεται ένα subnet τη φορά, με το παλιό gateway ζωντανό μέχρι να αποδειχθεί το νέο.</p>
+    <div class="prereqs-label">Μερος της σειρας</div>
+    <ul class="prereqs-list">
+      <li><strong><a href="surgery-index-el.html">Χειρουργείο σε Ζωντανό Δίκτυο</a></strong> — αλλαγές σε δίκτυα που δουλεύουν, χωρίς διακοπή</li>
+      <li>Διάβασέ το μαζί με: <a href="arch-campus-topologies-el.html">τοπολογίες campus</a>, <a href="mikrotik-ospf-el.html">OSPF</a>, <a href="broken-stp-loop-el.html">ο βρόχος στα switches</a></li>
+    </ul>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Απο Ενα Μεγαλο L2 σε Δρομολογημενα Hops</h2>
+  <p class="section-thesis"><em>Πριν: όλα πάνε με trunk στο core, το spanning tree μπλοκάρει ένα σκέλος. Μετά: κάθε access switch δρομολογεί, κάθε uplink είναι ενεργό, η βλάβη μένει σε ένα switch.</em></p>
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 250" role="img" aria-label="Πριν, τα access switches ανεβάζουν όλα τα VLAN με trunk σε κεντρικό core και το spanning tree μπλοκάρει ένα uplink· μετά, κάθε access switch είναι layer 3 και δρομολογεί προς το core με OSPF και ενεργά και τα δύο uplinks">
+      <g class="sl3-a">
+        <rect class="sl3-box" x="330" y="30" width="100" height="36" rx="5"/><text class="sl3-name" x="380" y="52">Core (όλα τα GW)</text>
+        <rect class="sl3-box" x="150" y="150" width="110" height="36" rx="5"/><text class="sl3-name" x="205" y="172">Access SW-A</text>
+        <rect class="sl3-box" x="500" y="150" width="110" height="36" rx="5"/><text class="sl3-name" x="555" y="172">Access SW-B</text>
+        <line class="sl3-link" x1="350" y1="66" x2="205" y2="150"/><line class="sl3-link" x1="410" y1="66" x2="555" y2="150"/>
+        <line class="sl3-link" x1="260" y1="168" x2="500" y2="168"/>
+        <line x1="360" y1="168" x2="400" y2="168" style="stroke:var(--accent);stroke-width:3;"/><text class="sl3-cap" x="380" y="162" style="fill:var(--accent);">μπλοκ STP</text>
+        <text class="sl3-cap" x="380" y="210" style="fill:var(--accent);font-weight:700;">L2 στην πρόσβαση: ένα STP, ένα broadcast domain, άδεια μπλοκαρισμένα uplinks</text>
+      </g>
+      <g class="sl3-b">
+        <rect class="sl3-box" x="330" y="30" width="100" height="36" rx="5" style="stroke:var(--defender);stroke-width:1.6;"/><text class="sl3-name" x="380" y="52" style="fill:var(--defender);">Core (δρομολογεί)</text>
+        <rect class="sl3-box" x="150" y="150" width="110" height="36" rx="5" style="stroke:var(--defender);stroke-width:1.6;"/><text class="sl3-name" x="205" y="166" style="fill:var(--defender);">SW-A (L3)</text><text class="sl3-cap" x="205" y="180">κρατά τα GW του</text>
+        <rect class="sl3-box" x="500" y="150" width="110" height="36" rx="5" style="stroke:var(--defender);stroke-width:1.6;"/><text class="sl3-name" x="555" y="166" style="fill:var(--defender);">SW-B (L3)</text><text class="sl3-cap" x="555" y="180">κρατά τα GW του</text>
+        <line class="sl3-link" x1="350" y1="66" x2="205" y2="150" style="stroke:var(--defender);stroke-width:2;opacity:1;"/><line class="sl3-link" x1="410" y1="66" x2="555" y2="150" style="stroke:var(--defender);stroke-width:2;opacity:1;"/>
+        <text class="sl3-cap" x="285" y="100" style="fill:var(--defender);">OSPF</text><text class="sl3-cap" x="475" y="100" style="fill:var(--defender);">OSPF</text>
+        <text class="sl3-cap" x="380" y="210" style="fill:var(--defender);font-weight:700;">Routed access: χωρίς κοινό STP, κάθε uplink ενεργό (ECMP), η βλάβη μένει σε ένα switch</text>
+      </g>
+    </svg>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Η Μεταβαση, ανα Subnet</h2>
+  <p class="section-thesis"><em>Στήσε πρώτα το δρομολογημένο υπόβαθρο, μετά μετακίνησε το gateway κάθε subnet στην άκρη, ένα τη φορά. Το παλιό gateway μένει εφεδρικό μέχρι να αποδειχθεί το νέο.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Βημα</th><th>Κανε</th><th>Επαναφορα</th></tr></thead>
+    <tbody>
+      <tr><td>1 · Υπόβαθρο</td><td>Βάλε δρομολογημένες ζεύξεις σημείου προς σημείο (ή ένα VLAN για δρομολογημένο uplink) από κάθε access switch προς το core· σήκωσε OSPF, επιβεβαίωσε τη γειτονία. Ακόμα δεν περνά κίνηση χρηστών.</td><td>Κλείσε τις δρομολογημένες ζεύξεις.</td></tr>
+      <tr><td>2 · Διάλεξε πιλοτικό subnet</td><td>Διάλεξε ένα VLAN χαμηλού ρίσκου που ζει κυρίως σε ένα access switch.</td><td>&mdash;</td></tr>
+      <tr><td>3 · Μετακίνησε το gateway</td><td>Φτιάξε το SVI/gateway στο access switch· κράτα το gateway του core ως δευτερεύον (χαμηλότερη προτεραιότητα) στη μετάβαση. Βάλε το subnet στο OSPF.</td><td>Βγάλε το SVI της άκρης· αναλαμβάνει ξανά το GW του core.</td></tr>
+      <tr><td>4 · Επαλήθευσε</td><td>Οι hosts φτάνουν το νέο τοπικό gateway και δρομολογούνται προς το core· το failover στο GW του core, που κρατήσαμε, δουλεύει ακόμα.</td><td>&mdash;</td></tr>
+      <tr><td>5 · Απόσυρε το GW του core</td><td>Βγάλε από το core το gateway και το trunk του subnet· το VLAN δεν απλώνεται πια σε όλο το campus.</td><td>Ξαναβάλε το SVI + trunk στο core.</td></tr>
+      <tr><td>6 · Επανάλαβε + μίκρυνε το STP</td><td>Μετακίνησε το επόμενο subnet. Όσο τα VLAN σταματούν να απλώνονται σε πολλά switches, το spanning tree μικραίνει ώσπου να εξαφανιστεί.</td><td>Ανά subnet, όπως παραπάνω.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — η μετακινηση του gateway επηρεαζει τους clients</span>
+    <p>Όταν το gateway ενός subnet πάει από το core στο access switch, αλλάζει η συσκευή που απαντά για το <code>.1</code>. Αν απλώς σβήσεις το SVI του core και φτιάξεις αυτό της άκρης, μένει ένα κενό. Κράτα <em>και τα δύο</em> gateways ζωντανά στη μετάβαση, με virtual gateway FHRP (VRRP/HSRP) που το μετακινείς ή με το SVI του core ως εφεδρικό χαμηλότερης προτεραιότητας, ώστε οι hosts να μη χάσουν ποτέ το default gateway τους. Βγάλε το αντίγραφο του core μόνο όταν αποδειχθεί το gateway της άκρης. Και πρόσεχε το VLAN που απλώνεται σε δύο switches: δεν γίνεται να πάει τελείως σε routed access μέχρι να ζει σε ένα.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Η Λιστα Ελεγχου του Παραθυρου <span class="safe-badge">Ελεγχος πεδιου</span></h2>
+  <table class="cheat">
+    <thead><tr><th>Πριν ξεκινησεις</th><th>Γιατι</th></tr></thead>
+    <tbody>
+      <tr><td>Χαρτογράφησε ποιο VLAN ζει σε ποιο switch</td><td>Τα subnets που μένουν σε ένα switch μετακινούνται καθαρά· όσα απλώνονται θέλουν σχέδιο.</td></tr>
+      <tr><td>Αποδεδειγμένη γειτονία OSPF πριν μετακινηθεί οποιοδήποτε gateway</td><td>Το υπόβαθρο πρέπει να δρομολογεί πριν βασιστείς πάνω του.</td></tr>
+      <tr><td>Κράτα το παλιό gateway εφεδρικό σε κάθε μετάβαση</td><td>Κανένας host δεν πρέπει να χάσει το default gateway του ούτε για ένα δευτερόλεπτο.</td></tr>
+      <tr><td>Πρώτα ένα subnet χαμηλού ρίσκου</td><td>Έλεγξε το μοτίβο εκεί που ένα λάθος κοστίζει λίγο.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Το routed access μικραίνει τη ζημιά μιας βλάβης</strong> σε ένα switch και κάνει ενεργό κάθε uplink, χωρίς spanning tree σε όλη την εγκατάσταση.</li>
+      <li><strong>Στήσε και απόδειξε πρώτα το υπόβαθρο OSPF</strong>, χωρίς κίνηση χρηστών, πριν μετακινηθεί οποιοδήποτε gateway.</li>
+      <li><strong>Μετακίνησε ένα subnet τη φορά</strong>, με το gateway του στην άκρη και το gateway του core εφεδρικό.</li>
+      <li><strong>Η μετακίνηση του gateway επηρεάζει τους clients</strong>: χρησιμοποίησε FHRP ή εφεδρικό SVI ώστε κανένας host να μη χάσει το default route του.</li>
+      <li><strong>Ένα VLAN που απλώνεται σε δύο switches</strong> δεν πάει τελείως σε routed access μέχρι να ζει σε ένα. Σχεδίασέ τα από πριν.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Ενα spanning tree, ενας βροχος μακρια απο την καταστροφη;</h3>
+    <p>Το routed access μικραίνει τη ζημιά, ώστε ένα λάθος να μένει σε ένα switch. Περνάω ένα ζωντανό campus από L2 σε L3 στην πρόσβαση ένα subnet τη φορά, μετακινώντας κάθε gateway στην άκρη χωρίς διακοπή.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

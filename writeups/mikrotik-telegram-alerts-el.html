@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="el" data-view="terminal">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>MikroTik: Ειδοποιήσεις Telegram από το RouterOS — S. Markakis</title>
+<meta name="description" content="Στείλε ειδοποιήσεις κατευθείαν από το RouterOS στο Telegram με /tool fetch: ένας επαναχρησιμοποιήσιμος αποστολέας, trigger από netwatch για το WAN, και CPU/θερμοκρασία με υστέρηση. Μαζί, τα τρία πράγματα που το χαλάνε σιωπηλά: device-mode, εμπιστοσύνη TLS, και ένα token που δεν πρέπει να μπει σε repo.">
+<meta property="og:title" content="MikroTik: Ειδοποιήσεις Telegram από το RouterOS — S. Markakis">
+<meta property="og:description" content="Στείλε ειδοποιήσεις κατευθείαν από το RouterOS στο Telegram με /tool fetch: ένας επαναχρησιμοποιήσιμος αποστολέας, trigger από netwatch για το WAN, και CPU/θερμοκρασία με υστέρηση. Μαζί, τα τρία πράγματα που το χαλάνε σιωπηλά: device-mode, εμπιστοσύνη TLS, και ένα token που δεν πρέπει να μπει σε repo.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/mikrotik-telegram-alerts-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-telegram-alerts.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-telegram-alerts.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/mikrotik-telegram-alerts-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/mikrotik-telegram-alerts.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/mikrotik-telegram-alerts-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/mikrotik-telegram-alerts.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"\203A";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
+</style>
+<script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MikroTik: Ειδοποιήσεις Telegram από το RouterOS",
+  "description": "Στείλε ειδοποιήσεις κατευθείαν από το RouterOS στο Telegram με /tool fetch: ένας επαναχρησιμοποιήσιμος αποστολέας, trigger από netwatch για το WAN, και CPU/θερμοκρασία με υστέρηση. Μαζί, τα τρία πράγματα που το χαλάνε σιωπηλά: device-mode, εμπιστοσύνη TLS, και ένα token που δεν πρέπει να μπει σε repo.",
+  "datePublished": "2026-11-21",
+  "dateModified": "2026-11-21",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/mikrotik-telegram-alerts-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/mikrotik-telegram-alerts.png",
+  "keywords": [
+    "mikrotik",
+    "monitoring"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#mikrotik-telegram-alerts"
+  },
+  "timeRequired": "PT7M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="mikrotik-telegram-alerts.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span>MikroTik / RouterOS</span> &nbsp;·&nbsp; Monitoring &nbsp;·&nbsp; Νοεμβριος 2026</p>
+  <h1 class="post-title">MikroTik<br>Ειδοποιησεις Telegram</h1>
+  <p class="post-subtitle">Ένα RouterOS μπορεί να στέλνει τις ειδοποιήσεις του στο κινητό σου μόνο του, χωρίς collector και χωρίς ενδιάμεσο λογισμικό. Το <code>/tool fetch</code> κάνει POST στο Telegram Bot API, και από εκεί κάθε netwatch, scheduler ή script μπορεί να στείλει μήνυμα. Το κόλπο είναι να γράψεις τον αποστολέα <strong>μία φορά</strong>, επαναχρησιμοποιήσιμο, και μετά να δέσεις πάνω του τα triggers. Τα τρία πράγματα που τον σταματούν αθόρυβα δεν είναι κώδικας: είναι το <strong>device-mode</strong>, η <strong>εμπιστοσύνη TLS</strong> και ένα <strong>token που πρέπει να μείνει έξω από τα config σου</strong>. Για το μόνιμο, φιλτραρισμένο αρχείο δες το <a href="mikrotik-syslog-el.html">Logging &amp; Remote Syslog</a>· για γραφήματα και όρια στον χρόνο, το <a href="mikrotik-prometheus-el.html">MikroTik + Prometheus</a>.</p>
+  <div class="tags">
+    <span class="tag">MikroTik</span>
+    <span class="tag">Telegram</span>
+    <span class="tag">Ειδοποιησεις</span>
+    <span class="tag">Netwatch</span>
+    <span class="tag">RouterOS</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Οι ειδοποιήσεις πάνω στη συσκευή απαντούν σε μια στενή ερώτηση: <em>κάτι μόλις άλλαξε σε αυτόν τον router και κανείς δεν κοιτάζει το dashboard.</em> Ένα WAN που έπεσε στις 02:00, μια CPU κολλημένη στο 100%, μια θερμοκρασία που ανεβαίνει σε ζεστό ερμάριο. Γι' αυτό δεν χρειάζεσαι ολόκληρο σύστημα παρακολούθησης· το RouterOS μπορεί να μιλήσει μόνο του στο Telegram με ένα αίτημα HTTPS.</p>
+    <p>Είναι <strong>συμπλήρωμα</strong> ενός πραγματικού collector, όχι αντικατάσταση. Το Telegram είναι για τα λίγα γεγονότα που πρέπει να δει ένας άνθρωπος <em>τώρα</em>· το <a href="mikrotik-syslog-el.html">syslog</a> και τα <a href="mikrotik-prometheus-el.html">metrics</a> είναι για το πλήρες αρχείο και τις τάσεις. Σκέψου τον router ως εφεδρικό συναγερμό όταν δεν φτάνεις το μηχάνημα διαχείρισης, ή όταν δεν υπάρχει καθόλου.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li>Ένα Telegram bot από το <strong>@BotFather</strong>, που σου δίνει ένα <code>token</code>, και το αριθμητικό σου <code>chat_id</code> (γράψε στο bot και διάβασε το <code>getUpdates</code>)</li>
+      <li><code>fetch</code> και <code>scheduler</code> ενεργά στο <strong>device-mode</strong> (θέλει φυσική παρουσία, δες §2)</li>
+      <li><strong>Συγχρονισμένο ρολόι</strong>: ο έλεγχος πιστοποιητικού TLS αποτυγχάνει με λάθος ημερομηνία, οπότε πρώτα NTP</li>
+    </ul>
+  </div>
+
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 208" role="img" aria-label="Animated ροή: ένα γεγονός στο RouterOS (netwatch down ή έλεγχος CPU/θερμοκρασίας) καλεί τον αποστολέα tgSend, που κάνει POST με HTTPS στο Telegram Bot API, που παραδίδει το μήνυμα στο κινητό σου">
+      <style>
+        .tgbox{fill:var(--card);stroke:var(--rule);stroke-width:1.5;}
+        .tgsrc{fill:var(--card);stroke:var(--accent);stroke-width:1.5;}
+        .tgfn{fill:var(--card);stroke:var(--defender);stroke-width:1.5;}
+        .tglbl{fill:var(--mid);font-family:var(--font-disp),sans-serif;font-weight:700;font-size:13px;letter-spacing:.03em;}
+        .tgsub{fill:var(--body);font-family:var(--font-mono),monospace;font-size:9px;}
+        .tgarr{stroke:var(--accent);stroke-width:2;fill:none;opacity:.4;}
+        .tgcap{fill:var(--body);font-family:var(--font-body),sans-serif;font-size:9px;}
+        @keyframes tgrun{0%{offset-distance:0%;opacity:0;}6%{opacity:1;}94%{opacity:1;}100%{offset-distance:100%;opacity:0;}}
+        .tgpkt{fill:var(--accent);offset-path:path('M 150 104 L 300 104 L 450 104 L 600 104 L 690 104');animation:tgrun 3.4s ease-in-out infinite;}
+        @media (prefers-reduced-motion:reduce){
+          .tgpkt{animation:none;offset-distance:52%;opacity:1;}
+          .tgarr{opacity:.75;}
+        }
+      </style>
+      <defs><marker id="tgah" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--accent)"/></marker></defs>
+      <rect class="tgsrc" x="14" y="72" width="140" height="64" rx="6"/>
+      <text class="tglbl" x="84" y="98" text-anchor="middle">ΓΕΓΟΝΟΣ</text>
+      <text class="tgsub" x="84" y="114" text-anchor="middle">netwatch · έλεγχος</text>
+      <rect class="tgfn" x="246" y="78" width="116" height="52" rx="6"/>
+      <text class="tglbl" x="304" y="100" text-anchor="middle">$tgSend</text>
+      <text class="tgsub" x="304" y="116" text-anchor="middle">αποστολέας</text>
+      <rect class="tgbox" x="430" y="78" width="140" height="52" rx="6"/>
+      <text class="tglbl" x="500" y="100" text-anchor="middle">/tool fetch</text>
+      <text class="tgsub" x="500" y="116" text-anchor="middle">HTTPS POST</text>
+      <rect class="tgbox" x="602" y="72" width="144" height="64" rx="6"/>
+      <text class="tglbl" x="674" y="98" text-anchor="middle">TELEGRAM</text>
+      <text class="tgsub" x="674" y="114" text-anchor="middle">Bot API → κινητό</text>
+      <path class="tgarr" d="M156,104 L244,104" marker-end="url(#tgah)"/>
+      <path class="tgarr" d="M364,104 L428,104" marker-end="url(#tgah)"/>
+      <path class="tgarr" d="M572,104 L600,104" marker-end="url(#tgah)"/>
+      <text class="tgcap" x="500" y="150" text-anchor="middle">JSON body · chat_id + text</text>
+      <circle class="tgpkt" r="5.5"/>
+    </svg>
+  </div>
+
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολουθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Επίλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Γραψε τον Αποστολεα Μια Φορα</h2>
+  <p class="section-thesis"><em>Κράτα τον αποστολέα σε ένα script, το <code>tg-send</code>. Κάθε trigger τον κάνει τοπική συνάρτηση με <code>:parse</code> και τον καλεί με ένα κείμενο. Φτιάχνει το αίτημα προς το Bot API, προστατεύει τους ειδικούς χαρακτήρες και το στέλνει, οπότε όλα τα υδραυλικά του Telegram ζουν σε ένα σημείο.</em></p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — ενα script αποστολεας, που το κανει parse οποιος τον καλει</span>
+    <pre class="term"><span class="cmt"># Ο αποστολέας ζει σε script, όχι σε global: τα scripts του netwatch δεν βλέπουν</span>
+<span class="cmt"># ποτέ globals, και ένας scheduler με read,test παίρνει δικό του σύνολο (δοκιμασμένο, 7.24).</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/script/add name=tg-send source={</span>
+<span class="cmt">    # token και chat id σε αρχείο, ως "TOKEN CHATID" (δες §2)</span>
+<span class="out">    :local s [/file/get tg-secret.txt contents]</span>
+<span class="out">    :local p [:find $s " "]</span>
+<span class="out">    :if ([:typeof $p] = "nil") do={ :log warning "tgSend: bad tg-secret.txt"; :error "tg" }</span>
+<span class="out">    :local tok [:pick $s 0 $p]; :local chat [:pick $s ($p + 1) [:len $s]]</span>
+<span class="out">    :local m [:tostr $1]</span>
+<span class="cmt">    # JSON-escape στο μήνυμα: backslash, διπλά εισαγωγικά, αλλαγή γραμμής</span>
+<span class="out">    :local e ""</span>
+<span class="out">    :for i from=0 to=([:len $m] - 1) do={</span>
+<span class="out">      :local c [:pick $m $i]</span>
+<span class="out">      :if ($c = "\\") do={ :set e ($e . "\\\\") } else={</span>
+<span class="out">      :if ($c = "\"") do={ :set e ($e . "\\\"") } else={</span>
+<span class="out">      :if ($c = "\n") do={ :set e ($e . "\\n")  } else={ :set e ($e . $c) }}}</span>
+<span class="out">    }</span>
+<span class="out">    :local url ("https://api.telegram.org/bot" . $tok . "/sendMessage")</span>
+<span class="out">    :local body ("{\"chat_id\":\"" . $chat . "\",\"text\":\"" . $e . "\"}")</span>
+<span class="out">    :do {</span>
+<span class="out">      /tool/fetch http-method=post url=$url check-certificate=yes-without-crl \</span>
+<span class="out">        http-header-field="Content-Type: application/json" \</span>
+<span class="out">        http-data=$body output=none as-value</span>
+<span class="out">    } on-error={ :log warning "tgSend: fetch failed" }</span>
+<span class="out">  }</span>
+<span class="cmt"># Όποιος καλεί, από οπουδήποτε: parse τον κώδικα σε τοπική συνάρτηση, κάλεσέ την.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">:local tg [:parse [/system/script/get tg-send source]]; $tg "hello from edge"</span></pre>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">💡 Γιατι script με parse και οχι global συναρτηση, και γιατι POST</span>
+    <p>Το προφανές σχέδιο είναι ένα global <code>$tgSend</code> που το ορίζεις μία φορά από το τερματικό. Περνά τη δοκιμή στο τερματικό και μετά δεν στέλνει ποτέ: μέσα σε script του netwatch το global έχει τύπο <code>nothing</code>, το ίδιο και σε scheduler με <code>policy=read,test</code>, οπότε η κλήση δεν κάνει τίποτα και δεν γράφει τίποτα (δοκιμασμένο σε 7.24). Ο κώδικας ενός script διαβάζεται από παντού, οπότε το <code>:parse</code> δίνει σε όποιον καλεί δικό του αντίγραφο, και δεν χρειάζεται να ξαναορίσεις τίποτα μετά από επανεκκίνηση. Και προτίμησε <strong>POST με σώμα JSON</strong> αντί για GET με query string: το μήνυμα ταξιδεύει στο σώμα, οπότε προστατεύεις τρεις χαρακτήρες για JSON αντί να κάνεις URL-encoding σε κάθε κενό και σύμβολο. Ο μικρός βρόχος <code>:for</code> παραπάνω είναι όλο το escaping.</p>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Τα Τρια Πραγματα που το Χαλανε Σιωπηλα</h2>
+  <p class="section-thesis"><em>Κανένα δεν δίνει καθαρό σφάλμα. Το fetch απλώς αποτυγχάνει, ή δεν τρέχει ποτέ. Τακτοποίησε και τα τρία πριν δέσεις οποιοδήποτε trigger.</em></p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — device-mode, ρολοι, και το μυστικο</span>
+    <pre class="term"><span class="cmt"># (1) DEVICE-MODE: fetch + scheduler είναι κλειστά από προεπιλογή στο RouterOS 7.13+.</span>
+<span class="cmt">#     Βγάζει μήνυμα που θέλει να κόψεις το ρεύμα ή να πατήσεις το κουμπί reset</span>
+<span class="cmt">#     πάνω στη συσκευή: είναι σχεδιασμένο έτσι, για να μην το ανάψει κανείς από μακριά.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/device-mode/update fetch=yes scheduler=yes</span>
+
+<span class="cmt"># (2) ΡΟΛΟΙ: ο έλεγχος TLS αποτυγχάνει με λάθος ημερομηνία. NTP με IP, για να μην</span>
+<span class="cmt">#     εξαρτάται από DNS. Επιβεβαίωσε status: synchronized πριν δοκιμάσεις το fetch.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/ntp/client/set enabled=yes servers=10.0.0.1</span>
+
+<span class="cmt"># (3) ΜΥΣΤΙΚΟ: token και chat id σε αρχείο, μία γραμμή, με κενό ανάμεσα.</span>
+<span class="cmt">#     Τα αρχεία δεν μπαίνουν στο /export, οπότε το token μένει έξω από τα backups του config.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/file/add name=tg-secret.txt contents="123456:AA...bot-token... 111111111"</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Το RouterOS Ερχεται Χωρις Root CA</span>
+    <p>Από το κουτί δεν υπάρχει λίστα έμπιστων CA, οπότε ένα <code>/tool/fetch</code> με HTTPS προς το <code>api.telegram.org</code> αποτυγχάνει στον έλεγχο πιστοποιητικού και η ειδοποίησή σου σιωπηλά δεν φεύγει ποτέ. Δύο τίμιες επιλογές: <strong>βάλε την αλυσίδα CA</strong> (<code>/certificate import</code>) και κράτα <code>check-certificate=yes-without-crl</code>, που είναι το σωστό για κάθε παραγωγή, ή βάλε <code>check-certificate=no</code>, που δουλεύει αμέσως αλλά στέλνει το token του bot σε server που δεν επαλήθευσες ποτέ. Μην παραδώσεις <code>no</code> σε πελάτη· είναι συντόμευση για lab. Σε κάθε περίπτωση, ένα λάθος ρολόι ακυρώνει ακόμα και σωστό πιστοποιητικό, οπότε διόρθωσε πρώτα το NTP.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Trigger 1: WAN Up/Down με Netwatch</h2>
+  <p class="section-thesis"><em>Το Netwatch κάνει ping σε έναν host και τρέχει script σε κάθε αλλαγή κατάστασης, όχι σε κάθε έλεγχο. Αυτό ακριβώς θέλεις: ένα μήνυμα όταν πέσει η γραμμή, ένα όταν γυρίσει.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — ειδοποιησε μονο στην αλλαγη</span>
+    <pre class="term"><span class="cmt"># host = τι σημαίνει για σένα «το WAN είναι πάνω». Το 1.1.1.1 ελέγχει αν όντως βγαίνεις·</span>
+<span class="cmt"># το gateway του παρόχου ελέγχει μόνο τη ζεύξη. Τα up/down scripts καλούν τον αποστολέα.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/tool/netwatch/add name=wan-tg host=1.1.1.1 type=simple \</span>
+<span class="pc"></span> <span class="out">  interval=10s timeout=2s \</span>
+<span class="pc"></span> <span class="out">  up-script=":local tg [:parse [/system/script/get tg-send source]]; \</span>
+<span class="pc"></span> <span class="out">    \$tg \"WAN UP - 1.1.1.1 reachable\"" \</span>
+<span class="pc"></span> <span class="out">  down-script=":local tg [:parse [/system/script/get tg-send source]]; \</span>
+<span class="pc"></span> <span class="out">    \$tg \"WAN DOWN - 1.1.1.1 unreachable\""</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-telegram-alerts/ui-netwatch.webp" type="image/webp"><img src="assets/mikrotik-telegram-alerts/ui-netwatch.png" alt="WinBox, Tools Netwatch: host 1.1.1.1, type simple, status up· η καρτέλα Down του παραθύρου Netwatch Host κρατά το script που κάνει parse το tg-send και το καλεί με WAN DOWN - 1.1.1.1 unreachable." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>Tools → <strong>Netwatch</strong> → wan-tg, καρτέλα <em>Down</em>: το down-script είναι οι δύο εντολές, κάνε parse το <code>tg-send</code> σε local και κάλεσέ το. Η καρτέλα <em>Up</em> έχει την ίδια γραμμή με το κείμενο WAN UP.</figcaption>
+  </figure>
+
+  <p class="wb-only">Στο lab αυτό το script έστειλε το μήνυμά του όταν έπεσε ο host. Η ίδια εγγραφή που καλούσε ένα global <code>$tgSend</code> δεν έστειλε τίποτα.</p>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Προσεχε το Internet, Οχι το Δικο σου Gateway</span>
+    <p>Αν στρέψεις το <code>host</code> στο επόμενο gateway, πιάνεις ένα νεκρό καλώδιο αλλά χάνεις την πολύ συχνότερη βλάβη: η ζεύξη είναι πάνω και το internet έχει φύγει (βλάβη στον πάροχο, PPPoE κάτω, μαύρη τρύπα στο CGNAT). Κάνε ping σε κάτι πέρα από τον πάροχό σου, έναν δημόσιο resolver, ώστε να ειδοποιείσαι για το αν <em>βγαίνεις έξω</em>. Σε dual-WAN, βάλε <code>src-address</code> για να καρφώσεις τον έλεγχο στη γραμμή που θέλεις να δοκιμάσεις, ώστε μια υγιής εφεδρική να μην κρύβει μια νεκρή κύρια.</p>
+  </div>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Trigger 2: CPU &amp; Θερμοκρασια με Περιοδικο Ελεγχο</h2>
+  <p class="section-thesis"><em>Δεν υπάρχει γεγονός «η CPU φορτώθηκε», οπότε ρωτάς με scheduler. Αυτό που το κάνει χρήσιμο είναι η υστέρηση: μία ειδοποίηση όταν ανέβει, μία όταν συνέλθει, ποτέ ένα μήνυμα σε κάθε έλεγχο.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — περασμα οριου με σημαια ανα μετρηση</span>
+    <pre class="term"><span class="cmt"># Ένα script που τρέχει ο scheduler κάθε λεπτό. Η σημαία κάνει το επίπεδο αλλαγή.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/script/add name=tg-health dont-require-permissions=yes \</span>
+<span class="pc"></span> <span class="out">  policy=read,test source={</span>
+<span class="out">    :local tgSend [:parse [/system/script/get tg-send source]]</span>
+<span class="out">    :global tgCpuHot; :global tgTempHot</span>
+<span class="out">    :local cpu [/system/resource/get cpu-load]</span>
+<span class="out">    :if ($cpu &gt; 90) do={</span>
+<span class="out">      :if ($tgCpuHot != true) do={</span>
+<span class="out">        $tgSend ("CPU HIGH - " . $cpu . "%"); :set tgCpuHot true }</span>
+<span class="out">    } else={</span>
+<span class="out">      :if ($cpu &lt; 70 and $tgCpuHot = true) do={</span>
+<span class="out">        $tgSend ("CPU recovered - " . $cpu . "%"); :set tgCpuHot false }</span>
+<span class="out">    }</span>
+<span class="cmt">    # Θερμοκρασία μόνο αν η πλακέτα έχει αισθητήρα (πολλά μικρά hAP δεν έχουν).</span>
+<span class="out">    :if ([:len [/system/health/find where name=temperature]] &gt; 0) do={</span>
+<span class="out">      :local t [/system/health/get [find where name=temperature] value]</span>
+<span class="out">      :if ($t &gt; 70 and $tgTempHot != true) do={</span>
+<span class="out">        $tgSend ("TEMP HIGH - " . $t . "C"); :set tgTempHot true }</span>
+<span class="out">      :if ($t &lt; 60) do={ :set tgTempHot false }</span>
+<span class="out">    }</span>
+<span class="out">  }</span>
+<span class="cmt"># τα write+policy στον scheduler κρατούν τις σημαίες ανάμεσα στις εκτελέσεις· χωρίς αυτά</span>
+<span class="cmt"># κάθε εκτέλεση ξεκινά με άδεια globals και μια φορτωμένη CPU ειδοποιεί κάθε λεπτό.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/scheduler/add name=tg-health interval=1m \</span>
+<span class="pc"></span> <span class="out">  on-event="/system/script/run tg-health" policy=read,write,policy,test</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-telegram-alerts/ui-scripts.webp" type="image/webp"><img src="assets/mikrotik-telegram-alerts/ui-scripts.png" alt="WinBox, System Scripts: tg-health owner admin, run count 3· tg-send owner admin, run count 0." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>System → <strong>Scripts</strong> μετά από λίγα λεπτά scheduler: το <em>tg-health</em> έτρεξε τρεις φορές, και το <em>tg-send</em> δείχνει <strong>0</strong>. Δεν εκτελείται ποτέ, γίνεται μόνο parse, και γι' αυτό δουλεύει από παντού.</figcaption>
+  </figure>
+
+  <p class="wb-only">Η καρτέλα <em>Environment</em> δείχνει τα ζωντανά globals: οι δύο σημαίες φαίνονται εκεί, ο αποστολέας ποτέ.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Ενα Σκετο Οριο σε Πλημμυριζει στο Συνορο</span>
+    <p>Χωρίς τη σημαία, μια CPU που παίζει στο 89–91% στέλνει ειδοποίηση σε κάθε έλεγχο καθώς περνά τη γραμμή πέρα δώθε. Η λύση είναι <strong>δύο όρια</strong>: στείλε στο <code>&gt; 90</code>, και ξαναοπλίσου μόνο όταν πέσει κάτω από <code>70</code>. Αυτό το κενό είναι η ζώνη υστέρησης, η ίδια ιδέα με τη νεκρή ζώνη ενός θερμοστάτη. Γι' αυτό και η θερμοκρασία έχει δική της σημαία (<code>tgTempHot</code>, που ξαναοπλίζεται κάτω από 60 °C) και όχι κοινή: φορτωμένη CPU και ζεστή πλακέτα είναι διαφορετικοί συναγερμοί. Οι σημαίες είναι globals, οπότε ο scheduler θέλει <code>write</code> και <code>policy</code>· με <code>read,test</code> κάθε εκτέλεση ξεκινά άδεια και η αλλαγή χάνεται. Και προστάτεψε το διάβασμα της θερμοκρασίας με <code>find where name=temperature</code>: ένα <code>get</code> σε πλακέτα χωρίς αισθητήρα βγάζει σφάλμα και σκοτώνει όλο το script.</p>
+  </div>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Επαληθευσε <span class="safe-badge">Ασφαλες να το Τρεξεις</span></h2>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — αποδειξε καθε στρωμα πριν το εμπιστευτεις</span>
+    <pre class="term"><span class="cmt"># 1. Ο ίδιος ο αποστολέας: πρέπει να πάρεις αμέσως μήνυμα στο Telegram.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">:local tg [:parse [/system/script/get tg-send source]]; $tg "test alert from edge"</span>
+
+<span class="cmt"># 2. Device-mode όντως ενεργό (fetch: yes, scheduler: yes).</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/device-mode/print</span>
+
+<span class="cmt"># 3. Χαμήλωσε ένα όριο για να δεις ότι στέλνει το trigger, μετά γύρνα το πίσω.</span>
+<span class="cmt"># προσωρινά 90→1 όσο δοκιμάζεις</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/system/script/run tg-health</span>
+
+<span class="cmt"># 4. Ψάξε αποτυχίες: ένα fetch που απέτυχε γράφει log, δεν φωνάζει.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/log/print where message~"tgSend"</span></pre>
+  </div>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Γράψε τον αποστολέα μία φορά</strong> ως script, και κάθε trigger ας τον κάνει <code>:parse</code>. Μια global συνάρτηση δείχνει ίδια στο τερματικό αλλά είναι αόρατη στο netwatch και σε scheduler με <code>read,test</code>, οπότε οι ειδοποιήσεις δεν φεύγουν ποτέ.</li>
+      <li><strong>POST με σώμα JSON</strong>, όχι GET με query string: προστατεύεις τρεις χαρακτήρες αντί να κάνεις URL-encoding σε όλο το μήνυμα.</li>
+      <li><strong>Το device-mode κλειδώνει <code>fetch</code> και <code>scheduler</code></strong> στο RouterOS 7.13+· για να ανάψουν θέλουν φυσική διακοπή ρεύματος. Δεν στήνεται ολόκληρο μόνο με SSH.</li>
+      <li><strong>Το RouterOS δεν εμπιστεύεται καμία CA από προεπιλογή</strong> και ένα λάθος ρολόι χαλάει το TLS: βάλε τη CA και συγχρόνισε NTP, ή δέξου σύνδεση χωρίς έλεγχο μόνο σε lab.</li>
+      <li><strong>Ειδοποίησε στην αλλαγή, όχι στο επίπεδο</strong>: το netwatch το κάνει ήδη· για CPU/θερμοκρασία βάλε σημαία υστέρησης ώστε μια τιμή που παίζει στο όριο να μη σε πλημμυρίζει.</li>
+      <li><strong>Κράτα το token του bot έξω από τα config σου</strong>: διάβασέ το από αρχείο στον router· τα αρχεία δεν μπαίνουν στο <code>/export</code>.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Routers που σου λενε οταν κατι παει στραβα;</h3>
+    <p>Ένα WAN που έπεσε ή μια γραμμή που πεθαίνει δεν πρέπει να περιμένει να το προσέξει κάποιος. Στήνω RouterOS που ειδοποιούν για όσα μετράνε (uplink, φορτίο, αλλαγή config, logins) στο Telegram, με σωστό logging και metrics από πίσω, ώστε οι μικρές εγκαταστάσεις να παρακολουθούνται χωρίς NOC. Ας στήσουμε και τη δική σου.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Cisco IOS: DNS — Resolver, Cache &amp; Υπηρεσίες Ονομάτων — S. Markakis</title>
+<meta name="description" content="Πώς κάνει DNS ένας Cisco router: ρύθμιση name-server, το κόλλημα του domain-lookup που τη φέρνει σε όλους, static ονόματα, το IOS ως μικρός caching DNS server, και πώς καρφώνεις το source interface ώστε τα ερωτήματα να συμπεριφέρονται σωστά.">
+<meta property="og:title" content="Cisco IOS: DNS — Resolver, Cache &amp; Υπηρεσίες Ονομάτων — S. Markakis">
+<meta property="og:description" content="Πώς κάνει DNS ένας Cisco router: ρύθμιση name-server, το κόλλημα του domain-lookup που τη φέρνει σε όλους, static ονόματα, το IOS ως μικρός caching DNS server, και πώς καρφώνεις το source interface ώστε τα ερωτήματα να συμπεριφέρονται σωστά.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/cisco-dns-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/cisco-dns.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/cisco-dns.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/cisco-dns-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/cisco-dns.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/cisco-dns-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/cisco-dns.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"\203A";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Cisco IOS: DNS — Resolver, Cache & Υπηρεσίες Ονομάτων",
+  "description": "Πώς κάνει DNS ένας Cisco router: ρύθμιση name-server, το κόλλημα του domain-lookup που τη φέρνει σε όλους, static ονόματα, το IOS ως μικρός caching DNS server, και πώς καρφώνεις το source interface ώστε τα ερωτήματα να συμπεριφέρονται σωστά.",
+  "datePublished": "2026-10-05",
+  "dateModified": "2026-10-05",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/cisco-dns-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/cisco-dns.png",
+  "keywords": [
+    "cisco",
+    "fundamentals"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#cisco-dns"
+  },
+  "timeRequired": "PT6M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="cisco-dns.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span>Cisco / IOS</span> &nbsp;·&nbsp; Βασικα &nbsp;·&nbsp; Οκτωβριος 2026</p>
+  <h1 class="post-title">Cisco IOS<br>DNS &amp; Ονοματα</h1>
+  <p class="post-subtitle">Ένας Cisco router έχει μετρημένες δυνατότητες στο DNS: είναι <strong>resolver</strong> για τη δική του κίνηση διαχείρισης, ένα μέρος για λίγα <strong>static ονόματα</strong> και, αν του το ζητήσεις, ένας μικρός <strong>caching server</strong> για ένα υποκατάστημα. Αν ξέρεις ακριβώς μέχρι πού φτάνει (και τη μία ρύθμιση που παγώνει το CLI για 30 δευτερόλεπτα), το DNS μένει έξω από το troubleshooting σου. Το αντίστοιχο σε MikroTik, με DoH και firewall βάσει FQDN, είναι το <a href="mikrotik-dns-el.html">MikroTik: DNS, DoH &amp; φίλτρα FQDN</a>.</p>
+  <div class="tags">
+    <span class="tag">Cisco IOS</span>
+    <span class="tag">DNS</span>
+    <span class="tag">Resolver</span>
+    <span class="tag">Caching</span>
+    <span class="tag">Βασικα</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Το DNS στο IOS χωρίζεται καθαρά στα δύο. Τις περισσότερες φορές ο router είναι <strong>client</strong>: αναλύει το <code>ntp.example.com</code>, το όνομα ενός TACACS server, ή αυτό που έγραψες στο CLI. Πού και πού τον κάνεις <strong>server</strong>: static εγγραφές <code>ip host</code>, ή έναν ελαφρύ caching resolver για μια μικρή εγκατάσταση χωρίς δικό της DNS.</p>
+    <p>Ας το πούμε τίμια: ο router δεν είναι DNS server. Το <code>ip dns server</code> είναι εντάξει για λίγους hosts σε ένα υποκατάστημα· ό,τι πιο σοβαρό ανήκει σε BIND, Unbound, Pi-hole ή AD DNS. Αυτό το post καλύπτει τον resolver που χρησιμοποιείς πάντα, τις static εγγραφές που θα χρειαστείς στ' αλήθεια, τον caching server εκεί που έχει νόημα, και τη συμπεριφορά του <code>ip domain lookup</code> που έχει κάνει όλους μας να κοιτάμε 30 δευτερόλεπτα ένα παγωμένο τερματικό.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li>Ένας IOS router/switch που φτάνει έναν upstream resolver</li>
+      <li>Σωστό ρολόι, ιδανικά από <a href="cisco-observability-el.html">NTP</a>, ώστε τα logs να έχουν πραγματική ώρα</li>
+      <li>Βασική εξοικείωση με <a href="cisco-dhcp-nat-el.html">DHCP/NAT</a> (το DHCP δίνει στους clients τον DNS server τους)</li>
+    </ul>
+  </div>
+
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 180" role="img" aria-label="Animated διαδρομή ερωτήματος DNS: το ερώτημα πάει από τον client στην cache του router, δεν βρίσκεται, συνεχίζει στον upstream resolver και η απάντηση γυρνά">
+      <style>
+        .dbox{fill:var(--card);stroke:var(--rule);stroke-width:1.5;}
+        .dlbl{fill:var(--mid);font-family:var(--font-disp),sans-serif;font-weight:700;font-size:15px;letter-spacing:.04em;}
+        .dsub{fill:var(--body);font-family:var(--font-mono),monospace;font-size:10.5px;}
+        .darr{stroke:var(--accent);stroke-width:2;fill:none;opacity:.45;}
+        .dcap{fill:var(--body);font-family:var(--font-body),sans-serif;font-size:10.5px;}
+        .dhit{fill:var(--accent);font-family:var(--font-disp),sans-serif;font-weight:700;font-size:11px;}
+        .pkt{fill:var(--accent);}
+        .cache-ring{fill:none;stroke:var(--accent);stroke-width:2;transform-origin:380px 88px;}
+        @keyframes qflow{
+          0%{transform:translate(176px,88px);opacity:0;}
+          5%{opacity:1;}
+          24%{transform:translate(303px,88px);opacity:1;}
+          34%{transform:translate(303px,88px);opacity:1;}
+          55%{transform:translate(586px,88px);opacity:1;}
+          65%{transform:translate(586px,88px);opacity:1;}
+          86%{transform:translate(303px,88px);opacity:1;}
+          97%{transform:translate(176px,88px);opacity:1;}
+          100%{transform:translate(176px,88px);opacity:0;}
+        }
+        @keyframes cachePulse{
+          0%,24%{opacity:0;transform:scale(.4);}
+          30%{opacity:.8;transform:scale(1);}
+          40%{opacity:0;transform:scale(1.5);}
+          100%{opacity:0;transform:scale(1.5);}
+        }
+        .pkt{animation:qflow 5s ease-in-out infinite;}
+        .cache-ring{animation:cachePulse 5s ease-in-out infinite;}
+        @media (prefers-reduced-motion:reduce){
+          .pkt{animation:none;transform:translate(303px,88px);opacity:1;}
+          .cache-ring{animation:none;opacity:.6;}
+          .darr{opacity:.8;}
+        }
+      </style>
+      <defs><marker id="ah" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--accent)"/></marker></defs>
+      <rect class="dbox" x="24" y="56" width="150" height="64" rx="6"/>
+      <text class="dlbl" x="99" y="86" text-anchor="middle">CLIENT</text>
+      <text class="dsub" x="99" y="104" text-anchor="middle">ζητά ένα όνομα</text>
+      <rect class="dbox" x="305" y="44" width="150" height="88" rx="6"/>
+      <text class="dlbl" x="380" y="78" text-anchor="middle">IOS ROUTER</text>
+      <text class="dsub" x="380" y="96" text-anchor="middle">ip dns server</text>
+      <text class="dsub" x="380" y="110" text-anchor="middle">cache + ip host</text>
+      <rect class="dbox" x="586" y="56" width="150" height="64" rx="6"/>
+      <text class="dlbl" x="661" y="86" text-anchor="middle">UPSTREAM</text>
+      <text class="dsub" x="661" y="104" text-anchor="middle">8.8.8.8 / ISP</text>
+      <path class="darr" d="M176,88 L303,88" marker-end="url(#ah)"/>
+      <path class="darr" d="M457,100 L584,100" marker-end="url(#ah)"/>
+      <path class="darr" d="M584,76 L459,76" marker-end="url(#ah)"/>
+      <text class="dcap" x="240" y="78" text-anchor="middle">ερώτημα</text>
+      <text class="dhit" x="380" y="30" text-anchor="middle">στην cache → απάντηση, χωρίς upstream</text>
+      <text class="dcap" x="521" y="118" text-anchor="middle">όχι στην cache: recursion</text>
+      <text class="dcap" x="521" y="68" text-anchor="middle">απάντηση</text>
+      <circle class="cache-ring" cx="380" cy="88" r="10"/>
+      <circle class="pkt" r="6"/>
+    </svg>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Ο Resolver, και το Κολλημα που Παθαινουν Ολοι</h2>
+  <p class="section-thesis"><em>Από προεπιλογή το IOS προσπαθεί να αναλύσει ως hostname κάθε λέξη που δεν αναγνωρίζει, με broadcast. Αυτό είναι το bug του παγωμένου τερματικού. Διόρθωσε μαζί τον resolver και τη συμπεριφορά του CLI.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">IOS — σωστη ρυθμιση resolver</span>
+    <pre class="term"><span class="cmt"># Δείξε στον router πραγματικούς resolvers και δώσε του default domain.</span>
+<span class="pc">R1(config)#</span> <span class="out">ip name-server 1.1.1.1 9.9.9.9</span>
+<span class="pc">R1(config)#</span> <span class="out">ip domain name lab.lan</span>        <span class="cmt"># προστίθεται σε ονόματα χωρίς domain</span>
+<span class="pc">R1(config)#</span> <span class="out">ip domain lookup</span>              <span class="cmt"># ενεργοποίηση ανάλυσης (είναι το default)</span>
+
+<span class="cmt"># Κάρφωσε τα ερωτήματα σε σταθερή πηγή ώστε ACLs/logs να βλέπουν ένα IP</span>
+<span class="cmt"># (ίδια πειθαρχία με το source-interface σε AAA/syslog).</span>
+<span class="pc">R1(config)#</span> <span class="out">ip domain lookup source-interface Loopback0</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Γιατι το CLI Παγωνει για 30 Δευτερολεπτα</span>
+    <p>Γράψε μια εντολή λάθος (π.χ. <code>sh ip rote</code>) και το IOS αποφασίζει ότι η άγνωστη λέξη είναι hostname. Χωρίς name-server στέλνει <strong>broadcast</strong> για να το βρει, και το CLI μπλοκάρει μέχρι να λήξει η προσπάθεια: το κλασικό «δεν μπορώ να γράψω τίποτα». Δύο θεραπείες: σε μηχανήματα που δεν χρειάζονται DNS, <code>no ip domain lookup</code>· σε όσα το χρειάζονται, <code>transport preferred none</code> κάτω από <code>line con 0</code> και <code>line vty 0 15</code>, ώστε μια λάθος εντολή να μη θεωρείται προορισμός telnet. Αν έχεις ήδη κολλήσει, το <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>6</kbd> το διακόπτει.</p>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Static Ονοματα</h2>
+  <p class="section-thesis"><em>Λίγα ονόματα για τα οποία δεν θέλεις να εξαρτάσαι από DNS: ο syslog server, ο NTP master, ένας jump host. Το <code>ip host</code> είναι το /etc/hosts του router και κερδίζει πάντα τον resolver.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">IOS — static εγγραφες A / AAAA</span>
+    <pre class="term"><span class="pc">R1(config)#</span> <span class="out">ip host syslog.lab.lan 10.0.0.5</span>
+<span class="pc">R1(config)#</span> <span class="out">ip host ntp.lab.lan 10.0.0.1</span>
+<span class="pc">R1(config)#</span> <span class="out">ip host v6host.lab.lan 2001:db8:10::5</span>   <span class="cmt"># AAAA</span>
+
+<span class="cmt"># Τώρα μπορείς να γράφεις ονόματα στο config, και αντέχουν σε βλάβη του DNS.</span>
+<span class="pc">R1(config)#</span> <span class="out">logging host syslog.lab.lan</span>
+<span class="pc">R1(config)#</span> <span class="out">ntp server ntp.lab.lan</span></pre>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Static Εγγραφες για Ο,τι Κρατα Βαρος</span>
+    <p>Ό,τι χρειάζεται ο router για να <em>λειτουργήσει</em> (ο collector των logs, η πηγή NTP, ο AAA server) πρέπει να αναλύεται ακόμα κι όταν το DNS είναι κάτω, γιατί σε αυτά ακριβώς ακουμπάς σε μια βλάβη. Κάρφωσέ τα με <code>ip host</code>. Για όλα τα άλλα κράτα τη δυναμική ανάλυση.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Το IOS ως Μικρος Caching DNS Server</h2>
+  <p class="section-thesis"><em>Σε υποκατάστημα χωρίς DNS server, ο router μπορεί να απαντά κατευθείαν στους clients: δίνει τις static εγγραφές του, κρατά απαντήσεις στην cache και προωθεί τα υπόλοιπα upstream. Κράτα μικρές προσδοκίες.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">IOS — caching name server για υποκαταστημα</span>
+    <pre class="term"><span class="cmt"># Κάνε τον router DNS server. Απαντά στις εγγραφές 'ip host',</span>
+<span class="cmt"># κρατά στην cache ό,τι ανέλυσε, και προωθεί τα υπόλοιπα στους name-servers.</span>
+<span class="pc">R1(config)#</span> <span class="out">ip dns server</span>
+<span class="pc">R1(config)#</span> <span class="out">ip name-server 1.1.1.1 9.9.9.9</span>   <span class="cmt"># upstream για ό,τι δεν είναι στην cache</span>
+
+<span class="cmt"># Δώσε στους clients, μέσω DHCP, το LAN IP αυτού του router ως DNS server.</span>
+<span class="pc">R1(config)#</span> <span class="out">ip dhcp pool LAN</span>
+<span class="pc">R1(dhcp-config)#</span> <span class="out">network 10.10.10.0 255.255.255.0</span>
+<span class="pc">R1(dhcp-config)#</span> <span class="out">dns-server 10.10.10.1</span>          <span class="cmt"># = αυτός ο router</span>
+<span class="pc">R1(dhcp-config)#</span> <span class="out">domain-name lab.lan</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Μην τον Κανεις Open Resolver</span>
+    <p>Αν ο router έχει δημόσιο interface και το <code>ip dns server</code> είναι ενεργό, θα απαντά πρόθυμα σε recursive ερωτήματα από όλο το internet: γίνεσαι δωρεάν ενισχυτής για DNS reflection DDoS και διαρρέεις εσωτερικά ονόματα. Περιόρισε το UDP/TCP 53 σε εσωτερικές πηγές με ACL στο WAN interface, όπως θα κλείδωνες και τον <a href="mikrotik-dns-el.html">resolver του MikroTik</a>. Ο router ενός υποκαταστήματος απαντά στους <em>δικούς του</em> clients και σε κανέναν άλλον.</p>
+  </div>
+  <div class="term-wrap">
+    <span class="term-label">IOS — θυρα 53 μονο απο μεσα</span>
+    <pre class="term"><span class="pc">R1(config)#</span> <span class="out">ip access-list extended WAN-IN</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">deny udp any any eq domain</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">deny tcp any any eq domain</span>
+<span class="pc">R1(config-ext-nacl)#</span> <span class="out">permit ip any any</span>       <span class="cmt"># (η υπόλοιπη πολιτική της άκρης)</span>
+<span class="pc">R1(config)#</span> <span class="out">interface Gi0/0</span>
+<span class="pc">R1(config-if)#</span> <span class="out">ip access-group WAN-IN in</span></pre>
+  </div>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Επαληθευση &amp; Troubleshooting <span class="safe-badge">Ασφαλες να το Τρεξεις</span></h2>
+  <p class="section-thesis"><em>Απόδειξε ότι η ανάλυση δουλεύει, διάβασε την cache, και δες ένα ερώτημα ζωντανά. Όλα μόνο για ανάγνωση.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">IOS — επιβεβαιωσε την αναλυση ονοματων απο ακρη σε ακρη</span>
+    <pre class="term"><span class="pc">R1#</span> <span class="out">show hosts</span>                     <span class="cmt"># static + cached εγγραφές, TTL</span>
+<span class="pc">R1#</span> <span class="out">show ip dns view</span>               <span class="cmt"># κατάσταση server/forwarder</span>
+<span class="pc">R1#</span> <span class="out">ping ntp.lab.lan</span>               <span class="cmt"># αναλύει, μετά κάνει ping</span>
+<span class="pc">R1#</span> <span class="out">show hosts summary</span>
+<span class="pc">R1#</span> <span class="out">debug domain</span>                   <span class="cmt"># μόνο σε lab: δες τα ερωτήματα ζωντανά</span>
+<span class="pc">R1#</span> <span class="out">clear host *</span>                   <span class="cmt"># άδειασε την cache όταν δοκιμάζεις</span></pre>
+  </div>
+  <table class="cheat">
+    <thead><tr><th>Συμπτωμα</th><th>Πιθανη αιτια</th></tr></thead>
+    <tbody>
+      <tr><td>Το CLI παγώνει σε τυπογραφικό λάθος</td><td><code>ip domain lookup</code> ενεργό + κανένας name-server → διόρθωσέ το όπως στο §01</td></tr>
+      <tr><td>Τα ονόματα αναλύονται από τον router, όχι από τους clients</td><td>Το <code>dns-server</code> του DHCP δείχνει σε λάθος IP, ή το <code>ip dns server</code> είναι κλειστό</td></tr>
+      <tr><td>Η ανάλυση δουλεύει και μετά σταματά</td><td>Δεν φτάνεις το upstream και η cache έληξε: έλεγξε αν φτάνεις τον <code>ip name-server</code></td></tr>
+      <tr><td>Διαρροή εσωτερικών ονομάτων / αναφορές για κατάχρηση</td><td>Open resolver: ACL στη θύρα 53 προς τα μέσα (§03)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Βάζε πάντα <code>ip name-server</code></strong>, και είτε κλείσε το <code>ip domain lookup</code> είτε όρισε <code>transport preferred none</code>, ώστε ένα τυπογραφικό λάθος να μην παγώνει το CLI.</li>
+      <li><strong>Κάρφωσε το <code>ip domain lookup source-interface</code></strong> σε ένα loopback, με την ίδια πειθαρχία όπως σε AAA/syslog/NTP.</li>
+      <li><strong>Static εγγραφές <code>ip host</code></strong> για ό,τι χρειάζεται ο router (logging, NTP, AAA), ώστε να αντέχουν σε βλάβη του DNS.</li>
+      <li><strong>Το <code>ip dns server</code> είναι ευκολία για υποκατάστημα, όχι DNS server</strong>: εντάξει για λίγους hosts, ποτέ αντικατάσταση ενός πραγματικού resolver.</li>
+      <li><strong>Μην τον τρέχεις ποτέ ως open resolver</strong>: ACL στο UDP/TCP 53 ώστε σε κάθε δημόσιο interface να περνούν μόνο εσωτερικές πηγές.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Αναλυση ονοματων που δεν καταρρεει;</h3>
+    <p>Το DNS είναι η αθόρυβη εξάρτηση πίσω από logging, VPN και authentication: όταν σπάει, όλα μοιάζουν σπασμένα. Σχεδιάζω resolvers και caching για εγκαταστάσεις Cisco και MikroTik, με τους τρόπους αποτυχίας λυμένους από πριν. Ας κάνουμε το δικό σου βαρετό.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

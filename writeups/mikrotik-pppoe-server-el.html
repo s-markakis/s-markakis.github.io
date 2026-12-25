@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="el" data-view="terminal">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>MikroTik: Στήνοντας PPPoE Server — S. Markakis</title>
+<meta name="description" content="Κάνε ένα RouterOS access concentrator PPPoE για ξενοδοχείο ή μικρό πάροχο: login ανά συνδρομητή, όρια ταχύτητας ανά πακέτο, authentication και accounting με RADIUS, και οι λεπτομέρειες MTU/MSS που αποφασίζουν αν θα δουλέψει στ' αλήθεια.">
+<meta property="og:title" content="MikroTik: Στήνοντας PPPoE Server — S. Markakis">
+<meta property="og:description" content="Κάνε ένα RouterOS access concentrator PPPoE για ξενοδοχείο ή μικρό πάροχο: login ανά συνδρομητή, όρια ταχύτητας ανά πακέτο, authentication και accounting με RADIUS, και οι λεπτομέρειες MTU/MSS που αποφασίζουν αν θα δουλέψει στ' αλήθεια.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/mikrotik-pppoe-server-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-pppoe-server.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-pppoe-server.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/mikrotik-pppoe-server-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/mikrotik-pppoe-server.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/mikrotik-pppoe-server-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/mikrotik-pppoe-server.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"\203A";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
+</style>
+<script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MikroTik: Στήνοντας PPPoE Server",
+  "description": "Κάνε ένα RouterOS access concentrator PPPoE για ξενοδοχείο ή μικρό πάροχο: login ανά συνδρομητή, όρια ταχύτητας ανά πακέτο, authentication και accounting με RADIUS, και οι λεπτομέρειες MTU/MSS που αποφασίζουν αν θα δουλέψει στ' αλήθεια.",
+  "datePublished": "2026-09-23",
+  "dateModified": "2026-09-23",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/mikrotik-pppoe-server-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/mikrotik-pppoe-server.png",
+  "keywords": [
+    "mikrotik",
+    "routing"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#mikrotik-pppoe-server"
+  },
+  "timeRequired": "PT5M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="mikrotik-pppoe-server.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span>MikroTik / RouterOS</span> &nbsp;·&nbsp; Routing &nbsp;·&nbsp; Σεπτεμβριος 2026</p>
+  <h1 class="post-title">MikroTik<br>PPPoE Server</h1>
+  <p class="post-subtitle">Όταν κάθε δωμάτιο, ενοικιαστής ή συνδρομητής χρειάζεται <em>δικό του</em> login, πακέτο ταχύτητας και ιστορικό χρήσης, το DHCP δεν φτάνει. Ένας <strong>PPPoE server</strong> κάνει το RouterOS access concentrator: κάθε client ανοίγει μια συνεδρία, κάνει authentication και παίρνει διεύθυνση, DNS και όριο ταχύτητας από ένα profile, τοπικά ή από RADIUS. Το αντίστοιχο σε Cisco είναι το <a href="cisco-pppoe-el.html">PPPoE client &amp; server στο IOS</a>.</p>
+  <div class="tags">
+    <span class="tag">MikroTik</span>
+    <span class="tag">RouterOS</span>
+    <span class="tag">PPPoE</span>
+    <span class="tag">ISP</span>
+    <span class="tag">RADIUS</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Το PPPoE τυλίγει μια συνεδρία σημείου προς σημείο πάνω από Ethernet, ώστε ένας πάροχος (ή ένα ξενοδοχείο που παίζει τον πάροχο) να κάνει <strong>authentication, διευθύνσεις, accounting και έλεγχο ταχύτητας</strong> ανά συνδρομητή σε κοινό δίκτυο L2. Κάθε client ανοίγει συνεδρία με username· ο server του δίνει IP από ένα pool, DNS και όριο ταχύτητας από ένα <em>profile</em>. Είναι ο τρόπος του RouterOS για μικρό δίκτυο πρόσβασης όπου χρεώνεις ή περιορίζεις ανά χρήστη και όχι ανά θύρα.</p>
+    <p>Τρία κομμάτια: ένας <strong>PPPoE server</strong> δεμένος στο interface προς το LAN, ένα <strong>profile</strong> που ορίζει διευθύνσεις, DNS και όριο ταχύτητας, και οι <strong>συνδρομητές</strong>, είτε τοπικές εγγραφές <code>/ppp secret</code> είτε, σε μεγαλύτερη κλίμακα, RADIUS. Αν τα κάνεις σωστά, το μόνο που δαγκώνει είναι το MTU. Ταιριάζει με το post για το <a href="mikrotik-hotspot-el.html">hotspot</a> (captive portal ή PPPoE ανά login) και με το <a href="mikrotik-qos-el.html">QoS</a> για το σύνολο της κίνησης.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li>Ένα interface στην πλευρά του LAN ή <a href="mikrotik-vlans-el.html">bridge/VLAN</a> προς τους clients (ίδιο broadcast domain)</li>
+      <li>Ένα upstream/WAN με <a href="mikrotik-dhcp-nat-el.html">NAT</a> ώστε οι συνεδρίες να βγαίνουν στο internet</li>
+      <li>Προαιρετικά: ένας RADIUS server (δες <a href="mikrotik-radius-login-el.html">RADIUS &amp; User Manager</a>) για authentication και accounting</li>
+    </ul>
+  </div>
+
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολουθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Επίλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Pool, Profile, Server</h2>
+  <p class="section-thesis"><em>Φτιάξε το pool διευθύνσεων, μετά ένα profile που δένει τοπικό gateway, pool, DNS και όριο ταχύτητας, και μετά δέσε τον server στο interface όπου βρίσκονται οι clients.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — πακετο συνδρομητη 50/50 Mbps</span>
+    <pre class="term"><span class="cmt"># 1. Pool διευθύνσεων για τις συνεδρίες.</span>
+<span class="pc">/ip pool</span> <span class="out">add name=pppoe-pool ranges=10.50.0.10-10.50.0.254</span>
+
+<span class="cmt"># 2. Profile = το πακέτο. Τοπικό gateway, pool, DNS, ταχύτητα + MSS clamp.</span>
+<span class="pc">/ppp profile</span> <span class="out">add name=plan-50m local-address=10.50.0.1 \
+    remote-address=pppoe-pool dns-server=10.50.0.1,1.1.1.1 \
+    rate-limit=50M/50M change-tcp-mss=yes only-one=yes</span>
+
+<span class="cmt"># 3. Δέσε έναν PPPoE server στο interface προς το LAN (εδώ ένα bridge).</span>
+<span class="pc">/interface pppoe-server server</span> <span class="out">add service-name=isp \
+    interface=bridge-lan default-profile=plan-50m \
+    authentication=chap,mschap2 one-session-per-host=yes disabled=no</span>
+<span class="cmt"># Η προεπιλογή δέχεται και PAP, που στέλνει τον κωδικό σε καθαρό κείμενο σε
+# όποιον απαντήσει πρώτος στο segment, ακόμα και σε έναν rogue PPPoE server.</span>
+
+<span class="cmt"># 4. Οι συνδρομητές είναι άγνωστοι μεταξύ τους. Ίδιο horizon σε κάθε θύρα client
+# = κανένα frame ανάμεσά τους· ο κανόνας στο forward το σταματά και στο Layer 3.</span>
+<span class="pc">/interface bridge port</span> <span class="out">set [find bridge=bridge-lan] horizon=1</span>
+<span class="pc">/ip firewall filter</span> <span class="out">add chain=forward in-interface=all-ppp out-interface=all-ppp \
+    action=drop comment="no subscriber-to-subscriber" \
+    place-before=[:pick [find chain=forward !dynamic] 0]</span>
+<span class="cmt"># Ένα access switch κάτω από αυτόν τον router θέλει δικό του port isolation.</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-pppoe-server/ui-profile.webp" type="image/webp"><img src="assets/mikrotik-pppoe-server/ui-profile.png" alt="WinBox, PPP Profile plan-50m, καρτέλα Limits: Rate Limit (rx/tx) 50M/50M, Only One yes." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>PPP → <strong>Profiles</strong> → plan-50m, καρτέλα <em>Limits</em>: το πακέτο σε δύο πεδία, 50M/50M και Only One. Τοπική διεύθυνση, pool και DNS είναι στο <em>General</em>· το MSS clamp είναι το <em>Change TCP MSS</em> στο <em>Protocols</em>.</figcaption>
+  </figure>
+
+  <p class="wb-only">Ο ίδιος ο server είναι στην καρτέλα <strong>PPPoE Servers</strong>: service isp στο bridge-lan, default profile plan-50m.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Το Interface του Server Ειναι L2, και Δεν Ειναι Τμημα DHCP</span>
+    <p>Η ανακάλυψη PPPoE είναι broadcast, οπότε το interface του server πρέπει να είναι στο <strong>ίδιο broadcast domain</strong> με τους clients: δέσ' το στο bridge/VLAN του LAN, όχι στο WAN. Και μην τρέχεις DHCP server για τους ίδιους clients: μια συσκευή ή παίρνει διεύθυνση από DHCP <em>ή</em> ανοίγει PPPoE, όχι και τα δύο. Αν οι μισοί παίρνουν DHCP και οι άλλοι μισοί PPPoE στο ίδιο τμήμα, θα κυνηγάς φαντάσματα. Ένα μοντέλο πρόσβασης ανά τμήμα.</p>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Συνδρομητες: Τοπικα Secrets η RADIUS</h2>
+  <p class="section-thesis"><em>Λίγα δωμάτια; Τοπικές εγγραφές <code>/ppp secret</code>. Πραγματική βάση συνδρομητών; Το RADIUS κάνει authentication, accounting, και μπορεί να επιστρέψει ακόμα και το όριο ταχύτητας ανά χρήστη, ώστε το πακέτο να ζει στον server.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — τοπικοι χρηστες, μετα ο δρομος του RADIUS</span>
+    <pre class="term"><span class="cmt"># Τοπικά: ένα secret ανά συνδρομητή, που προαιρετικά αλλάζει το profile.</span>
+<span class="pc">/ppp secret</span> <span class="out">add name=room101 password="..." service=pppoe profile=plan-50m</span>
+<span class="pc">/ppp secret</span> <span class="out">add name=room102 password="..." service=pppoe profile=plan-50m</span>
+
+<span class="cmt"># Σε κλίμακα: authentication + accounting από RADIUS.</span>
+<span class="pc">/radius</span> <span class="out">add service=ppp address=10.0.0.11 secret="SharedSecret" src-address=10.0.0.1</span>
+<span class="pc">/ppp aaa</span> <span class="out">set use-radius=yes accounting=yes interim-update=5m</span>
+<span class="cmt"># Το RADIUS επιστρέφει Mikrotik-Rate-Limit ανά χρήστη, οπότε το πακέτο ζει στον</span>
+<span class="cmt"># server και δεν αγγίζεις ποτέ τον router για να αλλάξεις ταχύτητα σε κάποιον.</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-pppoe-server/ui-active.webp" type="image/webp"><img src="assets/mikrotik-pppoe-server/ui-active.png" alt="WinBox, PPP Active Connections: room101, service pppoe, caller ID μια διεύθυνση MAC, address 10.50.0.254, uptime κάτω από ένα λεπτό." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>PPP → <strong>Active Connections</strong> αφού ένας router του lab συνδέθηκε ως <em>room101</em>: πήρε το 10.50.0.254 από το pool. Η ιδιότητα <code>radius</code> της συνεδρίας είναι false, γιατί το room101 είναι τοπικό secret· με RADIUS γίνεται true.</figcaption>
+  </figure>
+
+  <p class="wb-only">Διώξε μια συνεδρία σβήνοντάς την εδώ· ο συνδρομητής ξανασυνδέεται και παίρνει όποια αλλαγή στο profile.</p>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Ασε το RADIUS να Κουβαλα το Πακετο</span>
+    <p>Με τοπικά secrets, για να αλλάξεις ταχύτητα σε έναν συνδρομητή πειράζεις τον router. Επέστρεψε από το RADIUS <code>Mikrotik-Rate-Limit = "100M/100M"</code> και η αναβάθμιση είναι μια αλλαγή σε βάση δεδομένων· ο router απλώς εφαρμόζει ό,τι στείλει ο server στην επόμενη συνεδρία. Το accounting (<code>interim-update</code>) σου δίνει μετά και χρήση ανά συνδρομητή, για χρέωση ή δίκαιη χρήση, κατευθείαν από τη ροή του <a href="mikrotik-observability-el.html">accounting</a>.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">MTU/MSS: Αυτο που Αποφασιζει αν Δουλευει</h2>
+  <p class="section-thesis"><em>Το PPPoE τρώει 8 bytes από κάθε frame. Αγνόησέ το και οι μικρές σελίδες φορτώνουν ενώ οι μεγάλες και κάποια sites HTTPS κολλάνε για πάντα: το κλασικό παράπονο «δεν έχω internet αλλά το ping δουλεύει».</em></p>
+  <p>Ένα κανονικό φορτίο Ethernet είναι 1500 bytes· ο header του PPPoE αφήνει <strong>1492</strong>. Αν ένας server στέλνει πακέτα 1500 bytes με Don't Fragment και το ICMP «fragmentation needed» φιλτράρεται κάπου, η σύνδεση πέφτει σε μαύρη τρύπα μόνο στις μεγάλες μεταφορές. Η λύση είναι το MSS clamping, ώστε το TCP να συμφωνεί σε segment που χωρά: το <code>change-tcp-mss=yes</code> στο profile τακτοποιεί το TCP, δηλαδή τη συντριπτική πλειονότητα του πόνου.</p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — MSS clamp + προαιρετικα πληρες 1500 με baby jumbo</span>
+    <pre class="term"><span class="cmt"># Το change-tcp-mss=yes του profile φέρνει το TCP MSS στο MTU του PPPoE. Συνήθως αρκεί.</span>
+
+<span class="cmt"># Για πλήρες MTU 1500 πάνω από PPPoE (χωρίς clamping), το L2 από κάτω πρέπει να</span>
+<span class="cmt"># περνά 1508 («baby jumbo»): ανέβασε τη φυσική θύρα + το bridge.</span>
+<span class="pc">/interface ethernet</span> <span class="out">set ether2 mtu=1508 l2mtu=1600</span>
+<span class="pc">/interface bridge</span> <span class="out">set bridge-lan mtu=1508</span>
+<span class="cmt"># μετά max-mtu=1500 max-mru=1500 στον PPPoE server (δεν υπάρχει ρύθμιση ανά
+# συνεδρία). Αν έχεις αμφιβολία, κάνε απλώς MSS clamp:</span>
+<span class="cmt"># είναι η αξιόπιστη λύση που δουλεύει παντού.</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-pppoe-server/ui-mtu.webp" type="image/webp"><img src="assets/mikrotik-pppoe-server/ui-mtu.png" alt="WinBox, καρτέλα PPP Interface: δυναμικό pppoe-room101 PPPoE Server Binding, Actual MTU 1492." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>PPP → <strong>Interface</strong>: κάθε συνεδρία είναι ένα δυναμικό binding <em>&lt;pppoe-room101&gt;</em>, και το Actual MTU της είναι <strong>1492</strong>: 1500 μείον τα 8 bytes του PPPoE header. Αυτό το κενό καλύπτει το MSS clamp.</figcaption>
+  </figure>
+
+  <p class="wb-only">Τα <em>Max MTU</em>/<em>Max MRU</em> είναι στην εγγραφή του server (καρτέλα PPPoE Servers), όχι στη συνεδρία.</p>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Παρακολουθησε τις Συνεδριες <span class="safe-badge">Ασφαλες να το Τρεξεις</span></h2>
+  <p class="section-thesis"><em>Επιβεβαίωσε ότι ο server είναι πάνω, δες συνεδρίες να μπαίνουν και να βγαίνουν, και διάβασε μετρητές ανά συνεδρία για χρήση και χρέωση.</em></p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">RouterOS — ζωντανη κατασταση συνεδριων</span>
+    <pre class="term"><span class="cmt"># ο server πάνω, το interface του</span>
+<span class="pc">/interface pppoe-server server</span> <span class="out">print</span>
+<span class="cmt"># ποιος είναι συνδεδεμένος, διεύθυνση, uptime</span>
+<span class="pc">/ppp active</span> <span class="out">print</span>
+<span class="cmt"># rx/tx ανά συνεδρία</span>
+<span class="pc">/interface</span> <span class="out">print stats where type=pppoe-in</span>
+<span class="cmt"># αποτυχίες dial/auth</span>
+<span class="pc">/log print</span> <span class="out">where topics~"pppoe"</span>
+<span class="cmt"># Συνδρομητής που περνά το authentication αλλά δεν ανοίγει σελίδες = MTU. Δοκίμασε ένα</span>
+<span class="cmt"># μεγάλο download και ένα site HTTPS· αν τα μικρά περνούν και τα μεγάλα κολλάνε, MSS clamp.</span></pre>
+  </div>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Το PPPoE δίνει authentication, διευθύνσεις, accounting και όριο ταχύτητας ανά συνδρομητή</strong> σε κοινό δίκτυο L2: το εργαλείο όταν χρεώνεις ή περιορίζεις ανά χρήστη, όχι ανά θύρα.</li>
+      <li><strong>Τρία κομμάτια:</strong> ένα pool, ένα <code>/ppp profile</code> (το πακέτο), και ένας server δεμένος στο interface <em>προς το LAN</em>.</li>
+      <li><strong>Δέσε τον server στο bridge/VLAN των clients</strong>, και μην ανακατεύεις DHCP και PPPoE για τους ίδιους clients στο ίδιο τμήμα.</li>
+      <li><strong>Τοπικά <code>/ppp secret</code> για λίγα δωμάτια, RADIUS σε κλίμακα</strong>, και άσε το RADIUS να επιστρέφει <code>Mikrotik-Rate-Limit</code> ώστε τα πακέτα να ζουν στον server.</li>
+      <li><strong>Το MTU είναι η κλασική βλάβη:</strong> το <code>change-tcp-mss=yes</code> διορθώνει το «μικρές σελίδες ναι, μεγάλες όχι»· baby jumbo στο L2 αν χρειάζεσαι πραγματικό 1500.</li>
+      <li><strong>Κοίτα το <code>/ppp active</code></strong> για συνεδρίες και μετρητές ανά συνεδρία για τη χρέωση.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Στηνεις δικτυο προσβασης για ξενοδοχειο η μικρο παροχο;</h3>
+    <p>Login ανά δωμάτιο, ταχύτητες ανά πακέτο, και ιστορικό χρήσης που στέκει για χρέωση: αυτό είναι ένα build PPPoE (ή hotspot) σε RouterOS. Σχεδιάζω και στήνω πρόσβαση συνδρομητών για ξενοδοχεία και WISP σε όλη την Κρήτη, με RADIUS και παρακολούθηση.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

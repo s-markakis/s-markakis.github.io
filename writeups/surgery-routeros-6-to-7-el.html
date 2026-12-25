@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Χειρουργείο σε Ζωντανό Δίκτυο: RouterOS 6 σε 7 σε Ζωντανό Μηχάνημα — S. Markakis</title>
+<meta name="description" content="Αναβάθμιση ενός MikroTik παραγωγής από RouterOS 6 σε 7 μέσα από τις αλλαγές που σπάνε πράγματα: η μετονομασία του πακέτου wireless σε wifi που δεν μεταφέρεται αυτόματα, η νέα συμπεριφορά σε WireGuard και queues, και γιατί το κάνεις με πρόσβαση out-of-band και δοκιμασμένη επαναφορά.">
+<meta property="og:title" content="Χειρουργείο σε Ζωντανό Δίκτυο: RouterOS 6 σε 7 σε Ζωντανό Μηχάνημα — S. Markakis">
+<meta property="og:description" content="Αναβάθμιση ενός MikroTik παραγωγής από RouterOS 6 σε 7 μέσα από τις αλλαγές που σπάνε πράγματα: η μετονομασία του πακέτου wireless σε wifi που δεν μεταφέρεται αυτόματα, η νέα συμπεριφορά σε WireGuard και queues, και γιατί το κάνεις με πρόσβαση out-of-band και δοκιμασμένη επαναφορά.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/surgery-routeros-6-to-7-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/surgery-routeros-6-to-7.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/surgery-routeros-6-to-7.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/surgery-routeros-6-to-7-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/surgery-routeros-6-to-7.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/surgery-routeros-6-to-7-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/surgery-routeros-6-to-7.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.cmt{color:var(--body);font-style:italic;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  /* ros6->7 (sr7-) static breaking-change map */
+  .sr7-box{fill:var(--bg);stroke:var(--mid);stroke-width:1.6;}
+  .sr7-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:11px;fill:var(--mid);text-anchor:middle;}
+  .sr7-cap{font-family:var(--font-body),sans-serif;font-size:10.5px;fill:var(--body);text-anchor:middle;}
+  .sr7-mono{font-family:var(--font-mono),monospace;font-size:10px;text-anchor:middle;}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Χειρουργείο σε Ζωντανό Δίκτυο: RouterOS 6 σε 7 σε Ζωντανό Μηχάνημα",
+  "description": "Αναβάθμιση ενός MikroTik παραγωγής από RouterOS 6 σε 7 μέσα από τις αλλαγές που σπάνε πράγματα: η μετονομασία του πακέτου wireless σε wifi που δεν μεταφέρεται αυτόματα, η νέα συμπεριφορά σε WireGuard και queues, και γιατί το κάνεις με πρόσβαση out-of-band και δοκιμασμένη επαναφορά.",
+  "datePublished": "2026-10-27",
+  "dateModified": "2026-10-27",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/surgery-routeros-6-to-7-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/surgery-routeros-6-to-7.png",
+  "keywords": [
+    "surgery"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#surgery-routeros-6-to-7"
+  },
+  "timeRequired": "PT5M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="surgery-routeros-6-to-7.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span class="series-chip">Χειρουργειο σε Ζωντανο Δικτυο</span> &nbsp;·&nbsp; Μεταβαση · Οκτωβριος 2026</p>
+  <h1 class="post-title">Χειρουργειο σε Ζωντανο Δικτυο<br><span style="font-size:1.5rem;color:var(--accent);">RouterOS 6 σε 7</span></h1>
+  <p class="post-subtitle">Το RouterOS 7 δεν είναι μια μικρή ενημέρωση του 6. Είναι μεγάλη έκδοση με αλλαγές που δεν μεταφέρονται όλες μόνες τους. Αναβάθμισε στα τυφλά έναν router παραγωγής και μπορεί να γυρίσεις σε μηχάνημα που ξεκινά κανονικά αλλά δεν έχει Wi-Fi, δεν έχει VPN, ή έχει firewall που φέρεται αλλιώς. Η ίδια η αναβάθμιση είναι μία εντολή· το να γίνει με ασφάλεια σε ζωντανό μηχάνημα είναι να ξέρεις τι σπάει, να έχεις δρόμο να ξαναμπείς, και δοκιμασμένη επαναφορά.</p>
+  <div class="tags">
+    <span class="tag">Χειρουργειο</span>
+    <span class="tag">Μεταβαση</span>
+    <span class="tag">RouterOS 7</span>
+    <span class="tag">Αναβαθμιση</span>
+    <span class="tag">Πακετο wifi</span>
+    <span class="tag">Επαναφορα</span></div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Οι περισσότερες αναβαθμίσεις RouterOS είναι βαρετές: μια διόρθωση μέσα στον ίδιο κλάδο, επανεκκίνηση, τέλος. Το άλμα από τον κλάδο 6.x στον 7.x δεν είναι έτσι. Ολόκληρα υποσυστήματα ξαναγράφτηκαν, και το κρίσιμο για μια ζωντανή αναβάθμιση είναι ότι <strong>κάποια από αυτά δεν μεταφέρουν αυτόματα τις ρυθμίσεις σου.</strong> Το μηχάνημα θα ξεκινήσει, η διαχείριση θα γυρίσει, και ένα υποσύστημα που χρειάζεσαι μπορεί απλώς να λείπει ή να φέρεται αλλιώς.</p>
+    <p>Άρα αυτό είναι post για προγραμματισμένη αλλαγή, όχι για «πάτα αναβάθμιση». Η μέθοδος: μάθε ακριβώς ποια υποσυστήματα σπάνε, αναβάθμισε έχοντας δρόμο μέσα που δεν εξαρτάται από αυτό που αλλάζεις, επαλήθευσε κάθε υποσύστημα με λίστα ελέγχου, και έχε μια επαναφορά που την έχεις δοκιμάσει στ' αλήθεια. Η αναβάθμιση που πάει στραβά είναι εκείνη που υπέθεσες ότι δεν θα πάει.</p>
+    <div class="prereqs-label">Μερος της σειρας</div>
+    <ul class="prereqs-list">
+      <li><strong><a href="surgery-index-el.html">Χειρουργείο σε Ζωντανό Δίκτυο</a></strong> — αλλαγές σε δίκτυα που δουλεύουν, χωρίς διακοπή</li>
+      <li>Διάβασέ το μαζί με: <a href="mikrotik-upgrades-el.html">αναβαθμίσεις RouterOS</a>, <a href="mikrotik-capsman-el.html">CAPsMAN / wifi</a>, <a href="arch-oob-management-el.html">out-of-band management</a></li>
+    </ul>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Τι Σπαει στ' Αληθεια</h2>
+  <p class="section-thesis"><em>Τέσσερα υποσυστήματα αλλάζουν αρκετά ώστε να μετράνε. Παγίδα είναι το ασύρματο, γιατί δεν μεταφέρεται αυτόματα και το μηχάνημα ξεκινά χαρούμενο χωρίς αυτό.</em></p>
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 210" role="img" aria-label="Χάρτης των αλλαγών από RouterOS 6 σε 7: το πακέτο wireless γίνεται wifi και δεν μεταφέρεται αυτόματα, νέο interface WireGuard, αλλαγμένη συμπεριφορά σε queues και firewall, και διαφορετικό προεπιλεγμένο config">
+      <text class="sr7-name" x="200" y="26" style="fill:var(--accent);">RouterOS 6</text>
+      <text class="sr7-name" x="560" y="26" style="fill:var(--defender);">RouterOS 7</text>
+      <line x1="380" y1="36" x2="380" y2="196" style="stroke:var(--rule);stroke-width:1.4;stroke-dasharray:4,4;"/>
+      <rect class="sr7-box" x="60" y="44" width="260" height="34" rx="5" style="stroke:var(--accent);stroke-width:1.8;"/><text class="sr7-mono" x="190" y="65" style="fill:var(--accent);">/interface wireless</text>
+      <rect class="sr7-box" x="440" y="44" width="260" height="34" rx="5" style="stroke:var(--accent);stroke-width:1.8;"/><text class="sr7-mono" x="570" y="65" style="fill:var(--accent);">/interface wifi (νέο πακέτο)</text>
+      <text class="sr7-cap" x="380" y="92" style="fill:var(--accent);">⚠ ΔΕΝ μεταφέρεται αυτόματα: ξαναστήσε το Wi-Fi</text>
+      <rect class="sr7-box" x="60" y="104" width="260" height="30" rx="5"/><text class="sr7-mono" x="190" y="123">αλλαγές σε queues / firewall</text>
+      <rect class="sr7-box" x="440" y="104" width="260" height="30" rx="5" style="stroke:var(--defender);"/><text class="sr7-mono" x="570" y="123" style="fill:var(--defender);">επαλήθευσε τη συμπεριφορά</text>
+      <rect class="sr7-box" x="60" y="144" width="260" height="30" rx="5"/><text class="sr7-mono" x="190" y="163">(χωρίς WireGuard)</text>
+      <rect class="sr7-box" x="440" y="144" width="260" height="30" rx="5" style="stroke:var(--defender);"/><text class="sr7-mono" x="570" y="163" style="fill:var(--defender);">/interface wireguard (νέο)</text>
+      <text class="sr7-cap" x="380" y="196">Το μηχάνημα ξεκινά κανονικά στην 7· απλώς μπορεί να μην έχει Wi-Fi μέχρι να το ξαναστήσεις.</text>
+    </svg>
+  </div>
+  <table class="cheat">
+    <thead><tr><th>Υποσυστημα</th><th>Τι αλλαζει</th></tr></thead>
+    <tbody>
+      <tr><td>Wireless → wifi</td><td>Το παλιό <code>/interface wireless</code> αντικαθίσταται από το πακέτο <code>wifi</code>. Το config <strong>δεν</strong> μεταφέρεται αυτόματα: ξαναστήσε SSID/CAPsMAN. Σε κάποιο hardware πρέπει να εγκατασταθεί το σωστό πακέτο.</td></tr>
+      <tr><td>WireGuard</td><td>Νέο στην 7 (<code>/interface wireguard</code>): κέρδος, όχι βλάβη, αλλά ξανασκέψου όποια λύση ανάγκης για VPN έμεινε από την εποχή της v6.</td></tr>
+      <tr><td>Queues</td><td>Άλλαξαν το εσωτερικό των queues και η συμπεριφορά CAKE/FQ· ξαναδοκίμασε το shaping αντί να θεωρήσεις ίδιους αριθμούς.</td></tr>
+      <tr><td>Firewall / προεπιλογές</td><td>Κυρίως συμβατό, αλλά το προεπιλεγμένο config και μερικές προεπιλογές διαφέρουν: επαλήθευσε, μην υποθέτεις.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Η Αναβαθμιση, με τη Σειρα</h2>
+  <p class="section-thesis"><em>Backup με δύο τρόπους, αναβάθμιση με δρόμο να ξαναμπείς, επαλήθευση ανά υποσύστημα, και γνωστή επαναφορά πριν ξεκινήσεις.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Βημα</th><th>Κανε</th><th>Επαναφορα</th></tr></thead>
+    <tbody>
+      <tr><td>1 · Backup και με τους δύο τρόπους</td><td>Δυαδικό <code>/system backup</code> (επαναφέρεται μόνο στην ίδια έκδοση) <em>και</em> <code>/export</code> σε κείμενο (διαβάζεται, μεταφέρεται). Βγάλε και τα δύο από το μηχάνημα.</td><td>&mdash;</td></tr>
+      <tr><td>2 · Εξασφάλισε δρόμο μέσα</td><td>Πρόσβαση κονσόλας/OOB που δεν εξαρτάται από το Wi-Fi ή το VPN που πρόκειται να αλλάξεις. Ποτέ αναβάθμιση του Wi-Fi πάνω από Wi-Fi.</td><td>&mdash;</td></tr>
+      <tr><td>3 · Αναβάθμισε το RouterOS</td><td>Αν είσαι πολύ πίσω, πήγαινε πρώτα στην τελευταία 6.x long-term, μετά στην 7.x· επανεκκίνηση.</td><td>Downgrade στο αποθηκευμένο πακέτο 6.x (<code>/system package downgrade</code>).</td></tr>
+      <tr><td>4 · Αναβάθμισε το RouterBOOT</td><td><code>/system routerboard upgrade</code> + επανεκκίνηση: το firmware, ξεχωριστά από το λειτουργικό.</td><td>— (σπάνια γυρίζει πίσω).</td></tr>
+      <tr><td>5 · Επαλήθευσε ανά υποσύστημα</td><td>Routing, firewall, NAT, DHCP, VPN και <em>Wi-Fi</em>, με τη λίστα ελέγχου και όχι με το ένστικτο.</td><td>Downgrade αν ένα υποσύστημα δεν επανέρχεται.</td></tr>
+      <tr><td>6 · Ξαναστήσε το Wi-Fi</td><td>Ξαναφτιάξε το config wifi/CAPsMAN (δεν μεταφέρθηκε). Επιβεβαίωσε ότι συνδέονται οι clients.</td><td>Downgrade σε 6.x, όπου υπάρχει ακόμα το παλιό wireless config.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — το export που δεν μπαινει ξανα, και η αναβαθμιση Wi-Fi πανω απο Wi-Fi</span>
+    <p>Δύο τρόποι να μείνεις απ' έξω. Πρώτον, ένα <code>/export</code> σε κείμενο από μηχάνημα 6.x περιέχει μπλοκ <code>/interface wireless</code> που <strong>δεν υπάρχουν</strong> στην 7. Αν το κάνεις paste πίσω αποτυγχάνει σε αυτές τις γραμμές, οπότε μην το βλέπεις ως καθαρή επαναφορά για το ασύρματο· ξαναφτιάξε εκείνο το κομμάτι με το χέρι. Δεύτερον, μην τρέξεις ποτέ την αναβάθμιση όταν η μόνη σου πρόσβαση είναι το Wi-Fi ή το VPN που αλλάζει: θα χάσεις τη συνεδρία στη μέση και θα κλειδωθείς έξω. Κονσόλα, ή ενσύρματη διαχείριση που αντέχει στην αλλαγή, εδώ δεν είναι διαπραγματεύσιμη.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Η Λιστα Ελεγχου του Παραθυρου <span class="safe-badge">Ελεγχος πεδιου</span></h2>
+  <table class="cheat">
+    <thead><tr><th>Πριν αναβαθμισεις</th><th>Γιατι</th></tr></thead>
+    <tbody>
+      <tr><td>Δυαδικό backup + export σε κείμενο, και τα δύο εκτός μηχανήματος</td><td>Δύο δρόμοι επαναφοράς· το δυαδικό είναι δεμένο με την έκδοση, το export μεταφέρεται αλλά όχι για το ασύρματο.</td></tr>
+      <tr><td>Αποδεδειγμένη πρόσβαση κονσόλας/OOB</td><td>Θα αλλάξεις Wi-Fi και VPN: μη βασίζεσαι σε αυτά για να ξαναμπείς.</td></tr>
+      <tr><td>Έτοιμο πακέτο για downgrade</td><td>Μια δοκιμασμένη επαναφορά σε 6.x είναι το πραγματικό δίχτυ ασφαλείας· το <code>netinstall</code> είναι η τελευταία λύση.</td></tr>
+      <tr><td>Το ξαναστήσιμο του Wi-Fi σχεδιασμένο, όχι αυτοσχέδιο</td><td>Δεν θα μεταφερθεί: έχε έτοιμο για paste το νέο config wifi/CAPsMAN.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Από 6 σε 7 είναι μεγάλη έκδοση, όχι διόρθωση</strong>: κάποια υποσυστήματα δεν μεταφέρουν το config σου.</li>
+      <li><strong>Το wireless γίνεται πακέτο wifi και δεν μεταφέρεται αυτόματα</strong>: το μηχάνημα ξεκινά χωρίς Wi-Fi μέχρι να το ξαναστήσεις.</li>
+      <li><strong>Backup και με τους δύο τρόπους</strong>: δυαδικό (δεμένο με την έκδοση) και export σε κείμενο (μεταφέρεται, αλλά όχι για το ασύρματο).</li>
+      <li><strong>Ποτέ αναβάθμιση Wi-Fi πάνω από Wi-Fi</strong>, ούτε VPN πάνω από το ίδιο VPN: κράτα κονσόλα/OOB που αντέχει στην αλλαγή.</li>
+      <li><strong>Έχε έτοιμο ένα δοκιμασμένο downgrade</strong> σε 6.x πριν ξεκινήσεις: επαναφορά που δεν δοκίμασες ποτέ δεν είναι επαναφορά.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Μενεις στο RouterOS 6 επειδη το 7 μοιαζει ρισκο;</h3>
+    <p>Το άλμα από RouterOS 6 σε 7 είναι ασφαλές όταν ξέρεις ποια υποσυστήματα δεν μεταφέρονται μόνα τους και κρατάς δρόμο μέσα και δρόμο πίσω. Σχεδιάζω και τρέχω την αναβάθμιση σε ζωντανά MikroTik με πρόσβαση out-of-band και δοκιμασμένο downgrade.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

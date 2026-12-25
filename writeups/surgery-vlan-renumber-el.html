@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Χειρουργείο σε Ζωντανό Δίκτυο: Αλλαγή Διευθύνσεων Χωρίς Διακοπή — S. Markakis</title>
+<meta name="description" content="Πώς αλλάζεις VLAN ID ή subnets σε ζωντανό δίκτυο χωρίς να κόψεις κανέναν: τρέξε τις νέες διευθύνσεις δίπλα στις παλιές με δευτερεύουσες διευθύνσεις, μετακίνησε hosts με μικρό lease, κάνε τους κανόνες να δέχονται και τα δύο, και βγάλε το παλιό σχήμα τελευταίο.">
+<meta property="og:title" content="Χειρουργείο σε Ζωντανό Δίκτυο: Αλλαγή Διευθύνσεων Χωρίς Διακοπή — S. Markakis">
+<meta property="og:description" content="Πώς αλλάζεις VLAN ID ή subnets σε ζωντανό δίκτυο χωρίς να κόψεις κανέναν: τρέξε τις νέες διευθύνσεις δίπλα στις παλιές με δευτερεύουσες διευθύνσεις, μετακίνησε hosts με μικρό lease, κάνε τους κανόνες να δέχονται και τα δύο, και βγάλε το παλιό σχήμα τελευταίο.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/surgery-vlan-renumber-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/surgery-vlan-renumber.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/surgery-vlan-renumber.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/surgery-vlan-renumber-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/surgery-vlan-renumber.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/surgery-vlan-renumber-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/surgery-vlan-renumber.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.cmt{color:var(--body);font-style:italic;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  /* vlan renumber (srn-) */
+  .srn-box{fill:var(--bg);stroke:var(--mid);stroke-width:1.6;}
+  .srn-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:12px;fill:var(--mid);text-anchor:middle;}
+  .srn-cap{font-family:var(--font-body),sans-serif;font-size:11px;fill:var(--body);text-anchor:middle;}
+  .srn-mono{font-family:var(--font-mono),monospace;font-size:10px;text-anchor:middle;}
+  @keyframes srnA{0%,40%{opacity:1;}48%,92%{opacity:0;}100%{opacity:1;}}
+  @keyframes srnB{0%,40%{opacity:0;}48%,92%{opacity:1;}100%{opacity:0;}}
+  .srn-a{animation:srnA 12s ease-in-out infinite;}.srn-b{animation:srnB 12s ease-in-out infinite;}
+  @media (prefers-reduced-motion:reduce){.srn-a{animation:none;opacity:0;}.srn-b{animation:none;opacity:1;}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Χειρουργείο σε Ζωντανό Δίκτυο: Αλλαγή Διευθύνσεων Χωρίς Διακοπή",
+  "description": "Πώς αλλάζεις VLAN ID ή subnets σε ζωντανό δίκτυο χωρίς να κόψεις κανέναν: τρέξε τις νέες διευθύνσεις δίπλα στις παλιές με δευτερεύουσες διευθύνσεις, μετακίνησε hosts με μικρό lease, κάνε τους κανόνες να δέχονται και τα δύο, και βγάλε το παλιό σχήμα τελευταίο.",
+  "datePublished": "2026-10-27",
+  "dateModified": "2026-10-27",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/surgery-vlan-renumber-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/surgery-vlan-renumber.png",
+  "keywords": [
+    "surgery"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#surgery-vlan-renumber"
+  },
+  "timeRequired": "PT5M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="surgery-vlan-renumber.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span class="series-chip">Χειρουργειο σε Ζωντανο Δικτυο</span> &nbsp;·&nbsp; Μεταβαση · Οκτωβριος 2026</p>
+  <h1 class="post-title">Χειρουργειο σε Ζωντανο Δικτυο<br><span style="font-size:1.6rem;color:var(--accent);">Αλλαγη Διευθυνσεων Χωρις Διακοπη</span></h1>
+  <p class="post-subtitle">Κληρονόμησες 192.168.1.0/24 παντού: επικαλύπτεται με το VPN κάθε πελάτη, δεν έχει χώρο να μεγαλώσει, και τα VLAN ID δεν σημαίνουν τίποτα. Πρέπει να αλλάξεις διευθύνσεις. Όμως κάθε συσκευή, κράτηση DHCP, κανόνας firewall και καρφωμένο config δείχνει στο παλιό σχήμα, και δεν μπορείς να ρίξεις το δίκτυο για να το αλλάξεις. Το κόλπο είναι να τρέξεις και τα δύο σχήματα μαζί, να περάσεις σταδιακά στο νέο, και να αποσύρεις το παλιό τελευταίο.</p>
+  <div class="tags">
+    <span class="tag">Χειρουργειο</span>
+    <span class="tag">Μεταβαση</span>
+    <span class="tag">Νεες Διευθυνσεις</span>
+    <span class="tag">Δευτερευον IP</span>
+    <span class="tag">DHCP</span>
+    <span class="tag">Χωρις Διακοπη</span></div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Η αλλαγή διευθύνσεων μοιάζει τρομακτική γιατί η διεύθυνση υπάρχει παντού: DHCP scopes, κανόνες firewall, static routes, ACLs, καρφωμένα config συσκευών, οι VPN peers που περιμένουν αυτό το subnet. Μια αλλαγή «όλα μαζί» (γύρνα τον router στο νέο σχήμα και ήλπιζε) τα σπάει όλα μονομιάς, στη μέση της εργάσιμης μέρας.</p>
+    <p>Η χειρουργική προσέγγιση είναι να κάνεις τον router να μιλά <strong>και τα δύο σχήματα ταυτόχρονα</strong>, με δευτερεύουσα διεύθυνση σε κάθε interface, ώστε παλιοί και νέοι hosts να συνυπάρχουν και να δρομολογούνται μεταξύ τους. Μετά μετακινείς hosts στο νέο subnet ανά ομάδα (ένα μικρό DHCP lease κάνει την πιο πολλή δουλειά), ενημερώνεις κάθε κανόνα και peer ώστε να δέχεται και τις δύο περιοχές, και μόνο όταν δεν απαντά τίποτα στο παλιό σχήμα το αφαιρείς. Δεν υπάρχει ποτέ μία στιγμή όπου αλλάζουν όλα.</p>
+    <div class="prereqs-label">Μερος της σειρας</div>
+    <ul class="prereqs-list">
+      <li><strong><a href="surgery-index-el.html">Χειρουργείο σε Ζωντανό Δίκτυο</a></strong> — αλλαγές σε δίκτυα που δουλεύουν, χωρίς διακοπή</li>
+      <li>Διάβασέ το μαζί με: <a href="surgery-flat-to-segmented-el.html">από flat σε segmented</a>, <a href="mikrotik-dhcp-nat-el.html">DHCP</a>, <a href="mikrotik-firewall-el.html">το firewall</a></li>
+    </ul>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Και τα Δυο Σχηματα Μαζι, Μετα Αποσυρε το Παλιο</h2>
+  <p class="section-thesis"><em>Ο router κρατά μια δευτερεύουσα διεύθυνση στη νέα περιοχή ενώ η παλιά ακόμα απαντά, ώστε οι hosts να μετακινούνται ένας ένας χωρίς μια μέρα «αλλαγής για όλους».</em></p>
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 250" role="img" aria-label="Πριν, hosts και gateway στο παλιό subnet· στη μετάβαση ο router κρατά και το παλιό και το νέο ως δευτερεύουσες διευθύνσεις ώστε οι hosts να μετακινούνται σταδιακά· μετά, μένει μόνο το νέο subnet">
+      <g class="srn-a">
+        <rect x="90" y="50" width="580" height="150" rx="8" style="fill:var(--accent);fill-opacity:.05;stroke:var(--accent);stroke-width:1.4;"/>
+        <text class="srn-name" x="380" y="78" style="fill:var(--accent);">ΠΑΛΙΟ — 192.168.1.0/24 (επικαλύπτει κάθε VPN)</text>
+        <rect class="srn-box" x="330" y="96" width="100" height="40" rx="5"/><text class="srn-name" x="380" y="121">Gateway</text>
+        <text class="srn-mono" x="380" y="150" style="fill:var(--accent);">.1: ένα σχήμα, χωρίς χώρο, πρέπει να αλλάξει</text>
+      </g>
+      <g class="srn-b">
+        <rect x="90" y="46" width="580" height="80" rx="8" style="fill:var(--defender);fill-opacity:.07;stroke:var(--defender);stroke-width:1.4;"/>
+        <text class="srn-name" x="380" y="70" style="fill:var(--defender);">ΝΕΟ — 10.20.10.0/24</text>
+        <rect class="srn-box" x="330" y="82" width="100" height="34" rx="5" style="stroke:var(--defender);stroke-width:1.6;"/><text class="srn-name" x="380" y="104" style="fill:var(--defender);">Gateway</text>
+        <rect x="90" y="138" width="580" height="60" rx="8" style="fill:var(--gotcha);fill-opacity:.07;stroke:var(--gotcha);stroke-width:1.2;stroke-dasharray:5,4;"/>
+        <text class="srn-mono" x="380" y="162" style="fill:var(--gotcha);">στη μετάβαση: ο router κρατά ΚΑΙ ΤΑ ΔΥΟ (δευτερεύον IP), παλιό + νέο δρομολογούνται</text>
+        <text class="srn-mono" x="380" y="182" style="fill:var(--body);">οι hosts περνούν με μικρό lease· το παλιό /24 φεύγει όταν δεν απαντά τίποτα εκεί</text>
+      </g>
+      <text class="srn-cap" x="380" y="228" style="fill:var(--mid);font-weight:700;">Καμία «μέρα αλλαγής»: τα δύο σχήματα συνυπάρχουν μέχρι να περάσει ο τελευταίος host.</text>
+    </svg>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Η Μεταβαση, με τη Σειρα</h2>
+  <p class="section-thesis"><em>Πρώτα προσθέτεις, στη μέση μετακινείς, τελευταίο αφαιρείς. Κάθε βήμα με γνωστή αναίρεση.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Βημα</th><th>Κανε</th><th>Επαναφορα</th></tr></thead>
+    <tbody>
+      <tr><td>1 · Καταγραφή</td><td>Βρες κάθε αναφορά στο παλιό σχήμα: κρατήσεις DHCP, κανόνες firewall/ACL, static routes, VPN peers, καρφωμένα IP συσκευών.</td><td>Μόνο χαρτί.</td></tr>
+      <tr><td>2 · Διπλή διεύθυνση στο gateway</td><td>Πρόσθεσε το νέο subnet ως δευτερεύουσα διεύθυνση και ένα παράλληλο DHCP scope. Το παλιό συνεχίζει να δουλεύει.</td><td>Βγάλε τη δευτερεύουσα διεύθυνση.</td></tr>
+      <tr><td>3 · Άνοιξε τους κανόνες</td><td>Ενημέρωσε firewall/ACL/route/VPN ώστε να δέχονται <em>και τις δύο</em> περιοχές, παλιά και νέα.</td><td>Γύρνα πίσω τις αλλαγές στους κανόνες.</td></tr>
+      <tr><td>4 · Μετακίνησε hosts</td><td>Μίκρυνε το lease· πέρασε τους DHCP clients στο νέο scope ομάδα με ομάδα. Στις static συσκευές άλλαξε διεύθυνση συνειδητά.</td><td>Στρέψε την ομάδα πίσω στο παλιό scope.</td></tr>
+      <tr><td>5 · Επαλήθευσε ότι άδειασε</td><td>Επιβεβαίωσε ότι δεν απαντά πια τίποτα στο παλιό subnet (ARP/leases/κίνηση).</td><td>&mdash;</td></tr>
+      <tr><td>6 · Βγάλε το παλιό</td><td>Σβήσε την παλιά δευτερεύουσα διεύθυνση, το scope και τους κανόνες «και για τα δύο» που δεν χρειάζονται πια.</td><td>Ξαναβάλε την παλιά δευτερεύουσα (υπάρχει στο export).</td></tr>
+    </tbody>
+  </table>
+  <div class="term-wrap"><span class="term-label">Βηματα 2–3 — τρεξε και τα δυο σχηματα (RouterOS)</span><pre class="term"><span class="cmt"># το νέο subnet ως ΔΕΥΤΕΡΗ διεύθυνση στο ίδιο interface VLAN</span>
+/ip address add address=10.20.10.1/24 interface=v10-staff
+/ip pool add name=p-staff-new ranges=10.20.10.50-10.20.10.254
+/ip dhcp-server add name=d-staff-new interface=v10-staff address-pool=p-staff-new \
+    disabled=no
+<span class="cmt"># άνοιξε firewall/NAT ώστε να ταιριάζουν και οι δύο περιοχές στη μετάβαση</span>
+/ip firewall address-list add list=STAFF address=192.168.1.0/24
+/ip firewall address-list add list=STAFF address=10.20.10.0/24</pre></div>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — οι αναφορες που δεν μετακινουνται μονες τους</span>
+    <p>Το DHCP δίνει τη νέα διεύθυνση αυτόματα· όλα τα <em>άλλα</em> είναι με το χέρι. Συσκευές με static IP (εκτυπωτές, κάμερες, PLC), κρατήσεις DHCP δεμένες στο παλιό subnet, ACLs και selectors φάσης 2 του VPN που γράφουν την παλιά περιοχή: καθεμία αλλάζει με το χέρι, και καθεμία είναι πιθανή διακοπή αν την ξεχάσεις. Το παράθυρο όπου επιτρέπονται και οι δύο περιοχές (βήμα 3) σου δίνει χρόνο να τις βρεις χωρίς να σπάσει κάτι. Μη βγάλεις το παλιό σχήμα (βήμα 6) πριν το βήμα 5 αποδείξει ότι είναι πραγματικά άδειο.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Η Λιστα Ελεγχου του Παραθυρου <span class="safe-badge">Ελεγχος πεδιου</span></h2>
+  <table class="cheat">
+    <thead><tr><th>Πριν ξεκινησεις</th><th>Γιατι</th></tr></thead>
+    <tbody>
+      <tr><td>Export του config + πρόσβαση OOB</td><td>Επαναφορά όλου του έργου, και δρόμος μέσα αν χάσεις τη διαχείριση.</td></tr>
+      <tr><td>Κατάλογος static συσκευών + αναφορών σε κανόνες</td><td>Αυτά είναι τα θύματα της μετάβασης: βρες τα πριν από το βήμα 4.</td></tr>
+      <tr><td>Μικρό DHCP lease στη μετάβαση</td><td>Οι hosts παίρνουν νέο lease στο νέο σχήμα σε λεπτά· γύρνα το πίσω μετά.</td></tr>
+      <tr><td>Απόδειξε ότι το παλιό subnet άδειασε πριν το βγάλεις</td><td>Κανένα ARP, κανένα lease, καμία κίνηση. Τότε, και μόνο τότε, βγάλ' το.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Τρέξε και τα δύο σχήματα διευθύνσεων μαζί</strong> με δευτερεύουσα διεύθυνση: η συνύπαρξη αφαιρεί τη «μέρα αλλαγής».</li>
+      <li><strong>Άνοιξε τους κανόνες και για τις δύο περιοχές</strong> πριν μετακινήσεις οποιονδήποτε, ώστε να μην κοπεί τίποτα στη μέση.</li>
+      <li><strong>Ένα μικρό DHCP lease μετακινεί για σένα τους εύκολους hosts</strong>· static και κρατήσεις τα μετακινείς με το χέρι.</li>
+      <li><strong>Βγάλε το παλιό σχήμα τελευταίο</strong>, μόνο αφού αποδείξεις ότι δεν απαντά πια τίποτα εκεί.</li>
+      <li><strong>Τα θύματα είναι οι αναφορές που κανείς δεν ενημέρωσε</strong>: ACLs, VPN selectors, καρφωμένα IP. Πρώτα η καταγραφή.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Κολλησες με σχεδιο διευθυνσεων που επικαλυπτει καθε VPN;</h3>
+    <p>Η αλλαγή διευθύνσεων σε ζωντανό δίκτυο είναι εγχείρηση ρουτίνας όταν γίνεται προσθετικά. Τρέχω το νέο σχήμα δίπλα στο παλιό, μετακινώ hosts με μικρό lease, και αποσύρω τις παλιές διευθύνσεις μόνο όταν δεν εξαρτάται πια τίποτα από αυτές.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

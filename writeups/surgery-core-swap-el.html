@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Χειρουργείο σε Ζωντανό Δίκτυο: Αντικατάσταση του Core Χωρίς Διακοπή — S. Markakis</title>
+<meta name="description" content="Πώς αλλάζεις το core switch ή router ενός ζωντανού δικτύου χωρίς διακοπή: σήκωσε το νέο core παράλληλα, ταίριαξέ το με το παλιό με FHRP και γειτονία routing, μετακίνησε τα uplinks ένα ένα, γύρνα το ενεργό gateway, και μετά απόσυρε το παλιό.">
+<meta property="og:title" content="Χειρουργείο σε Ζωντανό Δίκτυο: Αντικατάσταση του Core Χωρίς Διακοπή — S. Markakis">
+<meta property="og:description" content="Πώς αλλάζεις το core switch ή router ενός ζωντανού δικτύου χωρίς διακοπή: σήκωσε το νέο core παράλληλα, ταίριαξέ το με το παλιό με FHRP και γειτονία routing, μετακίνησε τα uplinks ένα ένα, γύρνα το ενεργό gateway, και μετά απόσυρε το παλιό.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/surgery-core-swap-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/surgery-core-swap.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/surgery-core-swap.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/surgery-core-swap-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/surgery-core-swap.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/surgery-core-swap-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/surgery-core-swap.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.cmt{color:var(--body);font-style:italic;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  /* core swap (scs-) */
+  .scs-box{fill:var(--bg);stroke:var(--mid);stroke-width:1.6;}
+  .scs-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:11px;fill:var(--mid);text-anchor:middle;}
+  .scs-cap{font-family:var(--font-body),sans-serif;font-size:11px;fill:var(--body);text-anchor:middle;}
+  .scs-link{stroke:var(--body);stroke-width:1.6;fill:none;opacity:.6;}
+  @keyframes scsA{0%,42%{opacity:1;}48%,94%{opacity:0;}100%{opacity:1;}}
+  @keyframes scsB{0%,42%{opacity:0;}48%,94%{opacity:1;}100%{opacity:0;}}
+  .scs-a{animation:scsA 12s ease-in-out infinite;}.scs-b{animation:scsB 12s ease-in-out infinite;}
+  @media (prefers-reduced-motion:reduce){.scs-a{animation:none;opacity:0;}.scs-b{animation:none;opacity:1;}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Χειρουργείο σε Ζωντανό Δίκτυο: Αντικατάσταση του Core Χωρίς Διακοπή",
+  "description": "Πώς αλλάζεις το core switch ή router ενός ζωντανού δικτύου χωρίς διακοπή: σήκωσε το νέο core παράλληλα, ταίριαξέ το με το παλιό με FHRP και γειτονία routing, μετακίνησε τα uplinks ένα ένα, γύρνα το ενεργό gateway, και μετά απόσυρε το παλιό.",
+  "datePublished": "2026-10-27",
+  "dateModified": "2026-10-27",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/surgery-core-swap-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/surgery-core-swap.png",
+  "keywords": [
+    "surgery"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#surgery-core-swap"
+  },
+  "timeRequired": "PT5M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="surgery-core-swap.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span class="series-chip">Χειρουργειο σε Ζωντανο Δικτυο</span> &nbsp;·&nbsp; Μεταβαση · Οκτωβριος 2026</p>
+  <h1 class="post-title">Χειρουργειο σε Ζωντανο Δικτυο<br><span style="font-size:1.5rem;color:var(--accent);">Αντικατασταση του Core</span></h1>
+  <p class="post-subtitle">Το core switch έφτασε στο τέλος της ζωής του, ή είναι ένα μόνο μηχάνημα που κρατά όλη την εγκατάσταση, και πρέπει να αντικατασταθεί. Όλα δρομολογούνται από αυτό, πάνω του ζει το gateway κάθε VLAN, και δεν γίνεται απλώς να το βγάλεις και να βάλεις άλλο. Ο τρόπος να αντικαταστήσεις ένα core χωρίς διακοπή είναι να μην το σβήσεις ποτέ πριν σταματήσουν όλα να εξαρτώνται από αυτό: σήκωσε το νέο δίπλα του, ταίριαξέ τα, πέρασε την κίνηση ζεύξη με ζεύξη, και μόνο τότε απόσυρε το παλιό.</p>
+  <div class="tags">
+    <span class="tag">Χειρουργειο</span>
+    <span class="tag">Μεταβαση</span>
+    <span class="tag">Αλλαγη Core</span>
+    <span class="tag">FHRP</span>
+    <span class="tag">Dual-Homing</span>
+    <span class="tag">Χωρις Διακοπη</span></div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Το core είναι το ένα μηχάνημα που δεν το επανεκκινείς ελαφρά τη καρδία: κρατά το gateway κάθε VLAN και κάθε διαδρομή ανάμεσα σε VLAN και προς το WAN. Αν το αντικαταστήσεις βγάζοντας το παλιό και συνδέοντας το νέο, έχεις προγραμματισμένη διακοπή που μετριέται σε ώρες αν πάει καλά, και καταστροφή αν ξέφυγε μια λεπτομέρεια στο config. Για τις περισσότερες εγκαταστάσεις δεν είναι αποδεκτό κανένα από τα δύο.</p>
+    <p>Η χειρουργική αντικατάσταση κρατά το παλιό core αναμμένο όλη την ώρα. Βάζεις το νέο δίπλα του, του δίνεις το config και μια γειτονία routing ώστε να μπορούν να προωθούν και τα δύο, κάνεις το gateway <strong>virtual διεύθυνση</strong> (FHRP) που μπορεί να ζει σε όποιο από τα δύο, και μετά περνάς τα uplinks των access switches και το ενεργό gateway <strong>ένα ένα</strong>. Αν κάτι φερθεί στραβά, γυρίζει πίσω μόνο εκείνη η ζεύξη ή εκείνο το gateway. Το παλιό core σβήνει μόνο όταν αποδεδειγμένα δεν κουβαλά τίποτα.</p>
+    <div class="prereqs-label">Μερος της σειρας</div>
+    <ul class="prereqs-list">
+      <li><strong><a href="surgery-index-el.html">Χειρουργείο σε Ζωντανό Δίκτυο</a></strong> — αλλαγές σε δίκτυα που δουλεύουν, χωρίς διακοπή</li>
+      <li>Διάβασέ το μαζί με: <a href="cisco-hsrp-el.html">FHRP (HSRP/VRRP)</a>, <a href="mikrotik-stp-bonding-el.html">bonding</a>, <a href="arch-designing-for-failure-el.html">σχεδιασμός για τη βλάβη</a></li>
+    </ul>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Δυο Cores, για Λιγο</h2>
+  <p class="section-thesis"><em>Το νέο core τρέχει παράλληλα με το παλιό και μοιράζονται ένα virtual gateway, ενώ τα uplinks περνούν ένα ένα. Το παλιό αποσύρεται μόνο όταν μείνει άδειο.</em></p>
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 250" role="img" aria-label="Πριν, ένα core με όλα τα gateways είναι μοναδικό σημείο αποτυχίας· στη μετάβαση το νέο core τρέχει παράλληλα με κοινό virtual gateway FHRP ενώ τα uplinks περνούν ένα ένα· μετά, μένει μόνο το νέο core">
+      <g class="scs-a">
+        <rect class="scs-box" x="320" y="40" width="120" height="44" rx="5" style="stroke:var(--accent);stroke-width:1.8;"/><text class="scs-name" x="380" y="60" style="fill:var(--accent);">ΠΑΛΙΟ CORE</text><text class="scs-cap" x="380" y="76" style="fill:var(--accent);">όλα τα GW: SPOF</text>
+        <rect class="scs-box" x="180" y="170" width="100" height="34" rx="5"/><text class="scs-name" x="230" y="191">Πρόσβαση</text>
+        <rect class="scs-box" x="480" y="170" width="100" height="34" rx="5"/><text class="scs-name" x="530" y="191">Πρόσβαση</text>
+        <line class="scs-link" x1="360" y1="84" x2="230" y2="170"/><line class="scs-link" x1="400" y1="84" x2="530" y2="170"/>
+        <text class="scs-cap" x="380" y="228" style="fill:var(--accent);font-weight:700;">Ένα core: αν το βγάλεις, πέφτουν όλα.</text>
+      </g>
+      <g class="scs-b">
+        <rect class="scs-box" x="200" y="40" width="120" height="44" rx="5"/><text class="scs-name" x="260" y="60">ΠΑΛΙΟ CORE</text><text class="scs-cap" x="260" y="76">αδειάζει</text>
+        <rect class="scs-box" x="440" y="40" width="120" height="44" rx="5" style="stroke:var(--defender);stroke-width:1.8;"/><text class="scs-name" x="500" y="60" style="fill:var(--defender);">ΝΕΟ CORE</text><text class="scs-cap" x="500" y="76" style="fill:var(--defender);">αναλαμβάνει</text>
+        <line class="scs-link" x1="320" y1="62" x2="440" y2="62" style="stroke:var(--defender);stroke-width:2;opacity:1;"/><text class="scs-cap" x="380" y="54" style="fill:var(--defender);">FHRP + routing</text>
+        <rect class="scs-box" x="180" y="170" width="100" height="34" rx="5"/><text class="scs-name" x="230" y="191">Πρόσβαση</text>
+        <rect class="scs-box" x="480" y="170" width="100" height="34" rx="5"/><text class="scs-name" x="530" y="191">Πρόσβαση</text>
+        <line class="scs-link" x1="250" y1="84" x2="230" y2="170" style="stroke-dasharray:5,4;"/><line class="scs-link" x1="500" y1="84" x2="530" y2="170" style="stroke:var(--defender);stroke-width:2;opacity:1;"/>
+        <text class="scs-cap" x="380" y="228" style="fill:var(--defender);font-weight:700;">Και τα δύο ζωντανά, κοινό virtual gateway· πέρασε κάθε uplink, μετά σβήσε το παλιό core.</text>
+      </g>
+    </svg>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Η Μεταβαση, Ζευξη με Ζευξη</h2>
+  <p class="section-thesis"><em>Παράλληλα, ταίριασμα, μετακίνηση, αλλαγή gateway, απόσυρση. Με το virtual gateway οι hosts δεν προσέχουν ποτέ τη μετακίνηση.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Βημα</th><th>Κανε</th><th>Επαναφορα</th></tr></thead>
+    <tbody>
+      <tr><td>1 · Ετοίμασε το νέο core</td><td>Βάλε το στο rack, σύνδεσέ το, φόρτωσε το config, αλλά άφησε κλειστά τα uplinks προς την πρόσβαση. Έλεγξέ το στην άκρη.</td><td>Άφησέ το κλειστό / βγάλ' το.</td></tr>
+      <tr><td>2 · Κάνε το gateway virtual</td><td>Κάνε το gateway κάθε VLAN virtual IP του FHRP στο παλιό core (οι hosts δείχνουν πια στο virtual, ίδιο IP).</td><td>Γύρνα στο απλό SVI.</td></tr>
+      <tr><td>3 · Ταίριαξε τα cores</td><td>Σήκωσε FHRP ανάμεσα στο παλιό (active) και το νέο (standby), και γειτονία routing / κοινό trunk ανάμεσά τους.</td><td>Βγάλε το νέο core από το group FHRP.</td></tr>
+      <tr><td>4 · Μετακίνησε τα uplinks</td><td>Σύνδεσε κάθε access switch και στα δύο cores, μετά μετακίνησε το κύριο uplink του, ένα τη φορά. Το STP/bond κρατά πάντα έναν δρόμο.</td><td>Γύρνα το uplink στο παλιό core.</td></tr>
+      <tr><td>5 · Γύρνα το ενεργό gateway</td><td>Ανέβασε την προτεραιότητα FHRP του νέου core ώστε να γίνει active για κάθε VLAN. Κάτω από δευτερόλεπτο, χωρίς αλλαγή IP.</td><td>Κατέβασε την προτεραιότητα: το παλιό core ξαναγίνεται active.</td></tr>
+      <tr><td>6 · Απόσυρση</td><td>Επιβεβαίωσε ότι το παλιό core δεν περνά κίνηση και δεν είναι active σε κανένα group, μετά σβήσ' το.</td><td>Άναψέ το + ανέβασε ξανά την προτεραιότητα (υπάρχει στο export).</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — το MAC του gateway και ο root του STP</span>
+    <p>Δύο παγίδες. Πρώτον, αν οι hosts δείχνουν στο <em>πραγματικό</em> MAC του core και όχι σε <em>virtual</em> MAC του FHRP, η μετακίνηση του gateway αλλάζει το MAC και αφήνει στον αέρα τις caches ARP μέχρι να λήξουν. Πήγαινε σε FHRP (βήμα 2) <em>πριν</em> την αλλαγή, ώστε IP και MAC του gateway να μεταφέρονται. Δεύτερον, αποφάσισε συνειδητά τον <strong>root του spanning tree</strong>: στην παράλληλη φάση το νέο core πρέπει να γίνει root με ελεγχόμενο βήμα, όχι να κερδίσει ή να χάσει μια εκλογή κατά τύχη και να ξανασυγκλίνει όλο το δίκτυο. Όρισε ρητά τις bridge priorities.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Η Λιστα Ελεγχου του Παραθυρου <span class="safe-badge">Ελεγχος πεδιου</span></h2>
+  <table class="cheat">
+    <thead><tr><th>Πριν ξεκινησεις</th><th>Γιατι</th></tr></thead>
+    <tbody>
+      <tr><td>Ίδιο config παλιό → νέο, ελεγμένο</td><td>Το νέο core πρέπει να ταιριάζει σε VLAN, routing, ACLs, υπηρεσίες: κάθε διαφορά εδώ είναι η διακοπή.</td></tr>
+      <tr><td>Gateways ήδη virtual (FHRP)</td><td>Κάνει IP και MAC του gateway μεταφερόμενα, ώστε η αλλαγή να μη φαίνεται.</td></tr>
+      <tr><td>Ρητές προτεραιότητες για τον root του STP</td><td>Καμία εκλογή-έκπληξη όταν εμφανιστεί το δεύτερο core.</td></tr>
+      <tr><td>Διπλή σύνδεση πριν μετακινήσεις</td><td>Κάθε access switch έχει δρόμο και προς τα δύο cores πριν μετακινηθεί οποιοδήποτε κύριο uplink.</td></tr>
+      <tr><td>Απόδειξε ότι το παλιό core είναι άδειο πριν το σβήσεις</td><td>Κανένα active group FHRP, καμία κίνηση. Τότε απόσυρέ το.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Μη σβήνεις ποτέ το παλιό core πριν σταματήσουν όλα να εξαρτώνται από αυτό</strong>: τρέξε το νέο παράλληλα.</li>
+      <li><strong>Κάνε πρώτα το gateway virtual (FHRP)</strong>, ώστε IP και MAC να μετακινούνται με αλλαγή προτεραιότητας και όχι με καλώδια.</li>
+      <li><strong>Σύνδεσε διπλά τα access switches, μετά μετακίνησε τα uplinks ένα ένα</strong>: πάντα επιζεί ένας δρόμος.</li>
+      <li><strong>Γύρνα το ενεργό gateway με προτεραιότητα FHRP</strong>: κάτω από δευτερόλεπτο, χωρίς αλλαγή διεύθυνσης για τους hosts.</li>
+      <li><strong>Όρισε συνειδητά τον root του STP</strong> και έλεγξε ότι τα config ταιριάζουν: οι εκπλήξεις είναι ένα MAC που άλλαξε και μια νέα εκλογή root.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Core στο τελος της ζωης του που φοβασαι να αγγιξεις;</h3>
+    <p>Η αλλαγή core γίνεται χωρίς δράμα όταν το νέο τρέχει δίπλα στο παλιό και η κίνηση περνά σταδιακά. Τρέχω τα δύο cores παράλληλα, μετακινώ uplinks και gateways ένα ένα, και αποσύρω το παλιό μόνο όταν δεν κουβαλά τίποτα.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

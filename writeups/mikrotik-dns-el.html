@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="el" data-view="terminal">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>MikroTik: DNS, DoH &amp; Φίλτρα FQDN — S. Markakis</title>
+<meta name="description" content="Το RouterOS είναι πραγματικός DNS server: caching resolver, static εγγραφές με regex και split-horizon, σωστό DNS-over-HTTPS, address-lists με FQDN στο firewall και μπλοκάρισμα με adlist. Μαζί και το λάθος του open resolver που κάνει τον router σου ενισχυτή DDoS.">
+<meta property="og:title" content="MikroTik: DNS, DoH &amp; Φίλτρα FQDN — S. Markakis">
+<meta property="og:description" content="Το RouterOS είναι πραγματικός DNS server: caching resolver, static εγγραφές με regex και split-horizon, σωστό DNS-over-HTTPS, address-lists με FQDN στο firewall και μπλοκάρισμα με adlist. Μαζί και το λάθος του open resolver που κάνει τον router σου ενισχυτή DDoS.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/mikrotik-dns-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-dns.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/mikrotik-dns.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/mikrotik-dns-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/mikrotik-dns.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/mikrotik-dns-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/mikrotik-dns.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"\203A";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  .ui-shot{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:#dcdcda;}
+  .ui-shot img{display:block;width:100%;height:auto;}
+  .ui-shot figcaption{font-family:var(--font-disp);font-weight:600;font-size:.74rem;letter-spacing:.02em;color:var(--body);background:var(--rule);padding:.5rem .9rem;}
+  .view-switch-wrap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0 0 2.4rem;}
+  .view-switch-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);}
+  .view-toggle{display:inline-flex;gap:.2rem;background:var(--code-bg);border:1px solid var(--rule);border-radius:999px;padding:.25rem;}
+  .view-toggle .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;border:none;background:none;color:var(--body);padding:.42rem 1.15rem;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;}
+  .view-toggle .vt-btn.is-active{background:var(--accent);color:#fff;}
+  .view-toggle .vt-btn:hover:not(.is-active){color:var(--mid);}
+  html[data-view="winbox"] .term-wrap:not(.vt-keep){display:none;}
+  html[data-view="terminal"] .ui-shot{display:none;}
+  html[data-view="winbox"] .term-only{display:none;}
+  html[data-view="terminal"] .wb-only{display:none;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+</style>
+<script src="../js/theme.js"></script>
+<script src="../js/view-toggle.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MikroTik: DNS, DoH & Φίλτρα FQDN",
+  "description": "Το RouterOS είναι πραγματικός DNS server: caching resolver, static εγγραφές με regex και split-horizon, σωστό DNS-over-HTTPS, address-lists με FQDN στο firewall και μπλοκάρισμα με adlist. Μαζί και το λάθος του open resolver που κάνει τον router σου ενισχυτή DDoS.",
+  "datePublished": "2026-10-05",
+  "dateModified": "2026-10-05",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/mikrotik-dns-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/mikrotik-dns.png",
+  "keywords": [
+    "mikrotik",
+    "security"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#mikrotik-dns"
+  },
+  "timeRequired": "PT8M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="mikrotik-dns.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span>MikroTik / RouterOS</span> &nbsp;·&nbsp; Ασφαλεια &nbsp;·&nbsp; Οκτωβριος 2026</p>
+  <h1 class="post-title">MikroTik DNS<br>DoH &amp; Φιλτρα FQDN</h1>
+  <p class="post-subtitle">Σε αντίθεση με έναν Cisco router, το RouterOS είναι πραγματικά ικανός DNS server: caching resolver, static εγγραφές με regex και split-horizon, ενσωματωμένο <strong>DNS-over-HTTPS</strong>, και κάτι που κανείς άλλος δεν έχει ακριβώς έτσι: <strong>address-lists με FQDN στο firewall</strong>, που μετατρέπουν ονόματα σε ζωντανούς κανόνες. Απέχει επίσης ένα <code>allow-remote-requests</code> από το να γίνει ανοιχτός ενισχυτής DDoS. Το αντίστοιχο σε Cisco είναι το <a href="cisco-dns-el.html">Cisco IOS: DNS &amp; Υπηρεσίες Ονομάτων</a>.</p>
+  <div class="tags">
+    <span class="tag">MikroTik</span>
+    <span class="tag">DNS</span>
+    <span class="tag">DoH</span>
+    <span class="tag">FQDN</span>
+    <span class="tag">Ασφαλεια</span>
+  </div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Το RouterOS έρχεται με πραγματικό caching resolver, και στην έκδοση 7 κάνει DNS-over-HTTPS χωρίς πρόσθετα, κρατά static εγγραφές με regex, και μπορεί να προωθεί συγκεκριμένες ζώνες σε εσωτερικούς servers (split-horizon). Έτσι ένα MikroTik στην άκρη είναι κανονικό στρώμα DNS για μια μικρή εγκατάσταση, όχι ο συμβιβασμός για υποκατάστημα που είναι το <code>ip dns server</code> ενός Cisco router.</p>
+    <p>Δύο δυνατότητες του RouterOS αξίζουν μόνες τους το post: οι <strong>address-lists με FQDN</strong>, όπου το firewall αναλύει ένα domain και παρακολουθεί τα IP του ώστε να φιλτράρεις με όνομα, και το <strong>adlist</strong> (7.15+), μπλοκάρισμα διαφημίσεων και trackers μέσα στον resolver. Και οι δύο γέρνουν προς την ασφάλεια, και από αυτή την πλευρά τις βλέπουμε εδώ. Πρώτα, το λάθος που τα ακυρώνει όλα: να ανάψεις τον resolver χωρίς firewall.</p>
+    <div class="prereqs-label">Προαπαιτουμενα</div>
+    <ul class="prereqs-list">
+      <li>RouterOS 7.x (DoH και adlist θέλουν 7.x· το adlist συγκεκριμένα 7.15+)</li>
+      <li>Σωστό ρολόι μέσω <a href="mikrotik-hardening-el.html">NTP</a>: χωρίς αυτό αποτυγχάνει ο έλεγχος του πιστοποιητικού DoH</li>
+      <li>Ένα <a href="mikrotik-firewall-el.html">firewall</a> στο input chain που μπορείς να αλλάξεις (σε αυτό βασιζόμαστε για να κλείσει η θύρα 53)</li>
+    </ul>
+  </div>
+
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 196" role="img" aria-label="Η διαδρομή του DNS στο RouterOS: ερώτημα client μέσα από adlist και static εγγραφές, DoH upstream, και address-list με FQDN που τροφοδοτεί το firewall">
+      <style>
+        .dbox{fill:var(--card);stroke:var(--rule);stroke-width:1.5;}
+        .daccent{fill:var(--card);stroke:var(--accent);stroke-width:1.5;}
+        .dlbl{fill:var(--mid);font-family:var(--font-disp),sans-serif;font-weight:700;font-size:14px;letter-spacing:.03em;}
+        .dsub{fill:var(--body);font-family:var(--font-mono),monospace;font-size:10px;}
+        .darr{stroke:var(--accent);stroke-width:2;fill:none;opacity:.45;}
+        .dcap{fill:var(--body);font-family:var(--font-body),sans-serif;font-size:10px;}
+        .pkt{fill:var(--accent);}
+        .fw-ring{fill:none;stroke:var(--defender);stroke-width:2;transform-origin:650px 150px;}
+        @keyframes mtflow{
+          0%{transform:translate(142px,100px);opacity:0;}
+          6%{opacity:1;}
+          28%{transform:translate(250px,100px);opacity:1;}
+          38%{transform:translate(250px,100px);opacity:1;}
+          58%{transform:translate(560px,52px);opacity:1;}
+          66%{transform:translate(560px,52px);opacity:1;}
+          86%{transform:translate(250px,100px);opacity:1;}
+          98%{transform:translate(142px,100px);opacity:1;}
+          100%{transform:translate(142px,100px);opacity:0;}
+        }
+        @keyframes fwfeed{
+          0%,66%{transform:translate(452px,120px);opacity:0;}
+          72%{opacity:1;}
+          92%{transform:translate(558px,146px);opacity:1;}
+          100%{transform:translate(558px,146px);opacity:0;}
+        }
+        @keyframes fwPulse{0%,70%{opacity:0;}80%{opacity:.8;}100%{opacity:0;}}
+        .pkt-q{animation:mtflow 6s ease-in-out infinite;}
+        .pkt-fw{animation:fwfeed 6s ease-in-out infinite;}
+        .fw-ring{animation:fwPulse 6s ease-in-out infinite;}
+        @media (prefers-reduced-motion:reduce){
+          .pkt-q{animation:none;transform:translate(350px,100px);opacity:1;}
+          .pkt-fw{animation:none;transform:translate(558px,146px);opacity:1;}
+          .fw-ring{animation:none;opacity:.6;}
+          .darr{opacity:.8;}
+        }
+      </style>
+      <defs><marker id="ah2" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--accent)"/></marker></defs>
+      <rect class="dbox" x="20" y="74" width="120" height="52" rx="6"/>
+      <text class="dlbl" x="80" y="98" text-anchor="middle">CLIENT</text>
+      <text class="dsub" x="80" y="114" text-anchor="middle">ερώτημα</text>
+      <rect class="daccent" x="250" y="40" width="200" height="120" rx="6"/>
+      <text class="dlbl" x="350" y="64" text-anchor="middle">ROUTEROS DNS</text>
+      <text class="dsub" x="350" y="84" text-anchor="middle">adlist → μπλοκ</text>
+      <text class="dsub" x="350" y="100" text-anchor="middle">static → απάντηση</text>
+      <text class="dsub" x="350" y="116" text-anchor="middle">cache → απάντηση</text>
+      <text class="dsub" x="350" y="132" text-anchor="middle">αλλιώς → DoH</text>
+      <rect class="dbox" x="560" y="26" width="180" height="48" rx="6"/>
+      <text class="dlbl" x="650" y="48" text-anchor="middle">DoH UPSTREAM</text>
+      <text class="dsub" x="650" y="64" text-anchor="middle">https:// resolver</text>
+      <rect class="dbox" x="560" y="126" width="180" height="48" rx="6"/>
+      <text class="dlbl" x="650" y="148" text-anchor="middle">FIREWALL</text>
+      <text class="dsub" x="650" y="164" text-anchor="middle">FQDN address-list</text>
+      <path class="darr" d="M142,100 L248,100" marker-end="url(#ah2)"/>
+      <path class="darr" d="M452,70 L558,52" marker-end="url(#ah2)"/>
+      <path class="darr" d="M452,120 L558,146" marker-end="url(#ah2)"/>
+      <text class="dcap" x="195" y="92" text-anchor="middle">:53 (μόνο από μέσα)</text>
+      <text class="dcap" x="505" y="48" text-anchor="middle">TLS</text>
+      <text class="dcap" x="505" y="140" text-anchor="middle">IP από την ανάλυση</text>
+      <circle class="fw-ring" cx="650" cy="150" r="10"/>
+      <circle class="pkt pkt-fw" r="5"/>
+      <circle class="pkt pkt-q" r="6"/>
+    </svg>
+  </div>
+
+  <div class="view-switch-wrap">
+    <span class="view-switch-label">Ακολουθησε σε</span>
+    <div class="view-toggle" role="tablist" aria-label="Επίλεξε προβολή Terminal ή WinBox">
+      <button type="button" class="vt-btn is-active" data-view="terminal" role="tab" aria-selected="true">Terminal</button>
+      <button type="button" class="vt-btn" data-view="winbox" role="tab" aria-selected="false">WinBox</button>
+    </div>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Ο Caching Resolver, και η Παγιδα του Open Resolver</h2>
+  <p class="section-thesis"><em>Ο resolver ανάβει με μία γραμμή. Για όλο το internet ανάβει με την ίδια γραμμή και μία λάθος σημαία, και σε κάνει ενισχυτή DNS reflection. Άναψέ τον, και αμέσως κλείσε τη θύρα 53 προς τα έξω.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — resolver + ο κανονας firewall που πρεπει να τον συνοδευει</span>
+    <pre class="term"><span class="cmt"># Caching resolver. Με allow-remote-requests=yes τον χρησιμοποιούν οι clients του LAN...</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/set servers=1.1.1.1,9.9.9.9 allow-remote-requests=yes \</span>
+<span class="pc"></span> <span class="out">    cache-size=4096KiB cache-max-ttl=1d</span>
+
+<span class="cmt"># ...αλλά η ίδια σημαία απαντά και στο WAN. Κλείσε ΤΩΡΑ τη 53 απ' έξω.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/firewall/filter add chain=input in-interface-list=WAN \</span>
+<span class="pc"></span> <span class="out">    protocol=udp dst-port=53 action=drop comment="no open resolver"</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/firewall/filter add chain=input in-interface-list=WAN \</span>
+<span class="pc"></span> <span class="out">    protocol=tcp dst-port=53 action=drop</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dns/ui-dns.webp" type="image/webp"><img src="assets/mikrotik-dns/ui-dns.png" alt="WinBox, ρυθμίσεις IP DNS: upstream servers 1.1.1.1 και 9.9.9.9, DoH server με επιλεγμένο το Verify DoH Certificate, Allow Remote Requests ενεργό, cache σχεδόν γεμάτη." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → DNS — οι ρυθμίσεις του resolver: upstream servers, Allow Remote Requests ενεργό, και ο DoH server με επιλεγμένο το Verify DoH Certificate. Static / Cache / Adlist ανοίγουν από τα κουμπιά δεξιά.</figcaption>
+  </figure>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — allow-remote-requests Χωρις Firewall = Ενισχυτης</span>
+    <p>Είναι το πιο συχνό λάθος σε MikroTik στο δημόσιο internet. Το <code>allow-remote-requests=yes</code> δεν σημαίνει «μόνο LAN», σημαίνει «απάντα σε όποιον φτάνει το UDP 53». Ένα μικρό ερώτημα γυρνά μεγάλη απάντηση, οπότε ο επιτιθέμενος πλαστογραφεί το IP του θύματος και ο router σου το πλημμυρίζει: κλασικό DNS reflection/amplification. Το μηχάνημά σου καταλήγει σε λίστες κατάχρησης και το αποκλείουν. Η σημαία είναι εντάξει· πρέπει όμως <strong>πάντα</strong> να συνοδεύεται από κανόνα στο input chain που πετάει τη 53 από τη λίστα interfaces του WAN. Επαλήθευσε απ' έξω με <code>dig @your-public-ip google.com</code>: πρέπει να λήξει με timeout.</p>
+  </div>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Static Εγγραφες, Regex &amp; Split-Horizon</h2>
+  <p class="section-thesis"><em>Το static DNS του RouterOS κάνει περισσότερα από εγγραφές A: CNAME, TXT, wildcards με regex, και εγγραφές FWD που προωθούν μια συγκεκριμένη ζώνη σε εσωτερικό server. Split-horizon χωρίς δεύτερο μηχάνημα.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — static εγγραφες και προωθηση υπο ορους</span>
+    <pre class="term"><span class="cmt"># Απλή εγγραφή A, και μία AAAA.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/static add name=nas.lab.lan address=10.0.0.20</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/static add name=nas.lab.lan type=AAAA address=2001:db8::20</span>
+
+<span class="cmt"># Wildcard με regex: ό,τι είναι κάτω από internal.lab.lan σε έναν host.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/static add regexp=".*\\.internal\\.lab\\.lan" address=10.0.0.10</span>
+
+<span class="cmt"># Split-horizon: προώθησε μία ζώνη στον εσωτερικό AD/DNS server,</span>
+<span class="cmt"># όλα τα άλλα πάνε κανονικά στο upstream.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/static add name=corp.lan type=FWD forward-to=10.0.0.5 \</span>
+<span class="pc"></span> <span class="out">    match-subdomain=yes</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dns/ui-static.webp" type="image/webp"><img src="assets/mikrotik-dns/ui-static.png" alt="WinBox, λίστα IP DNS Static: μια εγγραφή A, μια AAAA, ένα wildcard με regexp και μια εγγραφή FWD για προώθηση υπό όρους." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → DNS → Static — πολλά παραπάνω από εγγραφές A: μια AAAA, ένα wildcard με regexp (.*\.internal\.lab\.lan), και μια FWD που προωθεί το corp.lan σε εσωτερικό resolver (split-horizon).</figcaption>
+  </figure>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Οι Εγγραφες Regex Ελεγχονται σε Καθε Ερωτημα</span>
+    <p>Μια static εγγραφή με <code>regexp=</code> ελέγχεται απέναντι σε <em>κάθε</em> όνομα που βλέπει ο resolver, με τη σειρά, πριν απαντήσει η cache. Λίγες είναι εντάξει· δεκάδες άπληστα patterns προσθέτουν μετρήσιμη καθυστέρηση σε όλα. Προτίμησε ακριβείς εγγραφές <code>name=</code> και <code>match-subdomain=yes</code> όπου γίνεται, και κράτα τα regex για εκεί που χρειάζονται πραγματικά. Βάλε άγκυρα στα patterns (<code>\\.lab\\.lan$</code>) ώστε να μην ταιριάζουν περισσότερα απ' όσα ήθελες: η ίδια παγίδα χωρίς άγκυρα δαγκώνει και στα scripts του RouterOS.</p>
+  </div>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">DNS-over-HTTPS: Στημενο Ωστε να Ελεγχει Πραγματικα</h2>
+  <p class="section-thesis"><em>Το DoH κρυπτογραφεί τα ερωτήματα του ίδιου του router προς τα έξω, ώστε ο πάροχος να μην τα βλέπει ούτε να τα αλλάζει. Η παγίδα είναι ότι δουλεύει σιωπηλά και χωρίς έλεγχο πιστοποιητικού, οπότε χάνεται το νόημα. Βάλε τη CA και έλεγξε.</em></p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — DoH με πραγματικο ελεγχο πιστοποιητικου</span>
+    <pre class="term"><span class="cmt"># Κατέβασε και βάλε το πακέτο CA που δημοσιεύει η Mozilla, ώστε ο router</span>
+<span class="cmt"># να μπορεί στ' αλήθεια να ελέγξει το πιστοποιητικό του DoH server.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/tool/fetch url="https://curl.se/ca/cacert.pem" mode=https</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/certificate/import file-name=cacert.pem passphrase=""</span>
+
+<span class="cmt"># Στρέψε το DoH σε έναν resolver και ΑΠΑΙΤΗΣΕ έλεγχο πιστοποιητικού.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/set use-doh-server="https://cloudflare-dns.com/dns-query" \</span>
+<span class="pc"></span> <span class="out">    verify-doh-cert=yes</span></pre>
+  </div>
+
+  <p class="wb-only">Οι ρυθμίσεις DoH δεν είναι ξεχωριστή οθόνη· είναι το πεδίο <strong>Use DoH Server</strong> και το κουτάκι <strong>Verify DoH Certificate</strong> στις ρυθμίσεις IP → DNS παραπάνω. Άφησε το κουτάκι επιλεγμένο και βάλε πρώτα τη CA, αλλιώς ο έλεγχος αποτυγχάνει κλειστός.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Το DoH Θελει το Ρολοι, και το Αυγο με την Κοτα που Φτιαχνει</span>
+    <p>Ο έλεγχος πιστοποιητικού κοιτά ημερομηνίες, οπότε ένας router με λάθος ρολόι απορρίπτει ένα σωστό πιστοποιητικό DoH. Ή, ακόμα χειρότερα, κλείνεις το <code>verify-doh-cert</code> «για να δουλέψει» και έχεις DoH χωρίς authentication, δηλαδή θέατρο. Όμως το NTP συχνά βρίσκει τον <em>δικό του</em> server με όνομα, που θέλει DNS, που μόλις το πήγες σε DoH. Σπάσε τον κύκλο: όρισε το NTP με <strong>διεύθυνση IP</strong> (ή static εγγραφή DNS για τον NTP server), άσε το ρολόι να συγχρονιστεί με απλό DNS, και μετά άναψε το DoH. Δες το post για τη <a href="mikrotik-hardening-el.html">θωράκιση</a> για τη σωστή σειρά στην εκκίνηση.</p>
+  </div>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Address-Lists με FQDN &amp; Μπλοκαρισμα με Adlist</h2>
+  <p class="section-thesis"><em>Δύο δυνατότητες που υπάρχουν μόνο επειδή DNS και firewall ζουν στο ίδιο μηχάνημα: φιλτράρισμα κίνησης με domain, και μπλοκάρισμα διαφημίσεων και trackers τη στιγμή της ανάλυσης.</em></p>
+  <p>Μια εγγραφή <strong>address-list με FQDN</strong> κρατά όνομα αντί για IP. Ο router το αναλύει και κρατά τη λίστα γεμάτη με όσα δείχνει τώρα το όνομα, οπότε ένας κανόνας που ταιριάζει αυτή τη λίστα ακολουθεί το domain όταν αλλάζουν τα IP του. Χρήσιμο για να επιτρέψεις μια υπηρεσία SaaS ή να μπλοκάρεις έναν γνωστό κακό host με το όνομά του.</p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — φιλτρο με domain</span>
+    <pre class="term"><span class="cmt"># Το firewall αναλύει αυτό το όνομα και παρακολουθεί μόνο του τα IP.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/firewall/address-list add list=blocked address=tracker.example.com</span>
+
+<span class="cmt"># Πέτα την κίνηση forward προς ό,τι δείχνει αυτό το όνομα.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/firewall/filter add chain=forward dst-address-list=blocked \</span>
+<span class="pc"></span> <span class="out">    action=drop comment="FQDN-based block"</span></pre>
+  </div>
+
+  <p class="wb-only">Το μπλοκάρισμα με FQDN είναι δύο κομμάτια, αλλού στο WinBox: το <strong>IP → Firewall → Address Lists</strong> κρατά τη λίστα <code>blocked</code> (το RouterOS αναλύει κάθε όνομα στα τρέχοντα IP του), και ένα drop στο forward chain στο <strong>IP → Firewall → Filter Rules</strong> ταιριάζει το <code>dst-address-list=blocked</code>. Η γραμμή με regexp στη λίστα Static παραπάνω είναι η εναλλακτική στο επίπεδο του ονόματος.</p>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS 7.15+ — μπλοκαρισμα διαφημισεων/trackers στο DNS</span>
+    <pre class="term"><span class="cmt"># Φόρτωσε μια λίστα σε μορφή hosts· όσα ονόματα ταιριάζουν γυρνούν 0.0.0.0.</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/adlist add url="https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts" \</span>
+<span class="pc"></span> <span class="out">    ssl-verify=yes</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/adlist/reload</span>
+<span class="cmt"># δείχνει πόσα ταίριαξαν ανά λίστα</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/adlist/print</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dns/ui-adlist.webp" type="image/webp"><img src="assets/mikrotik-dns/ui-adlist.png" alt="WinBox, καρτέλα IP DNS Adlist: η ενιαία λίστα hosts του StevenBlack με SSL Verify yes και περίπου 54.000 ονόματα." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → DNS → Adlist (7.15+) — η ενιαία λίστα hosts του StevenBlack, φορτωμένη με HTTPS (SSL Verify ενεργό), ~54.000 ονόματα μπλοκαρισμένα στον resolver. Πρόσεχε τη RAM σε μικρά μηχανήματα.</figcaption>
+  </figure>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Που Ταιριαζει το Adlist (και Που Οχι)</span>
+    <p>Το adlist είναι πραγματικό κέρδος σε δίκτυο επισκεπτών ή οικογένειας: λιγότεροι trackers, λιγότερη ύποπτη κίνηση, κανένα πρόγραμμα στους clients. Τρώει όμως RAM ανάλογα με τη λίστα, οπότε μη φορτώσεις εκατομμύρια εγγραφές σε ένα hEX των 16 MB. Σε μικρά μηχανήματα κράτα μικρές λίστες ή άφησε το μπλοκάρισμα σε ξεχωριστό Pi-hole/AdGuard και τον router απλώς να προωθεί. Και θυμήσου ότι οι clients το παρακάμπτουν με δικό τους DoH (8.8.8.8, 1.1.1.1 στον browser). Αν χρειάζεσαι επιβολή, ανακατεύθυνε ή κόψε και την έξοδο στη 53 και στη 443 προς γνωστούς DoH servers, όπως δείχνει το post για το <a href="mikrotik-firewall-el.html">firewall</a>.</p>
+  </div>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Επαληθευσε <span class="safe-badge">Ασφαλες να το Τρεξεις</span></h2>
+  <div class="term-wrap">
+    <span class="term-label">RouterOS — διαβασε την cache και επιβεβαιωσε τη συμπεριφορα</span>
+    <pre class="term"><span class="cmt"># servers, DoH, cache-used</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/print</span>
+<span class="cmt"># ζωντανές εγγραφές στην cache</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/cache/print</span>
+<span class="cmt"># καθάρισέ την όταν δοκιμάζεις</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/dns/cache/flush</span>
+<span class="cmt"># FQDN → IP</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/ip/firewall/address-list/print where list=blocked</span>
+<span class="pc">[admin@edge] &gt;</span> <span class="out">/log/print where topics~"dns"</span></pre>
+  </div>
+
+  <figure class="ui-shot">
+    <picture><source srcset="assets/mikrotik-dns/ui-cache.webp" type="image/webp"><img src="assets/mikrotik-dns/ui-cache.png" alt="WinBox, καρτέλα IP DNS Cache: static εγγραφές με σημαία S δίπλα σε δυναμικές εγγραφές A και AAAA, με τα TTL να μετρούν αντίστροφα." loading="lazy" width="1400" height="738"></picture>
+    <figcaption>IP → DNS → Cache — η ζωντανή cache: οι static εγγραφές (σημαία S) δίπλα σε όσες έφερε ο resolver, η καθεμία με το TTL της να μετρά αντίστροφα.</figcaption>
+  </figure>
+  <table class="cheat">
+    <thead><tr><th>Ρυθμιση</th><th>Γιατι εχει σημασια</th></tr></thead>
+    <tbody>
+      <tr><td>allow-remote-requests=yes</td><td>Το χρειάζονται οι clients του LAN· <strong>πρέπει</strong> να συνοδεύεται από drop της 53 στο WAN</td></tr>
+      <tr><td>verify-doh-cert=yes</td><td>Χωρίς αυτό, το DoH είναι κρυπτογραφημένο αλλά χωρίς authentication: καμία εγγύηση ακεραιότητας</td></tr>
+      <tr><td>type=FWD + match-subdomain</td><td>Split-horizon: στείλε μία ζώνη στον εσωτερικό server</td></tr>
+      <tr><td>address-list = FQDN</td><td>Το firewall ακολουθεί τα τρέχοντα IP ενός domain</td></tr>
+      <tr><td>adlist (7.15+)</td><td>Μπλοκάρισμα στον resolver· περιορίζεται από τη RAM, παρακάμπτεται με DoH στον client</td></tr>
+    </tbody>
+  </table>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Το <code>allow-remote-requests=yes</code> πάει πάντα μαζί με κανόνα που πετάει τη 53 από το WAN</strong>: ο open resolver σε κάνει ενισχυτή DDoS.</li>
+      <li><strong>Προτίμησε ακριβείς static εγγραφές και <code>match-subdomain</code> αντί για regex</strong>· βάλε άγκυρα σε όποιο regex χρειαστείς, γιατί τρέχει σε κάθε ερώτημα.</li>
+      <li><strong>Το DoH μετράει μόνο με <code>verify-doh-cert=yes</code></strong> και εγκατεστημένη CA, και όρισε πρώτα το NTP με IP για να ξεφύγεις από τον κύκλο ρολόι/DNS στην εκκίνηση.</li>
+      <li><strong>Οι address-lists με FQDN</strong> αφήνουν το firewall να ακολουθεί τα IP ενός domain: επίτρεψε μια υπηρεσία SaaS ή μπλόκαρε έναν host με το όνομά του.</li>
+      <li><strong>Το adlist είναι εξαιρετικό για επισκέπτες και οικογένεια</strong>, αλλά περιορίζεται από τη RAM και παρακάμπτεται από τον client· σε μικρά μηχανήματα δώσ' το σε Pi-hole.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Θελεις DNS που φιλτραρει, κρυπτογραφει και δεν γινεται οπλο;</h3>
+    <p>Ένα σωστό στρώμα resolver (DoH upstream, μπλοκάρισμα διαφημίσεων/trackers, firewall με FQDN, κανένας open resolver) κάνει ένα δίκτυο πιο ήσυχο και ασφαλές χωρίς να αγγίξεις ούτε μία συσκευή. Το στήνω σε εγκαταστάσεις MikroTik και Cisco. Ας σχεδιάσουμε το δικό σου.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>

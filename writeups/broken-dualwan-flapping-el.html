@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}</style>
+<title>Broken by Design: Το Failover που Πάει κι Έρχεται — S. Markakis</title>
+<meta name="description" content="Όταν το health probe ενός dual-WAN είναι λάθος, το default route πηδάει από τη μία γραμμή στην άλλη κάθε λίγα δευτερόλεπτα και κόβει τις συνεδρίες σε κάθε αλλαγή: χειρότερο από μια καθαρή διακοπή. Πώς το προκαλούν τα κακά probes και η έλλειψη hold-down, και πώς κάνεις το failover σταθερό.">
+<meta property="og:title" content="Broken by Design: Το Failover που Πάει κι Έρχεται — S. Markakis">
+<meta property="og:description" content="Όταν το health probe ενός dual-WAN είναι λάθος, το default route πηδάει από τη μία γραμμή στην άλλη κάθε λίγα δευτερόλεπτα και κόβει τις συνεδρίες σε κάθε αλλαγή: χειρότερο από μια καθαρή διακοπή. Πώς το προκαλούν τα κακά probes και η έλλειψη hold-down, και πώς κάνεις το failover σταθερό.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/broken-dualwan-flapping-el.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/broken-dualwan-flapping.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/broken-dualwan-flapping.png">
+<meta property="og:locale" content="el_GR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/broken-dualwan-flapping-el.html">
+<link rel="alternate" hreflang="en" href="https://s-markakis.github.io/writeups/broken-dualwan-flapping.html">
+<link rel="alternate" hreflang="el" href="https://s-markakis.github.io/writeups/broken-dualwan-flapping-el.html">
+<link rel="alternate" hreflang="x-default" href="https://s-markakis.github.io/writeups/broken-dualwan-flapping.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.cmt{color:var(--body);font-style:italic;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  /* dual-wan flap (bdf-) */
+  .bdf-box{fill:var(--bg);stroke:var(--mid);stroke-width:1.6;}
+  .bdf-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:12px;fill:var(--mid);text-anchor:middle;}
+  .bdf-cap{font-family:var(--font-body),sans-serif;font-size:11px;fill:var(--body);text-anchor:middle;}
+  .bdf-link{stroke:var(--body);stroke-width:1.6;fill:none;opacity:.5;}
+  @keyframes bdfA{0%,46%{opacity:1;}50%,96%{opacity:.12;}100%{opacity:1;}}
+  @keyframes bdfB{0%,46%{opacity:.12;}50%,96%{opacity:1;}100%{opacity:.12;}}
+  .bdf-a{animation:bdfA 3.2s ease-in-out infinite;}
+  .bdf-b{animation:bdfB 3.2s ease-in-out infinite;}
+  @keyframes bdfX{0%,42%{opacity:0;}47%,53%{opacity:1;}58%,92%{opacity:0;}95%,100%{opacity:1;}}
+  .bdf-x{animation:bdfX 3.2s ease-in-out infinite;}
+  @media (prefers-reduced-motion:reduce){.bdf-a{animation:none;opacity:1;}.bdf-b{animation:none;opacity:.12;}.bdf-x{animation:none;opacity:1;}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Broken by Design: Το Failover που Πάει κι Έρχεται",
+  "description": "Όταν το health probe ενός dual-WAN είναι λάθος, το default route πηδάει από τη μία γραμμή στην άλλη κάθε λίγα δευτερόλεπτα και κόβει τις συνεδρίες σε κάθε αλλαγή: χειρότερο από μια καθαρή διακοπή. Πώς το προκαλούν τα κακά probes και η έλλειψη hold-down, και πώς κάνεις το failover σταθερό.",
+  "datePublished": "2026-10-27",
+  "dateModified": "2026-10-27",
+  "inLanguage": "el",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/broken-dualwan-flapping-el.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/broken-dualwan-flapping.png",
+  "keywords": [
+    "broken-by-design",
+    "routing"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#broken-dualwan-flapping"
+  },
+  "timeRequired": "PT6M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Πίσω στο blog</a>
+
+<div class="wrap">
+  <p style="font-size:.8rem;letter-spacing:.04em;color:var(--body);margin-bottom:1.4rem;"><a href="broken-dualwan-flapping.html" style="font-weight:600;">English</a> &nbsp;·&nbsp; <strong style="color:var(--mid);">Ελληνικά</strong></p>
+  <p class="post-meta"><span class="series-chip">Broken by Design</span> &nbsp;·&nbsp; Layer 3 / WAN · Πως Σπανε τα Δικτυα · Οκτωβριος 2026</p>
+  <h1 class="post-title">Broken by Design<br>Το Failover<br>που Παει κι Ερχεται</h1>
+  <p class="post-subtitle">Το dual-WAN υποτίθεται ότι θα έκανε τις διακοπές αόρατες. Αντί γι' αυτό, η σύνδεση «έρχεται και φεύγει» κάθε λίγα δευτερόλεπτα: κλήσεις VoIP πέφτουν, τα VPN ξανασυνδέονται συνέχεια, τα downloads ξεκινούν από την αρχή. Η κύρια γραμμή είναι στην πραγματικότητα εντάξει. Η λογική του failover πηγαινοέρχεται με βάση έναν έλεγχο υγείας που δεν έπρεπε ποτέ να εμπιστευτεί, και κάθε αλλαγή κόβει όλες τις συνεδρίες. Ένα failover που πάει κι έρχεται είναι χειρότερο από τη διακοπή που έπρεπε να καλύψει.</p>
+  <div class="tags">
+    <span class="tag">Broken by Design</span>
+    <span class="tag">Dual-WAN</span>
+    <span class="tag">Failover</span>
+    <span class="tag">Flapping</span>
+    <span class="tag">Hold-down</span>
+    <span class="tag">Health Probe</span></div>
+  <hr class="title-rule">
+
+  <div class="thesis-card">
+    <p>Το failover σε dual-WAN στηρίζεται σε ένα <strong>health probe</strong>: ο router ελέγχει ξανά και ξανά αν ζει η κύρια γραμμή, και αν ο έλεγχος αποτύχει, ανεβάζει την εφεδρική. Ο σχεδιασμός υποθέτει ότι ο έλεγχος αποτυγχάνει <em>σπάνια</em> και <em>καθαρά</em>, δηλαδή σε πραγματική διακοπή. Όταν το probe δεν είναι αξιόπιστο, αποτυγχάνει και συνέρχεται συνέχεια, και ο router υπάκουα πηγαινοέρχεται σε κάθε τρεμόπαιγμα.</p>
+    <p>Καμία αλλαγή δεν είναι δωρεάν: όταν αλλάζει το default route, αλλάζει το NAT, ακυρώνεται το conntrack και κόβεται κάθε stateful συνεδρία (VoIP, VPN, SSH, downloads), που μετά προσπαθεί να ξαναστηθεί ακριβώς πάνω στην επόμενη αλλαγή. Το αποτέλεσμα είναι ένα δίκτυο που δεν είναι <em>ποτέ</em> σταθερό, χειρότερο από μια καθαρή διακοπή που περιμένεις να περάσει. Η γραμμή είναι εντάξει· φταίει το failover.</p>
+    <div class="prereqs-label">Μερος της σειρας</div>
+    <ul class="prereqs-list">
+      <li><strong><a href="broken-index-el.html">Broken by Design</a></strong> — πώς σπάνε στ' αλήθεια τα δίκτυα, και πώς εντοπίζεις γρήγορα κάθε βλάβη</li>
+      <li>Διάβασέ το μαζί με: <a href="cisco-ipsla-failover-el.html">dual-WAN failover</a>, <a href="mikrotik-routing-rules-el.html">routing rules</a>, <a href="broken-asymmetric-routing-el.html">ασύμμετρο routing</a></li>
+    </ul>
+  </div>
+
+  <p class="section-num">01</p>
+  <h2 class="section-title">Το Route που δεν Ησυχαζει</h2>
+  <p class="section-thesis"><em>Το probe λέει κάτω, ο router αλλάζει γραμμή· το probe λέει πάνω, γυρνά πίσω· και κάθε αλλαγή κόβει όλες τις συνεδρίες.</em></p>
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 760 270" role="img" aria-label="Το default route πηδάει ανάμεσα σε WAN1 και WAN2 καθώς ένα ασταθές health probe λέει πότε πάνω και πότε κάτω· κάθε αλλαγή κόβει τις ενεργές συνεδρίες">
+      <rect class="bdf-box" x="60" y="110" width="110" height="46" rx="5"/><text class="bdf-name" x="115" y="131">Router</text><text class="bdf-cap" x="115" y="147">dual-WAN</text>
+      <line class="bdf-link bdf-a" x1="170" y1="124" x2="520" y2="70"/>
+      <line class="bdf-link bdf-b" x1="170" y1="142" x2="520" y2="200"/>
+      <rect class="bdf-box bdf-a" x="520" y="50" width="120" height="40" rx="5"/><text class="bdf-name bdf-a" x="580" y="75">WAN1 (primary)</text>
+      <rect class="bdf-box bdf-b" x="520" y="180" width="120" height="40" rx="5"/><text class="bdf-name bdf-b" x="580" y="205">WAN2 (backup)</text>
+      <rect class="bdf-box" x="665" y="110" width="80" height="46" rx="5" style="stroke:var(--defender);stroke-width:1.6;"/><text class="bdf-name" x="705" y="137" style="fill:var(--defender);">Internet</text>
+      <line class="bdf-link bdf-a" x1="640" y1="70" x2="700" y2="110"/>
+      <line class="bdf-link bdf-b" x1="640" y1="200" x2="700" y2="150"/>
+      <g class="bdf-x"><circle cx="345" cy="110" r="13" style="fill:var(--bg);stroke:var(--accent);stroke-width:2;"/><text x="345" y="115" style="font-family:var(--font-disp),sans-serif;font-weight:800;font-size:16px;fill:var(--accent);text-anchor:middle;">&times;</text><text class="bdf-cap" x="345" y="90" style="fill:var(--accent);">κομμένη συνεδρία</text></g>
+      <text class="bdf-cap" x="300" y="60" style="fill:var(--body);">ο ενεργός δρόμος αλλάζει WAN1 ↔ WAN2 κάθε λίγα δευτερόλεπτα</text>
+      <text class="bdf-cap" x="380" y="250" style="fill:var(--mid);font-weight:700;">Η κύρια γραμμή είναι εντάξει· το probe κάνει λάθος, και κάθε αλλαγή κόβει όλες τις συνεδρίες.</text>
+    </svg>
+  </div>
+  <p>Αυτό που το ξεχωρίζει από μια πραγματικά κακή γραμμή είναι ο <em>ρυθμός</em>: συνέρχεται και πεθαίνει σε τακτικά διαστήματα, όχι τυχαία, και τα logs δείχνουν το gateway να ανεβοκατεβαίνει πολύ πιο συχνά απ' ό,τι μια πραγματική γραμμή. Μια γραμμή που όντως έπεσε μένει κάτω· ένα probe που τρεμοπαίζει χτυπά σαν μετρονόμος.</p>
+
+  <p class="section-num">02</p>
+  <h2 class="section-title">Γιατι το Probe Λεει Ψεματα</h2>
+  <p class="section-thesis"><em>Σχεδόν πάντα φταίει ο έλεγχος, όχι η γραμμή: λάθος στόχος, πολύ σφιχτοί χρόνοι, ή κανένα hold-down να κόψει την ταλάντωση.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Αιτια</th><th>Γιατι παει κι ερχεται</th></tr></thead>
+    <tbody>
+      <tr><td>Probe σε αναξιόπιστο στόχο</td><td>Ping σε host που βάζει όριο ή χαμηλή προτεραιότητα στο ICMP (ή είναι απλώς ασταθής) κάνει το probe να αποτυγχάνει σε υγιή γραμμή.</td></tr>
+      <tr><td>Πολύ επιθετικοί χρόνοι</td><td>Ένα χαμένο ping αλλάζει το route. Το φυσιολογικό jitter μοιάζει με διακοπή.</td></tr>
+      <tr><td>Κανένα hold-down / υστέρηση</td><td>Τίποτα δεν το εμποδίζει να γυρίσει πίσω τη στιγμή που συνέρχεται το probe, οπότε ταλαντώνεται αντί να σταθεροποιηθεί.</td></tr>
+      <tr><td>Το probe φτάνει στον στόχο και από τα δύο WAN</td><td>Αν ο στόχος φαίνεται και από τις δύο γραμμές, το probe πετυχαίνει ή αποτυγχάνει χωρίς να ξέρεις γιατί. Κάρφωσέ το στο interface που ελέγχεις.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="section-num">03</p>
+  <h2 class="section-title">Τα Συμπτωματα</h2>
+  <p class="section-thesis"><em>Τακτική, ρυθμική αστάθεια και log γεμάτο up/down, όχι η σταθερή σιωπή μιας νεκρής γραμμής.</em></p>
+  <table class="cheat">
+    <thead><tr><th>Τι βλεπεις</th><th>Τι σου λεει</th></tr></thead>
+    <tbody>
+      <tr><td>Η σύνδεση «έρχεται και φεύγει» με ρυθμό</td><td>Ταλαντώνεται το route, δεν πέφτει η γραμμή.</td></tr>
+      <tr><td>Το VoIP κόβεται, το VPN ξανασυνδέεται συνέχεια</td><td>Οι stateful συνεδρίες κόβονται σε κάθε αλλαγή.</td></tr>
+      <tr><td>Logs γεμάτα gateway up/down και αλλαγές route</td><td>Το probe αλλάζει πολύ πιο συχνά απ' ό,τι μια πραγματική γραμμή.</td></tr>
+      <tr><td>Το public IP αλλάζει συνέχεια</td><td>Η κίνηση βγαίνει με άλλη διεύθυνση κάθε φορά που αλλάζει το ενεργό WAN.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="section-num">04</p>
+  <h2 class="section-title">Η Διορθωση: Κανε το Failover Σπανιο και Σταθερο</h2>
+  <p class="section-thesis"><em>Κάνε probe σε αξιόπιστο, ανεξάρτητο στόχο μέσα από το σωστό interface, και βάλε hold-down ώστε μια γραμμή που συνήλθε να μην παίρνει αμέσως πίσω το route.</em></p>
+  <p>Κάνε probe σε κάτι αξιόπιστο και πραγματικά ανεξάρτητο από την εφεδρική διαδρομή, και δέσε το probe στο interface που ελέγχεις, ώστε να μετρά <em>αυτή</em> τη γραμμή και όχι «το internet από όποιον δρόμο βρει». Μετά βάλε απόσβεση: ζήτα αρκετές συνεχόμενες αποτυχίες πριν αλλάξεις, και hold-down πριν γυρίσεις πίσω, ώστε μια γραμμή που απλώς τρεμοπαίζει να μην παρασύρει όλες τις συνεδρίες.</p>
+  <div class="term-wrap"><span class="term-label">Σταθερο recursive probe (RouterOS)</span><pre class="term"><span class="cmt"># probe σε αξιόπιστο IP ΜΟΝΟ μέσα από το wan1 (το recursive route καρφώνει τον δρόμο)</span>
+/ip route add dst-address=9.9.9.9/32 gateway=WAN1-GW scope=10
+/ip route add dst-address=0.0.0.0/0 gateway=9.9.9.9 target-scope=11 \
+    check-gateway=ping distance=1 comment="primary: wan1"
+/ip route add dst-address=0.0.0.0/0 gateway=WAN2-GW distance=2 comment="backup: wan2"
+<span class="cmt"># netwatch με ανεκτικό interval/timeout, ώστε μια στιγμιαία απώλεια να μην είναι διακοπή</span>
+/tool netwatch add host=9.9.9.9 interval=10s timeout=2s</pre></div>
+  <div class="term-wrap"><span class="term-label">Cisco: IP SLA με delay ωστε να μην πηγαινοερχεται</span><pre class="term">ip sla 1
+ icmp-echo 9.9.9.9 source-interface GigabitEthernet0/0/0
+ threshold 1500
+ timeout 2000
+ frequency 5
+track 1 ip sla 1 reachability
+ delay down 15 up 30        <span class="cmt">! hold-down: 15s για αλλαγή, 30s πριν γυρίσει πίσω</span></pre></div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — ο στοχος του probe φαινεται και απο τις δυο γραμμες</span>
+    <p>Αν ο στόχος του ελέγχου φαίνεται από <em>οποιοδήποτε</em> WAN, το probe δεν σου λέει ποτέ καθαρά ότι η κύρια έπεσε. Ακόμα χειρότερα, μετά την αλλαγή μπορεί να «πετύχει» μέσω της εφεδρικής και να γυρίσει αμέσως πίσω. Κάρφωνε πάντα το probe στο συγκεκριμένο interface (recursive route ή <code>source-interface</code>), και διάλεξε στόχο που δεν είναι anycast και προσβάσιμος από παντού. Το «δουλεύει το internet;» δεν είναι ίδιο με το «δουλεύει <em>αυτή η γραμμή</em>;».</p>
+  </div>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Πιασ' το σε 30 Δευτερολεπτα <span class="safe-badge">Ελεγχος πεδιου</span></h2>
+  <p class="section-thesis"><em>Το log των routes και το ιστορικό του gateway ξεχωρίζουν με μια ματιά το πήγαινε-έλα από την πραγματική βλάβη.</em></p>
+  <div class="term-wrap"><span class="term-label">Δες το flap</span><pre class="term"><span class="cmt"># RouterOS: αλλάζει το κύριο route active/inactive με ρυθμό;</span>
+<span class="cmt"># ρυθμικό up/down = flap</span>
+/log print where message~"gateway"
+<span class="cmt"># status + since: πόσο συχνά αλλάζει;</span>
+/tool netwatch print
+<span class="cmt"># ενεργό ή όχι, αυτή τη στιγμή;</span>
+/ip route print where comment~"primary"
+
+<span class="cmt"># Cisco: το ιστορικό του track και του SLA</span>
+show track 1
+show ip sla statistics 1</pre></div>
+  <p>Ένα gateway που ανεβοκατεβαίνει σε τακτικά διαστήματα, αντί να μένει κάτω, είναι η υπογραφή του flap και όχι βλάβης. Διόρθωσε τον στόχο του probe, βάλε hold-down, και το route κάθεται στην κύρια γραμμή όπου ανήκει, και αλλάζει μόνο όταν αυτή πέσει στ' αλήθεια.</p>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Βασικα Συμπερασματα</p>
+    <ol>
+      <li><strong>Ένα failover που πάει κι έρχεται είναι χειρότερο από τη διακοπή</strong>: κάθε αλλαγή κόβει όλες τις stateful συνεδρίες.</li>
+      <li><strong>Η γραμμή είναι συνήθως εντάξει</strong>, το health probe κάνει λάθος. Το σημάδι είναι το ρυθμικό up/down, όχι η σταθερή σιωπή.</li>
+      <li><strong>Probe σε αξιόπιστο, ανεξάρτητο στόχο μέσα από το interface που ελέγχεις</strong>, όχι «το internet από όποιον δρόμο».</li>
+      <li><strong>Βάλε hold-down / υστέρηση</strong> ώστε μια γραμμή που τρεμοπαίζει να μην παίρνει συνέχεια πίσω το route.</li>
+      <li><strong>Probe που φτάνει στον στόχο και από τα δύο WAN δεν λέει τίποτα</strong>: κάρφωσέ το στη γραμμή και απόφυγε στόχους anycast.</li>
+      <li><strong>Διάβασε το ιστορικό του gateway</strong>: μετρονόμος up/down σημαίνει flap· ίσια γραμμή κάτω σημαίνει πραγματική βλάβη.</li>
+    </ol>
+  </div>
+
+  <div class="cta-card">
+    <h3>Dual-WAN που κοβει συνεδριες καθε λιγα δευτερολεπτα;</h3>
+    <p>Ένα failover που πάει κι έρχεται οφείλεται σχεδόν πάντα σε κακό health probe ή σε έλλειψη hold-down, όχι σε κακή γραμμή. Διορθώνω το probe, βάζω υστέρηση ώστε το failover να είναι σπάνιο και σταθερό, και το αποδεικνύω βγάζοντας στ' αλήθεια την κύρια γραμμή.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Κλείσε μια Discovery Call →</a>
+  </div>
+
+</div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← Όλα τα writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+</body>
+</html>
