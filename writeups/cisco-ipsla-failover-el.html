@@ -204,6 +204,9 @@
     <span class="term-label">IOS — ενα probe ICMP απο το κυριο WAN</span>
     <pre class="term"><span class="cmt"># Probe 1: ping 8.8.8.8, με πηγή το κύριο interface WAN,
 # κάθε 2 δευτερόλεπτα, απέτυχε αν δεν έρθει απάντηση μέσα σε 1 δευτερόλεπτο (1000 ms).</span>
+<span class="pc">R1(config)#</span> <span class="out">ip route 8.8.8.8 255.255.255.255 203.0.113.1</span>
+<span class="cmt"># ↑ το καρφί: το probe φεύγει μόνο από το κύριο. Διάλεξε διεύθυνση που κανείς δεν
+# έχει για DNS: όσο το κύριο είναι νεκρό, το 8.8.8.8 δεν το φτάνει ούτε το LAN.</span>
 <span class="pc">R1(config)#</span> <span class="out">ip sla 1</span>
 <span class="pc">R1(config-ip-sla)#</span> <span class="out">icmp-echo 8.8.8.8 source-interface GigabitEthernet0/0</span>
 <span class="pc">R1(config-ip-sla-echo)#</span> <span class="out">frequency 2</span>
@@ -224,7 +227,7 @@ Number of successes: 428   Number of failures: 0</span></pre>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Παγιδα — Κανε Probe σε Στοχο που Δεν Κουνιεται, και Καρφωσε τη Διαδρομη του</span>
-    <p>Δύο λεπτότητες. Πρώτο, διάλεξε έναν στόχο που είναι <strong>πάντα up και όχι η ίδια η πύλη του ISP σου</strong> — τα 8.8.8.8 ή 1.1.1.1 είναι οι τυπικές επιλογές· το probe στο πρώτο hop του ISP σου μπορεί να αναφέρει «υγιές» ενώ το internet πέρα από αυτό είναι νεκρό. Δεύτερο, σε έναν router με default route και από τα δύο WAN, πρέπει να <strong>καρφώσεις το probe στην κύρια διαδρομή</strong> αλλιώς το IOS μπορεί να στείλει το ping από το backup και να βλέπει πάντα επιτυχία. Το <code>source-interface</code> βοηθάει, αλλά η στιβαρή διόρθωση είναι ένα static <code>/32</code> για τον στόχο probe από το κύριο next-hop (<code>ip route 8.8.8.8 255.255.255.255 &lt;primary-gw&gt;</code>) ώστε το probe να δοκιμάζει όντως το κύριο.</p>
+    <p>Δύο λεπτότητες. Πρώτο, διάλεξε έναν στόχο που είναι <strong>πάντα up και όχι η ίδια η πύλη του ISP σου</strong> — τα 8.8.8.8 ή 1.1.1.1 είναι οι τυπικές επιλογές· το probe στο πρώτο hop του ISP σου μπορεί να αναφέρει «υγιές» ενώ το internet πέρα από αυτό είναι νεκρό. Δεύτερο, σε έναν router με default route και από τα δύο WAN, πρέπει να <strong>καρφώσεις το probe στην κύρια διαδρομή</strong> αλλιώς το IOS μπορεί να στείλει το ping από το backup και να βλέπει πάντα επιτυχία. Το <code>source-interface</code> βοηθάει, αλλά η στιβαρή διόρθωση είναι το static <code>/32</code> για τον στόχο probe στην αρχή του block ώστε το probe να δοκιμάζει όντως το κύριο.</p>
   </div>
 
   <!-- 02 -->
@@ -264,12 +267,14 @@ Number of successes: 428   Number of failures: 0</span></pre>
 
 <span class="cmt"># Σταθερή κατάσταση — μόνο το tracked (AD 1) route είναι εγκατεστημένο:</span>
 <span class="pc">R1#</span> <span class="out">show ip route static</span>
-<span class="out">S*    0.0.0.0/0 [1/0] via 203.0.113.1</span>
+<span class="out">S*    0.0.0.0/0 [1/0] via 203.0.113.1
+S     8.8.8.8 [1/0] via 203.0.113.1        ← το καρφί</span>
 
 <span class="cmt"># Σκότωσε την ίνα upstream (η θύρα μένει up!). Μέσα σε ~5 δ:</span>
 <span class="out">%TRACK-6-STATE: 1 ip sla 1 reachability Up -> Down</span>
 <span class="pc">R1#</span> <span class="out">show ip route static</span>
-<span class="out">S*    0.0.0.0/0 [10/0] via 198.51.100.1   ← ανέλαβε το backup</span></pre>
+<span class="out">S*    0.0.0.0/0 [10/0] via 198.51.100.1   ← ανέλαβε το backup
+S     8.8.8.8 [1/0] via 203.0.113.1        ← μένει, για να φανεί η επαναφορά</span></pre>
   </div>
 
   <div class="callout defender">

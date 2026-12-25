@@ -227,6 +227,9 @@
     <span class="term-label">IOS — an ICMP probe out the primary WAN</span>
     <pre class="term"><span class="cmt"># Probe 1: ping 8.8.8.8, sourced from the primary WAN interface,
 # every 2 seconds, fail if no reply within 1 second (1000 ms).</span>
+<span class="pc">R1(config)#</span> <span class="out">ip route 8.8.8.8 255.255.255.255 203.0.113.1</span>
+<span class="cmt"># ↑ the pin: the probe may only ever leave by the primary. Pick an address nobody
+# uses as DNS: while the primary is dead, 8.8.8.8 is unreachable for the LAN too.</span>
 <span class="pc">R1(config)#</span> <span class="out">ip sla 1</span>
 <span class="pc">R1(config-ip-sla)#</span> <span class="out">icmp-echo 8.8.8.8 source-interface GigabitEthernet0/0</span>
 <span class="pc">R1(config-ip-sla-echo)#</span> <span class="out">frequency 2</span>
@@ -247,7 +250,7 @@ Number of successes: 428   Number of failures: 0</span></pre>
 
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Probe a Target That Won't Move, and Pin Its Path</span>
-    <p>Two subtleties. First, pick a target that is <strong>always up and not your ISP's own gateway</strong> — 8.8.8.8 or 1.1.1.1 are the standard choices; probing your ISP's first hop can report "healthy" while the internet beyond it is dead. Second, on a router with a default route out both WANs, you must <strong>pin the probe to the primary path</strong> or IOS may send the ping out the backup and always see success. <code>source-interface</code> helps, but the robust fix is a <code>/32</code> static for the probe target out the primary next-hop (<code>ip route 8.8.8.8 255.255.255.255 &lt;primary-gw&gt;</code>) so the probe truly tests the primary.</p>
+    <p>Two subtleties. First, pick a target that is <strong>always up and not your ISP's own gateway</strong> — 8.8.8.8 or 1.1.1.1 are the standard choices; probing your ISP's first hop can report "healthy" while the internet beyond it is dead. Second, on a router with a default route out both WANs, you must <strong>pin the probe to the primary path</strong> or IOS may send the ping out the backup and always see success. <code>source-interface</code> helps, but the robust fix is the <code>/32</code> static for the probe target at the top of the block so the probe truly tests the primary.</p>
   </div>
 
   <!-- 02 -->
@@ -287,12 +290,14 @@ Number of successes: 428   Number of failures: 0</span></pre>
 
 <span class="cmt"># Steady state — only the tracked (AD 1) route is installed:</span>
 <span class="pc">R1#</span> <span class="out">show ip route static</span>
-<span class="out">S*    0.0.0.0/0 [1/0] via 203.0.113.1</span>
+<span class="out">S*    0.0.0.0/0 [1/0] via 203.0.113.1
+S     8.8.8.8 [1/0] via 203.0.113.1        ← the pin</span>
 
 <span class="cmt"># Kill the fibre upstream (port stays up!). Within ~5 s:</span>
 <span class="out">%TRACK-6-STATE: 1 ip sla 1 reachability Up -> Down</span>
 <span class="pc">R1#</span> <span class="out">show ip route static</span>
-<span class="out">S*    0.0.0.0/0 [10/0] via 198.51.100.1   ← backup took over</span></pre>
+<span class="out">S*    0.0.0.0/0 [10/0] via 198.51.100.1   ← backup took over
+S     8.8.8.8 [1/0] via 203.0.113.1        ← stays, so recovery is seen</span></pre>
   </div>
 
   <div class="callout defender">

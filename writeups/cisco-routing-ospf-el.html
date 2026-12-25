@@ -304,11 +304,13 @@ S*    0.0.0.0/0 [1/0] via 203.0.113.1</span>
 <span class="pc">R1(config-router)#</span> <span class="out">no passive-interface GigabitEthernet0/2</span>   <span class="cmt"># μόνο το link προς R2</span>
 
 <span class="cmt"># Μπόνους edge router: δώσε το default route σε όλους μέσω OSPF</span>
+<span class="cmt"># (δουλεύει μόνο όσο ο R1 έχει δικό του default route)</span>
 <span class="pc">R1(config-router)#</span> <span class="out">default-information originate</span>
 <span class="pc">R1(config-router)#</span> <span class="out">end</span></pre>
   </div>
 
   <p>Ρύθμισε την καθρεφτισμένη εικόνα στο R2 (δικό του router-id, δική του δήλωση LAN network, ίδιο <code>area 0</code>), και μέσα σε δευτερόλεπτα οι δύο είναι γείτονες και ο καθένας μαθαίνει το LAN του άλλου. Πρόσθεσε έναν τρίτο router αργότερα και κανείς δεν γράφει route — ο χάρτης ενημερώνεται μόνος του. Δύο λεπτομέρειες αξίζει να τις καρφώσεις: η δήλωση <code>network</code> χρησιμοποιεί <strong>wildcard masks</strong> (η συνήθεια από τα ACL πληρώνει), και δεν διαφημίζει τόσο ένα δίκτυο όσο <em>ενεργοποιεί το OSPF σε κάθε interface του οποίου η διεύθυνση ταιριάζει</em> — το πραγματικό prefix του interface είναι αυτό που διαφημίζεται.</p>
+  <p>Τρία πράγματα που αυτό το lab αφήνει έξω και ένα πραγματικό δίκτυο τα χρειάζεται, σε κάθε router. <strong>Authentication</strong>, αλλιώς όποιος συνδεθεί στη ζεύξη μπαίνει στο OSPF και εισάγει routes: <code>ip ospf message-digest-key 1 md5 ********</code> και <code>ip ospf authentication message-digest</code> στο interface. <strong>Reference bandwidth</strong>, γιατί με το default κάθε ζεύξη από 100&nbsp;Mb/s και πάνω κοστίζει 1 και το OSPF δεν ξεχωρίζει το gigabit από το 10G: <code>auto-cost reference-bandwidth 100000</code> κάτω από το <code>router ospf</code>, ίδια τιμή παντού. Και σε ζεύξη δύο router, το <code>ip ospf network point-to-point</code> παραλείπει την εκλογή DR που βλέπεις στην έξοδο πιο κάτω· βάλ' το και στα δύο άκρα.</p>
 
   <!-- 05 -->
   <p class="section-num">05</p>
@@ -324,13 +326,15 @@ S*    0.0.0.0/0 [1/0] via 203.0.113.1</span>
 
 <span class="cmt"># 2. Τι έβαλε το OSPF στον πίνακα δρομολόγησης</span>
 <span class="pc">R1#</span> <span class="out">show ip route ospf</span>
-<span class="out">O     10.30.1.0/24 [110/2] via 192.168.90.2, 00:04:11, GigabitEthernet0/2
-O*E2  0.0.0.0/0 [110/1] via 192.168.90.2   ← το originated default</span>
+<span class="out">O     10.30.1.0/24 [110/2] via 192.168.90.2, 00:04:11, GigabitEthernet0/2</span>
+<span class="pc">R2#</span> <span class="out">show ip route ospf</span>
+<span class="out">O*E2  0.0.0.0/0 [110/1] via 192.168.90.1, 00:04:09, GigabitEthernet0/2   ← το default του R1
+O     192.168.10.0/24 [110/2] via 192.168.90.1, 00:04:11, GigabitEthernet0/2</span>
 
 <span class="cmt"># 3. Ποια interfaces τρέχουν OSPF, το cost και το state τους</span>
 <span class="pc">R1#</span> <span class="out">show ip ospf interface brief</span>
 <span class="out">Interface    PID   Area   IP Address/Mask     Cost  State Nbrs F/C
-Gi0/2        1     0      192.168.90.1/30     1     P2P   1/1
+Gi0/2        1     0      192.168.90.1/30     1     BDR   1/1
 Gi0/1        1     0      192.168.10.1/24     1     DR    0/0</span></pre>
   </div>
 

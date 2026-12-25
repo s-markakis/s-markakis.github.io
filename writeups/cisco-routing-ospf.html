@@ -306,11 +306,13 @@ S*    0.0.0.0/0 [1/0] via 203.0.113.1</span>
 <span class="pc">R1(config-router)#</span> <span class="out">no passive-interface GigabitEthernet0/2</span>   <span class="cmt"># the R2 link only</span>
 
 <span class="cmt"># Edge router bonus: hand the default route to everyone via OSPF</span>
+<span class="cmt"># (only works while R1 has a default route of its own)</span>
 <span class="pc">R1(config-router)#</span> <span class="out">default-information originate</span>
 <span class="pc">R1(config-router)#</span> <span class="out">end</span></pre>
   </div>
 
   <p>Configure the mirror image on R2 (its own router-id, its own LAN network statement, same <code>area 0</code>), and within seconds the two are neighbors and each learns the other's LAN. Add a third router later and nobody types a route — the map updates itself. Two details worth pinning: the <code>network</code> statement uses <strong>wildcard masks</strong> (the ACL habit pays off), and it doesn't advertise a network so much as it <em>enables OSPF on any interface whose address matches</em> — the interface's actual prefix is what gets advertised.</p>
+  <p>Three lines this lab leaves out and a real network needs, on every router. <strong>Authentication</strong>, or anyone who can plug into the link can join OSPF and inject routes: <code>ip ospf message-digest-key 1 md5 ********</code> and <code>ip ospf authentication message-digest</code> on the interface. <strong>Reference bandwidth</strong>, because with the default every link from 100&nbsp;Mb/s up costs 1 and OSPF can't tell gigabit from ten: <code>auto-cost reference-bandwidth 100000</code> under <code>router ospf</code>, the same value everywhere. And on a two-router link, <code>ip ospf network point-to-point</code> skips the DR election you see in the output below; set it on both ends.</p>
 
   <!-- 05 -->
   <p class="section-num">05</p>
@@ -326,13 +328,15 @@ S*    0.0.0.0/0 [1/0] via 203.0.113.1</span>
 
 <span class="cmt"># 2. What OSPF put in the routing table</span>
 <span class="pc">R1#</span> <span class="out">show ip route ospf</span>
-<span class="out">O     10.30.1.0/24 [110/2] via 192.168.90.2, 00:04:11, GigabitEthernet0/2
-O*E2  0.0.0.0/0 [110/1] via 192.168.90.2   ← the originated default</span>
+<span class="out">O     10.30.1.0/24 [110/2] via 192.168.90.2, 00:04:11, GigabitEthernet0/2</span>
+<span class="pc">R2#</span> <span class="out">show ip route ospf</span>
+<span class="out">O*E2  0.0.0.0/0 [110/1] via 192.168.90.1, 00:04:09, GigabitEthernet0/2   ← R1's default
+O     192.168.10.0/24 [110/2] via 192.168.90.1, 00:04:11, GigabitEthernet0/2</span>
 
 <span class="cmt"># 3. Which interfaces run OSPF, their cost and state</span>
 <span class="pc">R1#</span> <span class="out">show ip ospf interface brief</span>
 <span class="out">Interface    PID   Area   IP Address/Mask     Cost  State Nbrs F/C
-Gi0/2        1     0      192.168.90.1/30     1     P2P   1/1
+Gi0/2        1     0      192.168.90.1/30     1     BDR   1/1
 Gi0/1        1     0      192.168.10.1/24     1     DR    0/0</span></pre>
   </div>
 

@@ -218,7 +218,11 @@
   <p class="section-thesis"><em>Η chain <code>forward</code> φιλτράρει κίνηση που περνά μέσα· η chain <code>input</code> φιλτράρει κίνηση με προορισμό τον router. Αυτή είναι που σταματά το internet από το να μιλάει με τα management ports σου. Χτίσ' την deny-by-default.</em></p>
   <div class="term-wrap">
     <span class="term-label">/ip firewall filter — μια ελαχιστη, ταξινομημενη input chain</span>
-    <pre class="term"><span class="cmt"># 1. Fast-path ό,τι επιτρέπεται ήδη· ρίξε προφανώς κακό state.</span>
+    <pre class="term"><span class="cmt"># 0. Πες ΠΡΩΤΑ ποιος είναι έμπιστος. Αν το drop πιο κάτω μπει πριν υπάρξει
+#    αυτή η λίστα, το επόμενο login σου απορρίπτεται.</span>
+<span class="pc">&gt;</span> <span class="out">/ip firewall address-list add list=MGMT address=10.10.99.0/24</span>
+
+<span class="cmt"># 1. Fast-path ό,τι επιτρέπεται ήδη· ρίξε προφανώς κακό state.</span>
 <span class="pc">&gt;</span> <span class="out">/ip firewall filter</span>
 <span class="out">add chain=input connection-state=established,related action=accept
 add chain=input connection-state=invalid action=drop</span>
@@ -227,17 +231,36 @@ add chain=input connection-state=invalid action=drop</span>
 <span class="out">add chain=input src-address-list=MGMT action=accept comment="mgmt in"
 add chain=input protocol=icmp action=accept</span>
 
-<span class="cmt"># 3. Ό,τι άλλο προς τον router ρίχνεται — ακόμα και από το WAN.</span>
-<span class="out">add chain=input action=drop comment="default deny to router"</span>
+<span class="cmt"># 3. Οι clients χρησιμοποιούν τον router για DNS και DHCP. Χωρίς αυτές τις δύο γραμμές
+#    το drop πιο κάτω ρίχνει όλο το LAN. (LAN είναι η interface list του default config.)</span>
+<span class="out">add chain=input in-interface-list=LAN protocol=udp dst-port=53,67 action=accept
+add chain=input in-interface-list=LAN protocol=tcp dst-port=53 action=accept</span>
 
-<span class="cmt"># Όρισε ποιος είναι έμπιστος (το jump host / subnet admin σου):</span>
-<span class="pc">&gt;</span> <span class="out">/ip firewall address-list add list=MGMT address=10.10.99.0/24</span></pre>
+<span class="cmt"># 4. Ό,τι άλλο προς τον router ρίχνεται — ακόμα και από το WAN.</span>
+<span class="out">add chain=input action=drop comment="default deny to router"</span></pre>
   </div>
 
   <figure class="ui-shot">
     <picture><source srcset="assets/mikrotik-hardening/ui-input.webp" type="image/webp"><img src="assets/mikrotik-hardening/ui-input.png" alt="WinBox IP Firewall Filter Rules showing a default-deny input chain: accept established/related, drop invalid, accept from the MGMT list and ICMP, then drop everything else." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>IP → Firewall → Filter Rules — το input chain, deny-by-default: established/related accepted, invalid dropped, το management μόνο από το MGMT address-list, και τελικό drop.</figcaption>
+    <figcaption>IP → Firewall → Filter Rules — το input chain, deny-by-default: established/related accepted, invalid dropped, το management μόνο από το MGMT address-list, και τελικό drop. Η εικόνα είναι πριν από τους δύο κανόνες LAN του βήματος 3.</figcaption>
   </figure>
+  <p>Τίποτα από αυτά δεν αγγίζει το IPv6. Το RouterOS 7 έχει το IPv6 ανοιχτό από προεπιλογή και κρατά τους κανόνες του σε ξεχωριστό πίνακα, οπότε ένας router με global IPv6 διεύθυνση και μόνο τους παραπάνω κανόνες απαντά ακόμα σε SSH και WinBox σε όλο το internet μέσω v6. Χτίσε την ίδια chain κι εκεί:</p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">/ipv6 firewall filter — η ιδια chain, δευτερος πινακας</span>
+    <pre class="term"><span class="pc">&gt;</span> <span class="out">/ipv6 firewall address-list add list=MGMT address=2001:db8:99::/64</span>
+<span class="pc">&gt;</span> <span class="out">/ipv6 firewall filter</span>
+<span class="out">add chain=input connection-state=established,related,untracked action=accept
+add chain=input connection-state=invalid action=drop</span>
+<span class="cmt"># Το ICMPv6 δεν είναι προαιρετικό: πάνω του δουλεύουν neighbour discovery και RA</span>
+<span class="out">add chain=input protocol=icmpv6 action=accept</span>
+<span class="cmt"># οι απαντήσεις του ISP όταν ο router ζητά prefix (DHCPv6-PD)</span>
+<span class="out">add chain=input protocol=udp src-address=fe80::/10 dst-port=546 action=accept
+add chain=input in-interface-list=LAN protocol=udp dst-port=53 action=accept
+add chain=input in-interface-list=LAN protocol=tcp dst-port=53 action=accept
+add chain=input src-address-list=MGMT action=accept comment="mgmt in"
+add chain=input action=drop comment="default deny to router"</span></pre>
+  </div>
+  <p>Οι hosts πίσω από τον router χρειάζονται και chain <code>forward</code> για v6: δες το <a href="mikrotik-ipv6-el.html">IPv6 σε RouterOS</a>.</p>
   <div class="callout defender">
     <span class="callout-label">◆ Το Νοημα — Αυτη η Μια Chain Ειναι Ολο το Παιχνιδι</span>
     <p>Με μια default-drop <code>input</code> chain, δεν έχει πια σημασία ότι ακούει το Winbox — το internet δεν μπορεί να το φτάσει. Οι περιορισμοί <code>address=</code> επιπέδου-υπηρεσίας από το §01 είναι defence-in-depth από πάνω. Αν κάνεις μόνο ένα πράγμα από αυτό το post, κάνε αυτό: ένας router χωρίς αυθόρμητο inbound προς τον εαυτό του είναι δραματικά πιο δύσκολο να δεχτεί επίθεση, τελεία.</p>

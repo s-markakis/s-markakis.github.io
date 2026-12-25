@@ -216,7 +216,11 @@
   <p class="section-thesis"><em>The <code>forward</code> chain filters traffic passing through; the <code>input</code> chain filters traffic destined for the router. This is the one that stops the internet from talking to your management ports. Build it deny-by-default.</em></p>
   <div class="term-wrap">
     <span class="term-label">/ip firewall filter — a minimal, ordered input chain</span>
-    <pre class="term"><span class="cmt"># 1. Fast-path what's already allowed; drop obviously bad state.</span>
+    <pre class="term"><span class="cmt"># 0. Say who is trusted FIRST. If the drop below lands before this list exists,
+#    your next login is refused.</span>
+<span class="pc">&gt;</span> <span class="out">/ip firewall address-list add list=MGMT address=10.10.99.0/24</span>
+
+<span class="cmt"># 1. Fast-path what's already allowed; drop obviously bad state.</span>
 <span class="pc">&gt;</span> <span class="out">/ip firewall filter</span>
 <span class="out">add chain=input connection-state=established,related action=accept
 add chain=input connection-state=invalid action=drop</span>
@@ -225,17 +229,36 @@ add chain=input connection-state=invalid action=drop</span>
 <span class="out">add chain=input src-address-list=MGMT action=accept comment="mgmt in"
 add chain=input protocol=icmp action=accept</span>
 
-<span class="cmt"># 3. Everything else to the router is dropped — including from the WAN.</span>
-<span class="out">add chain=input action=drop comment="default deny to router"</span>
+<span class="cmt"># 3. Clients use the router for DNS and DHCP. Without these two lines the drop
+#    below takes the whole LAN offline. (LAN is the default config's interface list.)</span>
+<span class="out">add chain=input in-interface-list=LAN protocol=udp dst-port=53,67 action=accept
+add chain=input in-interface-list=LAN protocol=tcp dst-port=53 action=accept</span>
 
-<span class="cmt"># Define who's trusted (your jump host / admin subnet):</span>
-<span class="pc">&gt;</span> <span class="out">/ip firewall address-list add list=MGMT address=10.10.99.0/24</span></pre>
+<span class="cmt"># 4. Everything else to the router is dropped — including from the WAN.</span>
+<span class="out">add chain=input action=drop comment="default deny to router"</span></pre>
   </div>
 
   <figure class="ui-shot">
     <picture><source srcset="assets/mikrotik-hardening/ui-input.webp" type="image/webp"><img src="assets/mikrotik-hardening/ui-input.png" alt="WinBox IP Firewall Filter Rules showing a default-deny input chain: accept established/related, drop invalid, accept from the MGMT list and ICMP, then drop everything else." loading="lazy" width="1400" height="738"></picture>
-    <figcaption>IP → Firewall → Filter Rules — the input chain, deny-by-default: established/related accepted, invalid dropped, management allowed only from the MGMT address-list, then a final drop.</figcaption>
+    <figcaption>IP → Firewall → Filter Rules — the input chain, deny-by-default: established/related accepted, invalid dropped, management allowed only from the MGMT address-list, then a final drop. The shot predates the two LAN rules of step 3.</figcaption>
   </figure>
+  <p>None of this touches IPv6. RouterOS 7 has IPv6 on by default and keeps its rules in a separate table, so a router with a global IPv6 address and only the rules above still answers SSH and WinBox to the whole internet over v6. Build the same chain there:</p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">/ipv6 firewall filter — the same chain, second table</span>
+    <pre class="term"><span class="pc">&gt;</span> <span class="out">/ipv6 firewall address-list add list=MGMT address=2001:db8:99::/64</span>
+<span class="pc">&gt;</span> <span class="out">/ipv6 firewall filter</span>
+<span class="out">add chain=input connection-state=established,related,untracked action=accept
+add chain=input connection-state=invalid action=drop</span>
+<span class="cmt"># ICMPv6 is not optional: neighbour discovery and router advertisements ride on it</span>
+<span class="out">add chain=input protocol=icmpv6 action=accept</span>
+<span class="cmt"># the ISP's answers when the router asks for a prefix (DHCPv6-PD)</span>
+<span class="out">add chain=input protocol=udp src-address=fe80::/10 dst-port=546 action=accept
+add chain=input in-interface-list=LAN protocol=udp dst-port=53 action=accept
+add chain=input in-interface-list=LAN protocol=tcp dst-port=53 action=accept
+add chain=input src-address-list=MGMT action=accept comment="mgmt in"
+add chain=input action=drop comment="default deny to router"</span></pre>
+  </div>
+  <p>The hosts behind the router need a v6 <code>forward</code> chain as well: see <a href="mikrotik-ipv6.html">IPv6 on RouterOS</a>.</p>
   <div class="callout defender">
     <span class="callout-label">◆ The Point — This One Chain Is the Whole Game</span>
     <p>With a default-drop <code>input</code> chain, it no longer matters that Winbox listens — the internet can't reach it. The service-level <code>address=</code> restrictions from §01 are defence-in-depth on top. If you do only one thing from this post, do this: a router with no unsolicited inbound to itself is dramatically harder to attack, full stop.</p>
