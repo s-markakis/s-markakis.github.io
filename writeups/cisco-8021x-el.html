@@ -309,6 +309,86 @@
 
   <!-- 05 -->
   <p class="section-num">05</p>
+  <h2 class="section-title">Στον Server RADIUS — FreeRADIUS</h2>
+  <p class="section-thesis"><em>Το switch είναι μόνο ο authenticator· δεν αποφασίζει τίποτα. Κάθε VLAN που «έσπρωξε» η προηγούμενη ενότητα επιλέγεται στην πραγματικότητα εδώ, από τον server RADIUS. Αυτό είναι το μισό που το config του switch θεωρεί δεδομένο — στα budget των SMB που δουλεύουμε, είναι FreeRADIUS σε ένα μικρό Linux, όχι ISE.</em></p>
+  <p>Τέσσερα αρχεία κάνουν ένα φρέσκο FreeRADIUS 3.x (<code>apt install freeradius</code> σε Debian/Ubuntu) τον auth server που το switch ήδη φωνάζει: πες του ότι το switch επιτρέπεται να ρωτάει, αντιστοίχισε κάθε ταυτότητα σε VLAN, δώσε πιστοποιητικό στο EAP, και άφησε το VLAN να βγει από το tunnel του PEAP.</p>
+  <div class="term-wrap">
+    <span class="term-label">/etc/freeradius/3.0/clients.conf — ποιος επιτρεπεται να ρωταει</span>
+    <pre class="term"><span class="cmt"># Το switch (ή όλο το mgmt subnet των switches). Το secret ΠΡΕΠΕΙ να είναι ίδιο</span>
+<span class="cmt"># με το `key` στο `radius server` της ενότητας 01 — αλλιώς σιωπηλά drops.</span>
+<span class="out">client access-switches {</span>
+<span class="out">    ipaddr   = 10.0.0.0/24</span>
+<span class="out">    secret   = <span class="key">S4me-as-the-switch-key</span></span>
+<span class="out">    nas_type = cisco</span>
+<span class="out">}</span></pre>
+  </div>
+  <div class="term-wrap">
+    <span class="term-label">/etc/freeradius/3.0/mods-config/files/authorize — ταυτοτητα → VLAN</span>
+    <pre class="term"><span class="cmt"># Τα τρία attributes από κάτω ΕΙΝΑΙ το δυναμικό VLAN. RFC 2868:</span>
+<span class="cmt">#   Tunnel-Type=VLAN(13), Tunnel-Medium-Type=IEEE-802(6), το VLAN id ως string.</span>
+<span class="cmt"># Στην παραγωγή βάλε αναζήτηση LDAP/AD αντί για Cleartext-Password (δες παρακάτω).</span>
+
+<span class="cmt"># Προσωπικό → VLAN 10</span>
+<span class="out">alice   Cleartext-Password := "S3cret-staff!"</span>
+<span class="out">        Tunnel-Type = VLAN,</span>
+<span class="out">        Tunnel-Medium-Type = IEEE-802,</span>
+<span class="out">        Tunnel-Private-Group-Id = "10"</span>
+
+<span class="cmt"># Εξωτερικός συνεργάτης → περιορισμένο VLAN 30, ίδια θύρα, άλλη ταυτότητα</span>
+<span class="out">bob     Cleartext-Password := "Temp-234!"</span>
+<span class="out">        Tunnel-Type = VLAN,</span>
+<span class="out">        Tunnel-Medium-Type = IEEE-802,</span>
+<span class="out">        Tunnel-Private-Group-Id = "30"</span>
+
+<span class="cmt"># MAB — ο εκτυπωτής του λόμπι που δεν κάνει 802.1X. Username = η MAC του.</span>
+<span class="cmt"># Γράψ' την όπως δείχνει το `freeradius -X` ότι τη στέλνει το switch (δες την παγίδα).</span>
+<span class="out">aabbccddeeff  Cleartext-Password := "aabbccddeeff"</span>
+<span class="out">        Tunnel-Type = VLAN,</span>
+<span class="out">        Tunnel-Medium-Type = IEEE-802,</span>
+<span class="out">        Tunnel-Private-Group-Id = "20"</span></pre>
+  </div>
+  <p>Το PEAP/MSCHAPv2 (αυτό που κάνουν Windows/macOS/κινητά χωρίς ρύθμιση) είναι ήδη ενεργό στο <code>mods-available/eap</code> — χρειάζεται μόνο ένα πιστοποιητικό server για το εξωτερικό TLS tunnel. Το FreeRADIUS έρχεται με ένα self-signed πιστοποιητικό δοκιμών, οπότε το lab δουλεύει αμέσως· στην παραγωγή, δείξε τα <code>private_key_file</code>/<code>certificate_file</code> σε πιστοποιητικό από τη δική σου CA (την ίδια εσωτερική CA με το trustpoint του <a href="cisco-syslog.html">syslog TLS</a>) ώστε οι supplicants να ελέγχουν τον server και να απορρίπτουν έναν ψεύτικο.</p>
+  <p>Μία προεπιλογή θα σε πιάσει. Στο PEAP ο χρήστης αναζητείται <em>μέσα</em> στο TLS tunnel, και ένα FreeRADIUS όπως εγκαθίσταται αφήνει εκεί μέσα τα attributes του VLAN: το <code>radtest</code> δείχνει το VLAN, ένα πραγματικό laptop παίρνει accept χωρίς VLAN και μένει στο στατικό VLAN της θύρας. Βγάλε την εσωτερική απάντηση προς τα έξω:</p>
+  <div class="term-wrap">
+    <span class="term-label">/etc/freeradius/3.0/sites-available/inner-tunnel — στειλε το VLAN και με PEAP</span>
+    <pre class="term"><span class="cmt"># Υπάρχει ήδη στο αρχείο, στην ενότητα post-auth. Άλλαξε το "if (0)" σε "if (1)":</span>
+<span class="out">post-auth {</span>
+<span class="out">    if (1) {</span>
+<span class="out">        update reply { ... }</span>              <span class="cmt"># άφησέ το όπως είναι</span>
+<span class="out">        update {</span>
+<span class="out">            &amp;outer.session-state: += &amp;reply:</span>
+<span class="out">        }</span>
+<span class="out">    }</span>
+<span class="out">}</span></pre>
+  </div>
+  <div class="term-wrap">
+    <span class="term-label">Server RADIUS — φορτωσε τα αρχεια και δες ενα πραγματικο auth</span>
+    <pre class="term"><span class="cmt"># Σταμάτα την υπηρεσία και τρέξ' το στο προσκήνιο — το καλύτερο εργαλείο RADIUS.</span>
+<span class="pc">$</span> <span class="out">sudo systemctl stop freeradius</span>
+<span class="pc">$</span> <span class="out">sudo freeradius -X</span>              <span class="cmt"># πλήρες decode κάθε request/reply</span>
+
+<span class="cmt"># Από άλλο shell, κάνε το request της alice προς το localhost:</span>
+<span class="pc">$</span> <span class="out">radtest alice 'S3cret-staff!' 127.0.0.1 0 testing123</span>
+<span class="out">Received Access-Accept</span>
+<span class="out">   Tunnel-Type = VLAN</span>
+<span class="out">   Tunnel-Medium-Type = IEEE-802</span>
+<span class="out">   Tunnel-Private-Group-Id = "10"</span>   <span class="cmt"># ← το VLAN που θα εφαρμόσει το switch</span>
+
+<span class="cmt"># Το radtest είναι PAP· για να δοκιμάσεις το ίδιο το tunnel PEAP του supplicant:</span>
+<span class="pc">$</span> <span class="out">eapol_test -c peap.conf -a 127.0.0.1 -s testing123</span>
+<span class="cmt"># το τελικό Access-Accept πρέπει να έχει τα ίδια τρία attributes Tunnel-</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Η Μορφη του Username στο MAB Πρεπει να Ταιριαζει Ακριβως</span>
+    <p>Το MAB στέλνει τη MAC της συσκευής <em>και</em> ως username <em>και</em> ως password, αλλά το IOS και το FreeRADIUS πρέπει να συμφωνούν στη γραφή. Ανάλογα με την έκδοση IOS και το <code>mab request format attribute 1</code>, το switch στέλνει <code>aabbccddeeff</code>, <code>AABBCCDDEEFF</code>, <code>aa:bb:cc:dd:ee:ff</code> ή με τελείες <code>aabb.ccdd.eeff</code> — και μια γραμμή χρήστη που δεν ταιριάζει χαρακτήρα προς χαρακτήρα παίρνει Access-Reject που μοιάζει ακριβώς με «άγνωστη συσκευή». Μη μαντεύεις: τρέξε <code>freeradius -X</code>, διάβασε το <code>User-Name</code> στο εισερχόμενο Access-Request, και κάνε την εγγραφή στο <code>authorize</code> ίδια (ή ομογενοποίησέ το με ένα <code>policy</code> που ξαναγράφει το <code>User-Name</code>). Είναι ο πιο συχνός λόγος που ένας εκτυπωτής δεν σηκώνεται με MAB.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">💡 Pro Tip — Μην Κρατας Passwords σε Αρχειο Κειμενου</span>
+    <p>Το αρχείο <code>authorize</code> είναι ό,τι πρέπει για lab και για MAB (μια MAC δεν είναι μυστικό). Για πραγματικούς λογαριασμούς προσωπικού, σύνδεσε το FreeRADIUS με AD/LDAP (<code>mods-available/ldap</code>) και κράτα τοπικά <em>μόνο</em> την αντιστοίχιση των VLAN — η ταυτότητα ζει στο directory, η πολιτική τοποθέτησης στο RADIUS. Είναι ο ίδιος διαχωρισμός με το άρθρο <a href="mikrotik-radius-login.html">MikroTik RADIUS login</a> για τη διαχείριση συσκευών, και σημαίνει ότι ένας απενεργοποιημένος λογαριασμός AD απορρίπτεται στην επόμενη επικύρωσή του. Ένα session που είναι ήδη πάνω μένει μέχρι τότε, οπότε βάλε <code>authentication periodic</code> ή καθάρισέ το στο switch.</p>
+  </div>
+
+  <!-- 06 -->
+  <p class="section-num">06</p>
   <h2 class="section-title">Επαληθευσε &amp; Κανε Troubleshooting <span class="safe-badge">Ασφαλες να το Τρεξεις</span></h2>
   <p class="section-thesis"><em>Μία εντολή δείχνει το auth state κάθε θύρας, τη μέθοδο, και το ανατεθειμένο VLAN. Όταν μια συσκευή δεν κάνει authenticate, η αστοχία είναι στον supplicant, στην αναμετάδοση του switch, ή στο RADIUS — αυτά απομονώνουν ποια.</em></p>
 
@@ -329,8 +409,8 @@
     <p>Εντόπισε πριν σκάψεις: αν το <code>show radius statistics</code> δείχνει requests αλλά καμία απάντηση, είναι το <strong>κοινό μυστικό ή το config του server</strong> (το switch και το RADIUS διαφωνούν στο key, ή το IP του switch δεν είναι ορισμένο client στην πλευρά RADIUS). Αν τα requests παίρνουν Access-Reject, είναι <strong>διαπιστευτήρια/πολιτική</strong> στο RADIUS. Αν τίποτα δεν φτάνει καν στο RADIUS, είναι <strong>προσβασιμότητα</strong> (routing/ACL προς τον server). Και αν ο supplicant δεν ξεκινάει ποτέ, είναι ο <strong>client</strong> — 802.1X κλειστό στη NIC, ή λάθος μέθοδος EAP. Το <code>test aaa</code> είναι ο πιο γρήγορος τρόπος να κόψεις το πρόβλημα στη μέση: αποδεικνύει το σκέλος switch↔RADIUS ανεξάρτητα από οποιαδήποτε πραγματική συσκευή.</p>
   </div>
 
-  <!-- 06 -->
-  <p class="section-num">06</p>
+  <!-- 07 -->
+  <p class="section-num">07</p>
   <h2 class="section-title">Που Ταιριαζει — και Ρεαλισμος για SMB</h2>
   <p class="section-thesis"><em>Το 802.1X είναι ισχυρό και λειτουργικά βαρύ. Γνώρισε πότε αξίζει και πότε αρκούν οι πιο ελαφριοί έλεγχοι access-layer.</em></p>
 

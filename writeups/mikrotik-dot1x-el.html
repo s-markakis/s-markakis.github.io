@@ -234,7 +234,7 @@
 <span class="cmt"># Το guest VLAN δεν συνυπάρχει με mac-auth (το RouterOS αρνείται: "guest vlan not
 # supported with mac-auth") — οι σιωπηλές συσκευές πάνε τώρα σε MAB, οπότε βγάλ' το.
 # Το radius-mac-format ορίζει πώς γράφεται η MAC ως User-Name· η προεπιλογή είναι
-# AA:BB:CC:DD:EE:FF, αυτό δίνει aabbccddeeff για το αρχείο του RADIUS.</span>
+# AA:BB:CC:DD:EE:FF, αυτό δίνει aabbccddeeff για το αρχείο της ενότητας 05.</span>
 <span class="pc">&gt;</span> <span class="out">/interface dot1x server unset [find interface=ether3] guest-vlan-id</span>
 <span class="pc">&gt;</span> <span class="out">/interface dot1x server set [find interface=ether3] \
     auth-types=dot1x,mac-auth \
@@ -272,6 +272,66 @@
   </figure>
 
   <p class="wb-only">Δες αυτό το status ως «δεν ελέγχθηκε τίποτα», όχι ως επιτυχία: δεν απάντησε κανένας authenticator, οπότε τα στοιχεία σου δεν δοκιμάστηκαν ποτέ. Σε πραγματική ελεγχόμενη θύρα θέλεις <em>authenticated</em>.</p>
+
+  <p class="section-num">05</p>
+  <h2 class="section-title">Στον Server RADIUS — FreeRADIUS</h2>
+  <p class="section-thesis"><em>Όλα τα παραπάνω δείχνουν το RouterOS σε έναν server RADIUS «προσβάσιμο από το switch». Να αυτός ο server — γιατί το VLAN που εφαρμόζει το RouterOS δεν το αποφασίζει το RouterOS, το επιστρέφει το RADIUS. Σε budget SMB, είναι FreeRADIUS σε ένα μικρό Linux.</em></p>
+  <p>Τρία αρχεία κάνουν ένα φρέσκο FreeRADIUS 3.x (<code>apt install freeradius</code>) να απαντάει στο MikroTik: εμπιστεύσου το switch ως client, αντιστοίχισε κάθε ταυτότητα σε VLAN, και άφησε το VLAN να βγει από το tunnel του PEAP. Ο μηχανισμός του VLAN δεν εξαρτάται από κατασκευαστή — τα ίδια attributes <code>Tunnel-*</code> του RFC 2868 διαβάζουν RouterOS, Cisco και όλοι οι άλλοι.</p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">/etc/freeradius/3.0/clients.conf — εμπιστευσου το MikroTik</span>
+    <pre class="term"><span class="cmt"># το secret ΠΡΕΠΕΙ να είναι ίδιο με το `secret=` στο `/radius add` της ενότητας 01.</span>
+<span class="out">client mikrotik-access {</span>
+<span class="out">    ipaddr = 10.0.0.0/24</span>
+<span class="out">    secret = <span class="key">S4me-as-the-radius-secret</span></span>
+<span class="out">}</span></pre>
+  </div>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">/etc/freeradius/3.0/mods-config/files/authorize — ταυτοτητα → VLAN</span>
+    <pre class="term"><span class="cmt"># Tunnel-Type=VLAN(13) + Tunnel-Medium-Type=IEEE-802(6) + το VLAN id.</span>
+<span class="cmt"># Το RouterOS τα διαβάζει και βάζει τη θύρα σε εκείνο το VLAN στο Access-Accept.</span>
+<span class="out">alice   Cleartext-Password := "S3cret-staff!"</span>
+<span class="out">        Tunnel-Type = VLAN,</span>
+<span class="out">        Tunnel-Medium-Type = IEEE-802,</span>
+<span class="out">        Tunnel-Private-Group-Id = "10"</span>
+
+<span class="cmt"># MAB — ο εκτυπωτής του λόμπι. Username = η MAC του, γραμμένη όπως τη στέλνει το
+# radius-mac-format (xxxxxxxxxxxx, ενότητα 03 — η προεπιλογή θα ήταν AA:BB:...).</span>
+<span class="out">aabbccddeeff  Cleartext-Password := "aabbccddeeff"</span>
+<span class="out">        Tunnel-Type = VLAN,</span>
+<span class="out">        Tunnel-Medium-Type = IEEE-802,</span>
+<span class="out">        Tunnel-Private-Group-Id = "20"</span></pre>
+  </div>
+  <p>Το PEAP χρειάζεται πιστοποιητικό server για το εξωτερικό tunnel· το FreeRADIUS έρχεται με ένα πιστοποιητικό δοκιμών, οπότε το lab δουλεύει τώρα, και στην παραγωγή δείχνεις το <code>mods-available/eap</code> στη δική σου CA. Όλη η διαδρομή <code>clients.conf</code>/EAP/LDAP είναι στο αντίστοιχο άρθρο για Cisco — <a href="cisco-8021x-el.html">Cisco 802.1X</a> — ο server είναι ο ίδιος· αλλάζει μόνο η διάλεκτος του switch.</p>
+  <p>Μία προεπιλογή θα σε πιάσει. Στο PEAP ο χρήστης αναζητείται <em>μέσα</em> στο TLS tunnel, και ένα FreeRADIUS όπως εγκαθίσταται αφήνει εκεί μέσα τα attributes του VLAN: το <code>radtest</code> δείχνει το VLAN, ένα πραγματικό laptop παίρνει accept χωρίς VLAN και μένει στο στατικό VLAN της θύρας. Βγάλε την εσωτερική απάντηση προς τα έξω:</p>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">/etc/freeradius/3.0/sites-available/inner-tunnel — στειλε το VLAN και με PEAP</span>
+    <pre class="term"><span class="cmt"># Υπάρχει ήδη στο αρχείο, στην ενότητα post-auth. Άλλαξε το "if (0)" σε "if (1)":</span>
+<span class="out">post-auth {</span>
+<span class="out">    if (1) {</span>
+<span class="out">        update reply { ... }</span>              <span class="cmt"># άφησέ το όπως είναι</span>
+<span class="out">        update {</span>
+<span class="out">            &amp;outer.session-state: += &amp;reply:</span>
+<span class="out">        }</span>
+<span class="out">    }</span>
+<span class="out">}</span></pre>
+  </div>
+  <div class="term-wrap vt-keep">
+    <span class="term-label">Server + RouterOS — αποδειξε τη διαδρομη απο ακρη σε ακρη</span>
+    <pre class="term"><span class="cmt"># Στο μηχάνημα FreeRADIUS: τρέξ' το στο προσκήνιο, ο καλύτερος debugger RADIUS.</span>
+<span class="pc">$</span> <span class="out">sudo systemctl stop freeradius &amp;&amp; sudo freeradius -X</span>
+<span class="pc">$</span> <span class="out">radtest alice 'S3cret-staff!' 127.0.0.1 0 testing123</span>   <span class="cmt"># περίμενε Access-Accept + Tunnel-Private-Group-Id</span>
+
+<span class="cmt"># Στο RouterOS: είναι υγιής η διαδρομή switch↔RADIUS, και έκανε auth η θύρα;</span>
+<span class="cmt"># pending/requests/accepts/rejects</span>
+<span class="pc">&gt;</span> <span class="out">/radius monitor 0</span>
+<span class="cmt"># κατάσταση ανά θύρα· ενεργά sessions (χρήστης, ανατεθειμένο vlan)</span>
+<span class="pc">&gt;</span> <span class="out">/interface dot1x server state print</span>
+<span class="pc">&gt;</span> <span class="out">/interface dot1x server active print</span></pre>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Γραψε το Username του MAB Οπως το Στελνει το RouterOS</span>
+    <p>Στο MAC-auth, το RouterOS στέλνει τη MAC της συσκευής ως <code>User-Name</code> του RADIUS, στη μορφή που ορίζει το <code>radius-mac-format</code> του server (προεπιλογή <code>XX:XX:XX:XX:XX:XX</code>), αλλά η ακριβής γραφή (πεζά/κεφαλαία και διαχωριστικά) πρέπει να ταιριάζει με την εγγραφή σου στο <code>authorize</code> <em>χαρακτήρα προς χαρακτήρα</em>, αλλιώς παίρνεις Access-Reject που μοιάζει με «άγνωστη συσκευή». Μην το υποθέτεις — τρέξε <code>freeradius -X</code>, διάβασε το <code>User-Name</code> στο εισερχόμενο Access-Request, και αντίγραψε ακριβώς εκείνο το string στο αρχείο. Η ίδια παγίδα υπάρχει στο MAB της Cisco· είναι ο νούμερο ένα λόγος που ένας εκτυπωτής δεν σηκώνεται σε καμία από τις δύο πλατφόρμες.</p>
+  </div>
 
   <div class="takeaways">
     <p class="takeaways-title">Βασικα Συμπερασματα</p>
