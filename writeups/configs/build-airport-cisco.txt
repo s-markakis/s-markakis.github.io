@@ -1,0 +1,3096 @@
+! Build: The Airport Network — full Cisco IOS config
+! s-markakis.github.io/writeups/build-airport.html  ·  illustrative / lab reference, review before use
+! secrets shown as ******** — replace them.
+
+! ===== CORE1 · step 1 · One Underlay, Nothing Else =====
+hostname CORE1
+ip routing
+! room for MPLS labels on every link; must match on both ends or OSPF sticks in EXSTART
+system mtu 9198
+key chain OSPF-KEYS
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ description router-id, LDP id and BGP next hop
+ ip address 10.255.0.1 255.255.255.255
+ ip ospf 1 area 0
+interface TwentyFiveGigE1/0/2
+ description CORE2 Twe1/0/1
+ no switchport
+ ip address 10.255.1.0 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TwentyFiveGigE1/0/11
+ description PE-CHECKIN Te1/1/1
+ no switchport
+ ip address 10.255.1.2 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TwentyFiveGigE1/0/12
+ description PE-GATES Te1/1/1
+ no switchport
+ ip address 10.255.1.6 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TwentyFiveGigE1/0/13
+ description PE-BAGS Te1/1/1
+ no switchport
+ ip address 10.255.1.10 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TwentyFiveGigE1/0/14
+ description PE-DC Te1/1/1
+ no switchport
+ ip address 10.255.1.14 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.1
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface TwentyFiveGigE1/0/2
+ no passive-interface TwentyFiveGigE1/0/11
+ no passive-interface TwentyFiveGigE1/0/12
+ no passive-interface TwentyFiveGigE1/0/13
+ no passive-interface TwentyFiveGigE1/0/14
+ bfd all-interfaces
+! after a reload, carry no transit traffic until BGP and LDP have caught up
+ max-metric router-lsa on-startup 300
+! ===== CORE1 · step 2 · Labels: LDP on the Underlay =====
+mpls label protocol ldp
+! the LDP session and every label binding hang off the loopback, not off a link
+mpls ldp router-id Loopback0 force
+mpls ldp password required
+mpls ldp neighbor 10.255.0.2 password ********
+mpls ldp neighbor 10.255.0.11 password ********
+mpls ldp neighbor 10.255.0.12 password ********
+mpls ldp neighbor 10.255.0.13 password ********
+mpls ldp neighbor 10.255.0.14 password ********
+! a tenant that runs traceroute sees its own gateways, not our fabric
+no mpls ip propagate-ttl forwarded
+interface TwentyFiveGigE1/0/2
+ mpls ip
+interface TwentyFiveGigE1/0/11
+ mpls ip
+interface TwentyFiveGigE1/0/12
+ mpls ip
+interface TwentyFiveGigE1/0/13
+ mpls ip
+interface TwentyFiveGigE1/0/14
+ mpls ip
+router ospf 1
+! a link carries traffic only once LDP has labels for it, not when OSPF is merely up
+ mpls ldp sync
+! ===== CORE1 · step 3 · The Tenant Control Plane =====
+router bgp 65010
+ bgp router-id 10.255.0.1
+ bgp log-neighbor-changes
+! this BGP carries tenant routes only; the underlay stays in OSPF
+ no bgp default ipv4-unicast
+ neighbor PE peer-group
+ neighbor PE remote-as 65010
+ neighbor PE update-source Loopback0
+ neighbor PE password ********
+ neighbor 10.255.0.11 peer-group PE
+ neighbor 10.255.0.12 peer-group PE
+ neighbor 10.255.0.13 peer-group PE
+ neighbor 10.255.0.14 peer-group PE
+ neighbor 10.255.0.2 remote-as 65010
+ neighbor 10.255.0.2 update-source Loopback0
+ neighbor 10.255.0.2 password ********
+ address-family vpnv4
+  neighbor PE send-community extended
+  neighbor PE route-reflector-client
+  neighbor 10.255.0.11 activate
+  neighbor 10.255.0.12 activate
+  neighbor 10.255.0.13 activate
+  neighbor 10.255.0.14 activate
+  neighbor 10.255.0.2 activate
+  neighbor 10.255.0.2 send-community extended
+ exit-address-family
+! ===== CORE1 · step 7 · Two Exits, One per Kind of Traffic =====
+ip prefix-list DEFAULT seq 5 permit 0.0.0.0/0
+! a core never imports the other core's default, or it would stop offering its own
+route-map NOT-DEFAULT deny 10
+ match ip address prefix-list DEFAULT
+route-map NOT-DEFAULT permit 20
+! an edge may send a default and nothing else
+route-map EXIT-PRIMARY permit 10
+ match ip address prefix-list DEFAULT
+ set local-preference 200
+route-map EXIT-BACKUP permit 10
+ match ip address prefix-list DEFAULT
+ set local-preference 100
+! one label per tenant instead of one per prefix
+mpls label mode all-vrfs protocol bgp-vpnv4 per-vrf
+vrf definition OPS
+ rd 10.255.0.1:101
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:101
+  route-target import 65010:101
+ exit-address-family
+vrf definition CUPPS
+ rd 10.255.0.1:102
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:102
+  route-target import 65010:102
+ exit-address-family
+vrf definition RETAIL
+ rd 10.255.0.1:105
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:105
+  route-target import 65010:105
+ exit-address-family
+vrf definition SERVICES
+ rd 10.255.0.1:190
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:190
+  route-target import 65010:190
+ exit-address-family
+vlan 301
+ name EDGE-OPS
+vlan 302
+ name EDGE-CUPPS
+vlan 305
+ name EDGE-RETAIL
+vlan 390
+ name EDGE-SERVICES
+interface Vlan301
+ description OPS to EDGE1
+ vrf forwarding OPS
+ ip address 10.255.2.0 255.255.255.254
+interface Vlan302
+ description CUPPS to EDGE1
+ vrf forwarding CUPPS
+ ip address 10.255.2.2 255.255.255.254
+interface Vlan305
+ description RETAIL to EDGE1
+ vrf forwarding RETAIL
+ ip address 10.255.2.4 255.255.255.254
+interface Vlan390
+ description SERVICES to EDGE1
+ vrf forwarding SERVICES
+ ip address 10.255.2.8 255.255.255.254
+interface TwentyFiveGigE1/0/21
+ description EDGE1 Te0/0/4
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk allowed vlan 301,302,305,390
+ spanning-tree portfast trunk
+ no shutdown
+router bgp 65010
+ address-family ipv4 vrf OPS
+  neighbor 10.255.2.1 remote-as 65020
+  neighbor 10.255.2.1 password ********
+  neighbor 10.255.2.1 activate
+  neighbor 10.255.2.1 route-map EXIT-PRIMARY in
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  neighbor 10.255.2.3 remote-as 65020
+  neighbor 10.255.2.3 password ********
+  neighbor 10.255.2.3 activate
+  neighbor 10.255.2.3 route-map EXIT-PRIMARY in
+ exit-address-family
+ address-family ipv4 vrf RETAIL
+  neighbor 10.255.2.5 remote-as 65020
+  neighbor 10.255.2.5 password ********
+  neighbor 10.255.2.5 activate
+  neighbor 10.255.2.5 route-map EXIT-PRIMARY in
+ exit-address-family
+ address-family ipv4 vrf SERVICES
+  neighbor 10.255.2.9 remote-as 65020
+  neighbor 10.255.2.9 password ********
+  neighbor 10.255.2.9 activate
+  neighbor 10.255.2.9 route-map EXIT-PRIMARY in
+ exit-address-family
+! ===== CORE1 · step 9 · Passengers: Adding a Whole Tenant =====
+vrf definition PAX
+ rd 10.255.0.1:107
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:107
+  route-target import 65010:107
+ exit-address-family
+vlan 307
+ name EDGE-PAX
+interface Vlan307
+ description PAX to EDGE1
+ vrf forwarding PAX
+ ip address 10.255.2.6 255.255.255.254
+interface TwentyFiveGigE1/0/21
+ switchport trunk allowed vlan add 307
+router bgp 65010
+ address-family ipv4 vrf PAX
+  neighbor 10.255.2.7 remote-as 65020
+  neighbor 10.255.2.7 password ********
+  neighbor 10.255.2.7 activate
+  neighbor 10.255.2.7 route-map EXIT-BACKUP in
+ exit-address-family
+! ===== CORE1 · step 11 · Protecting the Infrastructure =====
+vlan 399
+ name EDGE-MGMT
+interface Vlan399
+ description EDGE1 management (global table)
+ ip address 10.255.2.30 255.255.255.254
+ ip ospf 1 area 0
+interface TwentyFiveGigE1/0/21
+ switchport trunk allowed vlan add 399
+ip domain name airport.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+ip access-list standard NOC-ONLY
+ permit 10.255.99.0 0.0.0.255
+line vty 0 15
+ access-class NOC-ONLY in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+login block-for 60 attempts 5 within 60
+login quiet-mode access-class NOC-ONLY
+login on-failure log
+login on-success log
+no ip http server
+no ip http secure-server
+no ip source-route
+ip arp proxy disable
+service password-encryption
+! authenticate against the NOC, fall back to a local account when it is unreachable
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Loopback0
+radius server NOC
+ address ipv4 10.255.99.20 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+aaa accounting exec default start-stop group radius
+! SNMPv3 users are typed by hand and never appear in the running config
+snmp-server group NOC v3 priv access NOC-ONLY
+router bgp 65010
+ address-family ipv4 vrf OPS
+  neighbor 10.255.2.1 maximum-prefix 5
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  neighbor 10.255.2.3 maximum-prefix 5
+ exit-address-family
+ address-family ipv4 vrf RETAIL
+  neighbor 10.255.2.5 maximum-prefix 5
+ exit-address-family
+ address-family ipv4 vrf PAX
+  neighbor 10.255.2.7 maximum-prefix 5
+ exit-address-family
+ address-family ipv4 vrf SERVICES
+  neighbor 10.255.2.9 maximum-prefix 5
+ exit-address-family
+! ===== CORE1 · step 12 · Evidence =====
+service timestamps log datetime msec localtime show-timezone
+clock timezone EET 2 0
+clock summer-time EEST recurring last Sun Mar 3:00 last Sun Oct 4:00
+ntp server 10.255.99.5
+logging host 10.255.99.10
+logging trap informational
+logging source-interface Loopback0
+archive
+ path flash:cfg
+ maximum 10
+ write-memory
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+router ospf 1
+ log-adjacency-changes detail
+mpls ldp logging neighbor-changes
+! ===== CORE2 · step 1 · One Underlay, Nothing Else =====
+hostname CORE2
+ip routing
+! room for MPLS labels on every link; must match on both ends or OSPF sticks in EXSTART
+system mtu 9198
+key chain OSPF-KEYS
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ description router-id, LDP id and BGP next hop
+ ip address 10.255.0.2 255.255.255.255
+ ip ospf 1 area 0
+interface TwentyFiveGigE1/0/1
+ description CORE1 Twe1/0/2
+ no switchport
+ ip address 10.255.1.1 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TwentyFiveGigE1/0/11
+ description PE-CHECKIN Te2/1/1
+ no switchport
+ ip address 10.255.1.4 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TwentyFiveGigE1/0/12
+ description PE-GATES Te2/1/1
+ no switchport
+ ip address 10.255.1.8 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TwentyFiveGigE1/0/13
+ description PE-BAGS Te2/1/1
+ no switchport
+ ip address 10.255.1.12 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TwentyFiveGigE1/0/14
+ description PE-DC Te2/1/1
+ no switchport
+ ip address 10.255.1.16 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.2
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface TwentyFiveGigE1/0/1
+ no passive-interface TwentyFiveGigE1/0/11
+ no passive-interface TwentyFiveGigE1/0/12
+ no passive-interface TwentyFiveGigE1/0/13
+ no passive-interface TwentyFiveGigE1/0/14
+ bfd all-interfaces
+! after a reload, carry no transit traffic until BGP and LDP have caught up
+ max-metric router-lsa on-startup 300
+! ===== CORE2 · step 2 · Labels: LDP on the Underlay =====
+mpls label protocol ldp
+! the LDP session and every label binding hang off the loopback, not off a link
+mpls ldp router-id Loopback0 force
+mpls ldp password required
+mpls ldp neighbor 10.255.0.1 password ********
+mpls ldp neighbor 10.255.0.11 password ********
+mpls ldp neighbor 10.255.0.12 password ********
+mpls ldp neighbor 10.255.0.13 password ********
+mpls ldp neighbor 10.255.0.14 password ********
+! a tenant that runs traceroute sees its own gateways, not our fabric
+no mpls ip propagate-ttl forwarded
+interface TwentyFiveGigE1/0/1
+ mpls ip
+interface TwentyFiveGigE1/0/11
+ mpls ip
+interface TwentyFiveGigE1/0/12
+ mpls ip
+interface TwentyFiveGigE1/0/13
+ mpls ip
+interface TwentyFiveGigE1/0/14
+ mpls ip
+router ospf 1
+! a link carries traffic only once LDP has labels for it, not when OSPF is merely up
+ mpls ldp sync
+! ===== CORE2 · step 3 · The Tenant Control Plane =====
+router bgp 65010
+ bgp router-id 10.255.0.2
+ bgp log-neighbor-changes
+! this BGP carries tenant routes only; the underlay stays in OSPF
+ no bgp default ipv4-unicast
+ neighbor PE peer-group
+ neighbor PE remote-as 65010
+ neighbor PE update-source Loopback0
+ neighbor PE password ********
+ neighbor 10.255.0.11 peer-group PE
+ neighbor 10.255.0.12 peer-group PE
+ neighbor 10.255.0.13 peer-group PE
+ neighbor 10.255.0.14 peer-group PE
+ neighbor 10.255.0.1 remote-as 65010
+ neighbor 10.255.0.1 update-source Loopback0
+ neighbor 10.255.0.1 password ********
+ address-family vpnv4
+  neighbor PE send-community extended
+  neighbor PE route-reflector-client
+  neighbor 10.255.0.11 activate
+  neighbor 10.255.0.12 activate
+  neighbor 10.255.0.13 activate
+  neighbor 10.255.0.14 activate
+  neighbor 10.255.0.1 activate
+  neighbor 10.255.0.1 send-community extended
+ exit-address-family
+! ===== CORE2 · step 7 · Two Exits, One per Kind of Traffic =====
+ip prefix-list DEFAULT seq 5 permit 0.0.0.0/0
+! a core never imports the other core's default, or it would stop offering its own
+route-map NOT-DEFAULT deny 10
+ match ip address prefix-list DEFAULT
+route-map NOT-DEFAULT permit 20
+! an edge may send a default and nothing else
+route-map EXIT-PRIMARY permit 10
+ match ip address prefix-list DEFAULT
+ set local-preference 200
+route-map EXIT-BACKUP permit 10
+ match ip address prefix-list DEFAULT
+ set local-preference 100
+! one label per tenant instead of one per prefix
+mpls label mode all-vrfs protocol bgp-vpnv4 per-vrf
+vrf definition OPS
+ rd 10.255.0.2:101
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:101
+  route-target import 65010:101
+ exit-address-family
+vrf definition CUPPS
+ rd 10.255.0.2:102
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:102
+  route-target import 65010:102
+ exit-address-family
+vrf definition RETAIL
+ rd 10.255.0.2:105
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:105
+  route-target import 65010:105
+ exit-address-family
+vrf definition SERVICES
+ rd 10.255.0.2:190
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:190
+  route-target import 65010:190
+ exit-address-family
+vlan 301
+ name EDGE-OPS
+vlan 302
+ name EDGE-CUPPS
+vlan 305
+ name EDGE-RETAIL
+vlan 390
+ name EDGE-SERVICES
+interface Vlan301
+ description OPS to EDGE2
+ vrf forwarding OPS
+ ip address 10.255.3.0 255.255.255.254
+interface Vlan302
+ description CUPPS to EDGE2
+ vrf forwarding CUPPS
+ ip address 10.255.3.2 255.255.255.254
+interface Vlan305
+ description RETAIL to EDGE2
+ vrf forwarding RETAIL
+ ip address 10.255.3.4 255.255.255.254
+interface Vlan390
+ description SERVICES to EDGE2
+ vrf forwarding SERVICES
+ ip address 10.255.3.8 255.255.255.254
+interface TwentyFiveGigE1/0/22
+ description EDGE2 Te0/0/4
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk allowed vlan 301,302,305,390
+ spanning-tree portfast trunk
+ no shutdown
+router bgp 65010
+ address-family ipv4 vrf OPS
+  neighbor 10.255.3.1 remote-as 65020
+  neighbor 10.255.3.1 password ********
+  neighbor 10.255.3.1 activate
+  neighbor 10.255.3.1 route-map EXIT-BACKUP in
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  neighbor 10.255.3.3 remote-as 65020
+  neighbor 10.255.3.3 password ********
+  neighbor 10.255.3.3 activate
+  neighbor 10.255.3.3 route-map EXIT-BACKUP in
+ exit-address-family
+ address-family ipv4 vrf RETAIL
+  neighbor 10.255.3.5 remote-as 65020
+  neighbor 10.255.3.5 password ********
+  neighbor 10.255.3.5 activate
+  neighbor 10.255.3.5 route-map EXIT-BACKUP in
+ exit-address-family
+ address-family ipv4 vrf SERVICES
+  neighbor 10.255.3.9 remote-as 65020
+  neighbor 10.255.3.9 password ********
+  neighbor 10.255.3.9 activate
+  neighbor 10.255.3.9 route-map EXIT-BACKUP in
+ exit-address-family
+! ===== CORE2 · step 9 · Passengers: Adding a Whole Tenant =====
+vrf definition PAX
+ rd 10.255.0.2:107
+ address-family ipv4
+  import map NOT-DEFAULT
+  route-target export 65010:107
+  route-target import 65010:107
+ exit-address-family
+vlan 307
+ name EDGE-PAX
+interface Vlan307
+ description PAX to EDGE2
+ vrf forwarding PAX
+ ip address 10.255.3.6 255.255.255.254
+interface TwentyFiveGigE1/0/22
+ switchport trunk allowed vlan add 307
+router bgp 65010
+ address-family ipv4 vrf PAX
+  neighbor 10.255.3.7 remote-as 65020
+  neighbor 10.255.3.7 password ********
+  neighbor 10.255.3.7 activate
+  neighbor 10.255.3.7 route-map EXIT-PRIMARY in
+ exit-address-family
+! ===== CORE2 · step 11 · Protecting the Infrastructure =====
+vlan 399
+ name EDGE-MGMT
+interface Vlan399
+ description EDGE2 management (global table)
+ ip address 10.255.3.30 255.255.255.254
+ ip ospf 1 area 0
+interface TwentyFiveGigE1/0/22
+ switchport trunk allowed vlan add 399
+ip domain name airport.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+ip access-list standard NOC-ONLY
+ permit 10.255.99.0 0.0.0.255
+line vty 0 15
+ access-class NOC-ONLY in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+login block-for 60 attempts 5 within 60
+login quiet-mode access-class NOC-ONLY
+login on-failure log
+login on-success log
+no ip http server
+no ip http secure-server
+no ip source-route
+ip arp proxy disable
+service password-encryption
+! authenticate against the NOC, fall back to a local account when it is unreachable
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Loopback0
+radius server NOC
+ address ipv4 10.255.99.20 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+aaa accounting exec default start-stop group radius
+! SNMPv3 users are typed by hand and never appear in the running config
+snmp-server group NOC v3 priv access NOC-ONLY
+router bgp 65010
+ address-family ipv4 vrf OPS
+  neighbor 10.255.3.1 maximum-prefix 5
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  neighbor 10.255.3.3 maximum-prefix 5
+ exit-address-family
+ address-family ipv4 vrf RETAIL
+  neighbor 10.255.3.5 maximum-prefix 5
+ exit-address-family
+ address-family ipv4 vrf PAX
+  neighbor 10.255.3.7 maximum-prefix 5
+ exit-address-family
+ address-family ipv4 vrf SERVICES
+  neighbor 10.255.3.9 maximum-prefix 5
+ exit-address-family
+! ===== CORE2 · step 12 · Evidence =====
+service timestamps log datetime msec localtime show-timezone
+clock timezone EET 2 0
+clock summer-time EEST recurring last Sun Mar 3:00 last Sun Oct 4:00
+ntp server 10.255.99.5
+logging host 10.255.99.10
+logging trap informational
+logging source-interface Loopback0
+archive
+ path flash:cfg
+ maximum 10
+ write-memory
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+router ospf 1
+ log-adjacency-changes detail
+mpls ldp logging neighbor-changes
+! ===== PE-CHECKIN · step 1 · One Underlay, Nothing Else =====
+hostname PE-CHECKIN
+ip routing
+! room for MPLS labels on every link; must match on both ends or OSPF sticks in EXSTART
+system mtu 9198
+key chain OSPF-KEYS
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ description router-id, LDP id and BGP next hop
+ ip address 10.255.0.11 255.255.255.255
+ ip ospf 1 area 0
+interface TenGigabitEthernet1/1/1
+ description CORE1 Twe1/0/11
+ no switchport
+ ip address 10.255.1.3 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TenGigabitEthernet2/1/1
+ description CORE2 Twe1/0/11
+ no switchport
+ ip address 10.255.1.5 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.11
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface TenGigabitEthernet1/1/1
+ no passive-interface TenGigabitEthernet2/1/1
+ bfd all-interfaces
+! ===== PE-CHECKIN · step 2 · Labels: LDP on the Underlay =====
+mpls label protocol ldp
+! the LDP session and every label binding hang off the loopback, not off a link
+mpls ldp router-id Loopback0 force
+mpls ldp password required
+mpls ldp neighbor 10.255.0.1 password ********
+mpls ldp neighbor 10.255.0.2 password ********
+! a tenant that runs traceroute sees its own gateways, not our fabric
+no mpls ip propagate-ttl forwarded
+interface TenGigabitEthernet1/1/1
+ mpls ip
+interface TenGigabitEthernet2/1/1
+ mpls ip
+router ospf 1
+! a link carries traffic only once LDP has labels for it, not when OSPF is merely up
+ mpls ldp sync
+! ===== PE-CHECKIN · step 3 · The Tenant Control Plane =====
+router bgp 65010
+ bgp router-id 10.255.0.11
+ bgp log-neighbor-changes
+ no bgp default ipv4-unicast
+ neighbor 10.255.0.1 remote-as 65010
+ neighbor 10.255.0.1 update-source Loopback0
+ neighbor 10.255.0.1 password ********
+ neighbor 10.255.0.2 remote-as 65010
+ neighbor 10.255.0.2 update-source Loopback0
+ neighbor 10.255.0.2 password ********
+ address-family vpnv4
+  neighbor 10.255.0.1 activate
+  neighbor 10.255.0.1 send-community extended
+  neighbor 10.255.0.2 activate
+  neighbor 10.255.0.2 send-community extended
+ exit-address-family
+! ===== PE-CHECKIN · step 4 · Tenants =====
+! one label per tenant instead of one per prefix
+mpls label mode all-vrfs protocol bgp-vpnv4 per-vrf
+vrf definition OPS
+ rd 10.255.0.11:101
+ address-family ipv4
+  route-target export 65010:101
+  route-target import 65010:101
+ exit-address-family
+vrf definition CUPPS
+ rd 10.255.0.11:102
+ address-family ipv4
+  route-target export 65010:102
+  route-target import 65010:102
+ exit-address-family
+vrf definition SEC
+ rd 10.255.0.11:104
+ address-family ipv4
+  route-target export 65010:104
+  route-target import 65010:104
+ exit-address-family
+vrf definition RETAIL
+ rd 10.255.0.11:105
+ address-family ipv4
+  route-target export 65010:105
+  route-target import 65010:105
+ exit-address-family
+vrf definition STATE
+ rd 10.255.0.11:106
+ address-family ipv4
+  route-target export 65010:106
+  route-target import 65010:106
+ exit-address-family
+vlan 101
+ name STAFF
+vlan 111
+ name FIDS
+vlan 102
+ name CUPPS
+vlan 104
+ name CCTV
+vlan 114
+ name ACCESS-CTRL
+vlan 105
+ name RETAIL
+vlan 106
+ name STATE
+interface Vlan101
+ description STAFF
+ vrf forwarding OPS
+ ip address 10.101.11.1 255.255.255.0
+interface Vlan111
+ description FIDS
+ vrf forwarding OPS
+ ip address 10.101.111.1 255.255.255.0
+interface Vlan102
+ description CUPPS
+ vrf forwarding CUPPS
+ ip address 10.102.11.1 255.255.255.0
+interface Vlan104
+ description CCTV
+ vrf forwarding SEC
+ ip address 10.104.11.1 255.255.255.0
+interface Vlan114
+ description ACCESS-CTRL
+ vrf forwarding SEC
+ ip address 10.104.111.1 255.255.255.0
+interface Vlan105
+ description RETAIL
+ vrf forwarding RETAIL
+ ip address 10.105.11.1 255.255.255.0
+interface Vlan106
+ description STATE
+ vrf forwarding STATE
+ ip address 10.106.11.1 255.255.255.0
+router bgp 65010
+ address-family ipv4 vrf OPS
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf SEC
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf RETAIL
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf STATE
+  redistribute connected
+ exit-address-family
+! ===== PE-CHECKIN · step 5 · Shared Services Without a Shared Network =====
+vrf definition SERVICES
+ rd 10.255.0.11:190
+ address-family ipv4
+  route-target export 65010:190
+  route-target import 65010:190
+  route-target export 65010:9000
+  route-target import 65010:9001
+ exit-address-family
+vlan 190
+ name SERVICES
+ip access-list extended SVC-OUT
+ remark towards the servers: DHCP, DNS and NTP for every tenant that imports them
+ permit udp any host 10.190.11.10 eq bootps
+ permit udp any host 10.190.11.10 eq domain
+ permit tcp any host 10.190.11.10 eq domain
+ permit udp any host 10.190.11.10 eq ntp
+ remark the twin server in the other room: leases and zones
+ permit ip host 10.190.14.10 host 10.190.11.10
+ remark replies to what the servers themselves asked the internet
+ permit tcp any 10.190.11.0 0.0.0.255 established
+ permit udp any eq domain host 10.190.11.10
+ permit udp any eq ntp host 10.190.11.10
+ip access-list extended SVC-IN
+ remark from the servers: answers to tenants, and nothing they start themselves
+ permit ip host 10.190.11.10 host 10.190.14.10
+ permit udp host 10.190.11.10 eq bootps 10.0.0.0 0.255.255.255
+ permit udp host 10.190.11.10 eq domain 10.0.0.0 0.255.255.255
+ permit udp host 10.190.11.10 eq ntp 10.0.0.0 0.255.255.255
+ permit tcp 10.190.11.0 0.0.0.255 10.0.0.0 0.255.255.255 established
+ deny   ip any 10.0.0.0 0.255.255.255
+ permit ip 10.190.11.0 0.0.0.255 any
+interface Vlan190
+ description SERVICES
+ vrf forwarding SERVICES
+ ip address 10.190.11.1 255.255.255.0
+ ip access-group SVC-IN in
+ ip access-group SVC-OUT out
+router bgp 65010
+ address-family ipv4 vrf SERVICES
+  redistribute connected
+ exit-address-family
+vrf definition OPS
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition CUPPS
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition SEC
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition RETAIL
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+interface Vlan101
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan111
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan102
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan104
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan114
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan105
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+! ===== PE-CHECKIN · step 6 · Ports: One Role Each =====
+vlan 999
+ name UNUSED
+ip dhcp snooping
+ip dhcp snooping vlan 101,102,104,105,111,114
+no ip dhcp snooping information option
+! ARP inspection trusts the lease table, so the table has to survive a reload
+ip dhcp snooping database flash:dhcp-snooping.db
+ip arp inspection vlan 101,102,104,105,111,114
+! IPv4 only by design: no host may announce itself as an IPv6 router
+ipv6 nd raguard policy HOSTS
+ device-role host
+errdisable recovery cause bpduguard
+errdisable recovery cause dhcp-rate-limit
+errdisable recovery cause arp-inspection
+errdisable recovery interval 300
+! every port starts dead and already protected; the roles below bring it to life
+interface range GigabitEthernet1/0/1 - 48 , GigabitEthernet2/0/1 - 48
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+ switchport port-security aging time 10
+ switchport port-security aging type inactivity
+ switchport port-security
+ ip dhcp snooping limit rate 15
+ ipv6 nd raguard attach-policy HOSTS
+ no cdp enable
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ shutdown
+interface range GigabitEthernet1/0/1 - 24
+ description CHECK-IN DESKS + KIOSKS
+ switchport access vlan 102
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/25 - 32
+ description FLIGHT DISPLAYS
+ switchport access vlan 111
+ no shutdown
+interface range GigabitEthernet1/0/33 - 36
+ description SHOPS
+ switchport access vlan 105
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/37 - 40
+ description BORDER POLICE
+ switchport access vlan 106
+ no shutdown
+interface range GigabitEthernet1/0/41 - 46
+ description CAMERAS
+ switchport access vlan 104
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/47 - 48
+ description DOOR CONTROLLERS
+ switchport access vlan 114
+ switchport protected
+ no shutdown
+interface range GigabitEthernet2/0/25 - 40
+ description AIRPORT STAFF
+ switchport access vlan 101
+ no shutdown
+interface range TenGigabitEthernet1/1/5 , TenGigabitEthernet2/1/5
+ description HYPERVISORS
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk allowed vlan 190
+ spanning-tree portfast trunk
+! ===== PE-CHECKIN · step 9 · Passengers: Adding a Whole Tenant =====
+vrf definition PAX
+ rd 10.255.0.11:107
+ address-family ipv4
+  route-target export 65010:107
+  route-target import 65010:107
+ exit-address-family
+vlan 117
+ name AP-MGMT
+ip access-list extended AP-IN
+ remark an AP port: DHCP, and CAPWAP to the controller. Nothing else.
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.107.0.0 0.0.255.255 host 10.107.114.5 range 5246 5247
+interface Vlan117
+ description AP-MGMT
+ vrf forwarding PAX
+ ip address 10.107.111.1 255.255.255.0
+ ip helper-address 10.107.114.10
+ ip access-group AP-IN in
+router bgp 65010
+ address-family ipv4 vrf PAX
+  redistribute connected
+ exit-address-family
+interface range GigabitEthernet2/0/1 - 24
+ description ACCESS POINTS
+ switchport access vlan 117
+ switchport protected
+! an access point asks for its PoE power over CDP
+ cdp enable
+ no shutdown
+! ===== PE-CHECKIN · step 10 · Fences Inside a Tenant =====
+ip access-list extended FIDS-IN
+ remark a display hangs in a public hall: it reads the AODB and nothing else
+ permit udp any eq bootpc any eq bootps
+ permit tcp 10.101.0.0 0.0.255.255 host 10.190.14.20 eq 443
+ permit udp 10.101.0.0 0.0.255.255 host 10.190.14.10 eq domain
+ permit udp 10.101.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.101.0.0 0.0.255.255 host 10.190.11.10 eq domain
+ permit udp 10.101.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan111
+ ip access-group FIDS-IN in
+ip access-list extended CUPPS-IN
+ remark a desk uses the airport and the internet, never a desk in another building
+ permit udp any eq bootpc any eq bootps
+ deny   ip any 10.102.0.0 0.0.255.255
+ permit ip 10.102.0.0 0.0.255.255 any
+interface Vlan102
+ ip access-group CUPPS-IN in
+ip access-list extended CCTV-IN
+ remark cameras answer the recorder; they start nothing but DHCP and time
+ permit tcp 10.104.0.0 0.0.255.255 host 10.104.14.30 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan104
+ ip access-group CCTV-IN in
+ip access-list extended DOOR-IN
+ remark door controllers report to the access-control server, and only there
+ permit tcp 10.104.0.0 0.0.255.255 host 10.104.114.40 eq 443
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan114
+ ip access-group DOOR-IN in
+ip access-list extended RETAIL-IN
+ remark a shop reaches name service, time and its payment provider, never another shop
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.105.0.0 0.0.255.255 host 10.190.14.10 eq domain
+ permit udp 10.105.0.0 0.0.255.255 host 10.190.11.10 eq domain
+ permit udp 10.105.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.105.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+ deny   ip any 10.0.0.0 0.255.255.255
+ permit tcp 10.105.0.0 0.0.255.255 any eq 443
+interface Vlan105
+ ip access-group RETAIL-IN in
+! ===== PE-CHECKIN · step 11 · Protecting the Infrastructure =====
+ip domain name airport.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+ip access-list standard NOC-ONLY
+ permit 10.255.99.0 0.0.0.255
+line vty 0 15
+ access-class NOC-ONLY in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+login block-for 60 attempts 5 within 60
+login quiet-mode access-class NOC-ONLY
+login on-failure log
+login on-success log
+no ip http server
+no ip http secure-server
+no ip source-route
+ip arp proxy disable
+service password-encryption
+! authenticate against the NOC, fall back to a local account when it is unreachable
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Loopback0
+radius server NOC
+ address ipv4 10.255.99.20 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+aaa accounting exec default start-stop group radius
+! SNMPv3 users are typed by hand and never appear in the running config
+snmp-server group NOC v3 priv access NOC-ONLY
+vrf definition OPS
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition CUPPS
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition SEC
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition RETAIL
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition STATE
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition PAX
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition SERVICES
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+! ===== PE-CHECKIN · step 12 · Evidence =====
+service timestamps log datetime msec localtime show-timezone
+clock timezone EET 2 0
+clock summer-time EEST recurring last Sun Mar 3:00 last Sun Oct 4:00
+ntp server 10.255.99.5
+logging host 10.255.99.10
+logging trap informational
+logging source-interface Loopback0
+archive
+ path flash:cfg
+ maximum 10
+ write-memory
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+router ospf 1
+ log-adjacency-changes detail
+mpls ldp logging neighbor-changes
+ip sla 101
+ icmp-echo 10.101.14.1 source-interface Vlan101
+  vrf OPS
+  frequency 30
+ip sla schedule 101 life forever start-time now
+track 101 ip sla 101 reachability
+ip sla 102
+ icmp-echo 10.102.14.1 source-interface Vlan102
+  vrf CUPPS
+  frequency 30
+ip sla schedule 102 life forever start-time now
+track 102 ip sla 102 reachability
+ip sla 104
+ icmp-echo 10.104.14.1 source-interface Vlan104
+  vrf SEC
+  frequency 30
+ip sla schedule 104 life forever start-time now
+track 104 ip sla 104 reachability
+! ===== PE-GATES · step 1 · One Underlay, Nothing Else =====
+hostname PE-GATES
+ip routing
+! room for MPLS labels on every link; must match on both ends or OSPF sticks in EXSTART
+system mtu 9198
+key chain OSPF-KEYS
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ description router-id, LDP id and BGP next hop
+ ip address 10.255.0.12 255.255.255.255
+ ip ospf 1 area 0
+interface TenGigabitEthernet1/1/1
+ description CORE1 Twe1/0/12
+ no switchport
+ ip address 10.255.1.7 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TenGigabitEthernet2/1/1
+ description CORE2 Twe1/0/12
+ no switchport
+ ip address 10.255.1.9 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.12
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface TenGigabitEthernet1/1/1
+ no passive-interface TenGigabitEthernet2/1/1
+ bfd all-interfaces
+! ===== PE-GATES · step 2 · Labels: LDP on the Underlay =====
+mpls label protocol ldp
+! the LDP session and every label binding hang off the loopback, not off a link
+mpls ldp router-id Loopback0 force
+mpls ldp password required
+mpls ldp neighbor 10.255.0.1 password ********
+mpls ldp neighbor 10.255.0.2 password ********
+! a tenant that runs traceroute sees its own gateways, not our fabric
+no mpls ip propagate-ttl forwarded
+interface TenGigabitEthernet1/1/1
+ mpls ip
+interface TenGigabitEthernet2/1/1
+ mpls ip
+router ospf 1
+! a link carries traffic only once LDP has labels for it, not when OSPF is merely up
+ mpls ldp sync
+! ===== PE-GATES · step 3 · The Tenant Control Plane =====
+router bgp 65010
+ bgp router-id 10.255.0.12
+ bgp log-neighbor-changes
+ no bgp default ipv4-unicast
+ neighbor 10.255.0.1 remote-as 65010
+ neighbor 10.255.0.1 update-source Loopback0
+ neighbor 10.255.0.1 password ********
+ neighbor 10.255.0.2 remote-as 65010
+ neighbor 10.255.0.2 update-source Loopback0
+ neighbor 10.255.0.2 password ********
+ address-family vpnv4
+  neighbor 10.255.0.1 activate
+  neighbor 10.255.0.1 send-community extended
+  neighbor 10.255.0.2 activate
+  neighbor 10.255.0.2 send-community extended
+ exit-address-family
+! ===== PE-GATES · step 4 · Tenants =====
+! one label per tenant instead of one per prefix
+mpls label mode all-vrfs protocol bgp-vpnv4 per-vrf
+vrf definition OPS
+ rd 10.255.0.12:101
+ address-family ipv4
+  route-target export 65010:101
+  route-target import 65010:101
+ exit-address-family
+vrf definition CUPPS
+ rd 10.255.0.12:102
+ address-family ipv4
+  route-target export 65010:102
+  route-target import 65010:102
+ exit-address-family
+vrf definition SEC
+ rd 10.255.0.12:104
+ address-family ipv4
+  route-target export 65010:104
+  route-target import 65010:104
+ exit-address-family
+vrf definition RETAIL
+ rd 10.255.0.12:105
+ address-family ipv4
+  route-target export 65010:105
+  route-target import 65010:105
+ exit-address-family
+vrf definition STATE
+ rd 10.255.0.12:106
+ address-family ipv4
+  route-target export 65010:106
+  route-target import 65010:106
+ exit-address-family
+vlan 101
+ name STAFF
+vlan 111
+ name FIDS
+vlan 102
+ name CUPPS
+vlan 104
+ name CCTV
+vlan 114
+ name ACCESS-CTRL
+vlan 105
+ name RETAIL
+vlan 106
+ name STATE
+interface Vlan101
+ description STAFF
+ vrf forwarding OPS
+ ip address 10.101.12.1 255.255.255.0
+interface Vlan111
+ description FIDS
+ vrf forwarding OPS
+ ip address 10.101.112.1 255.255.255.0
+interface Vlan102
+ description CUPPS
+ vrf forwarding CUPPS
+ ip address 10.102.12.1 255.255.255.0
+interface Vlan104
+ description CCTV
+ vrf forwarding SEC
+ ip address 10.104.12.1 255.255.255.0
+interface Vlan114
+ description ACCESS-CTRL
+ vrf forwarding SEC
+ ip address 10.104.112.1 255.255.255.0
+interface Vlan105
+ description RETAIL
+ vrf forwarding RETAIL
+ ip address 10.105.12.1 255.255.255.0
+interface Vlan106
+ description STATE
+ vrf forwarding STATE
+ ip address 10.106.12.1 255.255.255.0
+router bgp 65010
+ address-family ipv4 vrf OPS
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf SEC
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf RETAIL
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf STATE
+  redistribute connected
+ exit-address-family
+! ===== PE-GATES · step 5 · Shared Services Without a Shared Network =====
+vrf definition OPS
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition CUPPS
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition SEC
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition RETAIL
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+interface Vlan101
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan111
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan102
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan104
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan114
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan105
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+! ===== PE-GATES · step 6 · Ports: One Role Each =====
+vlan 999
+ name UNUSED
+ip dhcp snooping
+ip dhcp snooping vlan 101,102,104,105,111,114
+no ip dhcp snooping information option
+! ARP inspection trusts the lease table, so the table has to survive a reload
+ip dhcp snooping database flash:dhcp-snooping.db
+ip arp inspection vlan 101,102,104,105,111,114
+! IPv4 only by design: no host may announce itself as an IPv6 router
+ipv6 nd raguard policy HOSTS
+ device-role host
+errdisable recovery cause bpduguard
+errdisable recovery cause dhcp-rate-limit
+errdisable recovery cause arp-inspection
+errdisable recovery interval 300
+! every port starts dead and already protected; the roles below bring it to life
+interface range GigabitEthernet1/0/1 - 48 , GigabitEthernet2/0/1 - 48
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+ switchport port-security aging time 10
+ switchport port-security aging type inactivity
+ switchport port-security
+ ip dhcp snooping limit rate 15
+ ipv6 nd raguard attach-policy HOSTS
+ no cdp enable
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ shutdown
+interface range GigabitEthernet1/0/1 - 24
+ description GATE DESKS + BOARDING READERS
+ switchport access vlan 102
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/25 - 32
+ description FLIGHT DISPLAYS
+ switchport access vlan 111
+ no shutdown
+interface range GigabitEthernet1/0/33 - 36
+ description SHOPS
+ switchport access vlan 105
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/37 - 40
+ description BORDER POLICE
+ switchport access vlan 106
+ no shutdown
+interface range GigabitEthernet1/0/41 - 46
+ description CAMERAS
+ switchport access vlan 104
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/47 - 48
+ description DOOR CONTROLLERS
+ switchport access vlan 114
+ switchport protected
+ no shutdown
+interface range GigabitEthernet2/0/25 - 40
+ description AIRPORT STAFF
+ switchport access vlan 101
+ no shutdown
+! ===== PE-GATES · step 9 · Passengers: Adding a Whole Tenant =====
+vrf definition PAX
+ rd 10.255.0.12:107
+ address-family ipv4
+  route-target export 65010:107
+  route-target import 65010:107
+ exit-address-family
+vlan 117
+ name AP-MGMT
+ip access-list extended AP-IN
+ remark an AP port: DHCP, and CAPWAP to the controller. Nothing else.
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.107.0.0 0.0.255.255 host 10.107.114.5 range 5246 5247
+interface Vlan117
+ description AP-MGMT
+ vrf forwarding PAX
+ ip address 10.107.112.1 255.255.255.0
+ ip helper-address 10.107.114.10
+ ip access-group AP-IN in
+router bgp 65010
+ address-family ipv4 vrf PAX
+  redistribute connected
+ exit-address-family
+interface range GigabitEthernet2/0/1 - 24
+ description ACCESS POINTS
+ switchport access vlan 117
+ switchport protected
+! an access point asks for its PoE power over CDP
+ cdp enable
+ no shutdown
+! ===== PE-GATES · step 10 · Fences Inside a Tenant =====
+ip access-list extended FIDS-IN
+ remark a display hangs in a public hall: it reads the AODB and nothing else
+ permit udp any eq bootpc any eq bootps
+ permit tcp 10.101.0.0 0.0.255.255 host 10.190.14.20 eq 443
+ permit udp 10.101.0.0 0.0.255.255 host 10.190.14.10 eq domain
+ permit udp 10.101.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.101.0.0 0.0.255.255 host 10.190.11.10 eq domain
+ permit udp 10.101.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan111
+ ip access-group FIDS-IN in
+ip access-list extended CUPPS-IN
+ remark a desk uses the airport and the internet, never a desk in another building
+ permit udp any eq bootpc any eq bootps
+ deny   ip any 10.102.0.0 0.0.255.255
+ permit ip 10.102.0.0 0.0.255.255 any
+interface Vlan102
+ ip access-group CUPPS-IN in
+ip access-list extended CCTV-IN
+ remark cameras answer the recorder; they start nothing but DHCP and time
+ permit tcp 10.104.0.0 0.0.255.255 host 10.104.14.30 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan104
+ ip access-group CCTV-IN in
+ip access-list extended DOOR-IN
+ remark door controllers report to the access-control server, and only there
+ permit tcp 10.104.0.0 0.0.255.255 host 10.104.114.40 eq 443
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan114
+ ip access-group DOOR-IN in
+ip access-list extended RETAIL-IN
+ remark a shop reaches name service, time and its payment provider, never another shop
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.105.0.0 0.0.255.255 host 10.190.14.10 eq domain
+ permit udp 10.105.0.0 0.0.255.255 host 10.190.11.10 eq domain
+ permit udp 10.105.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.105.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+ deny   ip any 10.0.0.0 0.255.255.255
+ permit tcp 10.105.0.0 0.0.255.255 any eq 443
+interface Vlan105
+ ip access-group RETAIL-IN in
+! ===== PE-GATES · step 11 · Protecting the Infrastructure =====
+ip domain name airport.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+ip access-list standard NOC-ONLY
+ permit 10.255.99.0 0.0.0.255
+line vty 0 15
+ access-class NOC-ONLY in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+login block-for 60 attempts 5 within 60
+login quiet-mode access-class NOC-ONLY
+login on-failure log
+login on-success log
+no ip http server
+no ip http secure-server
+no ip source-route
+ip arp proxy disable
+service password-encryption
+! authenticate against the NOC, fall back to a local account when it is unreachable
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Loopback0
+radius server NOC
+ address ipv4 10.255.99.20 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+aaa accounting exec default start-stop group radius
+! SNMPv3 users are typed by hand and never appear in the running config
+snmp-server group NOC v3 priv access NOC-ONLY
+vrf definition OPS
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition CUPPS
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition SEC
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition RETAIL
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition STATE
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition PAX
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+! ===== PE-GATES · step 12 · Evidence =====
+service timestamps log datetime msec localtime show-timezone
+clock timezone EET 2 0
+clock summer-time EEST recurring last Sun Mar 3:00 last Sun Oct 4:00
+ntp server 10.255.99.5
+logging host 10.255.99.10
+logging trap informational
+logging source-interface Loopback0
+archive
+ path flash:cfg
+ maximum 10
+ write-memory
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+router ospf 1
+ log-adjacency-changes detail
+mpls ldp logging neighbor-changes
+ip sla 101
+ icmp-echo 10.101.14.1 source-interface Vlan101
+  vrf OPS
+  frequency 30
+ip sla schedule 101 life forever start-time now
+track 101 ip sla 101 reachability
+ip sla 102
+ icmp-echo 10.102.14.1 source-interface Vlan102
+  vrf CUPPS
+  frequency 30
+ip sla schedule 102 life forever start-time now
+track 102 ip sla 102 reachability
+ip sla 104
+ icmp-echo 10.104.14.1 source-interface Vlan104
+  vrf SEC
+  frequency 30
+ip sla schedule 104 life forever start-time now
+track 104 ip sla 104 reachability
+! ===== PE-BAGS · step 1 · One Underlay, Nothing Else =====
+hostname PE-BAGS
+ip routing
+! room for MPLS labels on every link; must match on both ends or OSPF sticks in EXSTART
+system mtu 9198
+key chain OSPF-KEYS
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ description router-id, LDP id and BGP next hop
+ ip address 10.255.0.13 255.255.255.255
+ ip ospf 1 area 0
+interface TenGigabitEthernet1/1/1
+ description CORE1 Twe1/0/13
+ no switchport
+ ip address 10.255.1.11 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TenGigabitEthernet2/1/1
+ description CORE2 Twe1/0/13
+ no switchport
+ ip address 10.255.1.13 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.13
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface TenGigabitEthernet1/1/1
+ no passive-interface TenGigabitEthernet2/1/1
+ bfd all-interfaces
+! ===== PE-BAGS · step 2 · Labels: LDP on the Underlay =====
+mpls label protocol ldp
+! the LDP session and every label binding hang off the loopback, not off a link
+mpls ldp router-id Loopback0 force
+mpls ldp password required
+mpls ldp neighbor 10.255.0.1 password ********
+mpls ldp neighbor 10.255.0.2 password ********
+! a tenant that runs traceroute sees its own gateways, not our fabric
+no mpls ip propagate-ttl forwarded
+interface TenGigabitEthernet1/1/1
+ mpls ip
+interface TenGigabitEthernet2/1/1
+ mpls ip
+router ospf 1
+! a link carries traffic only once LDP has labels for it, not when OSPF is merely up
+ mpls ldp sync
+! ===== PE-BAGS · step 3 · The Tenant Control Plane =====
+router bgp 65010
+ bgp router-id 10.255.0.13
+ bgp log-neighbor-changes
+ no bgp default ipv4-unicast
+ neighbor 10.255.0.1 remote-as 65010
+ neighbor 10.255.0.1 update-source Loopback0
+ neighbor 10.255.0.1 password ********
+ neighbor 10.255.0.2 remote-as 65010
+ neighbor 10.255.0.2 update-source Loopback0
+ neighbor 10.255.0.2 password ********
+ address-family vpnv4
+  neighbor 10.255.0.1 activate
+  neighbor 10.255.0.1 send-community extended
+  neighbor 10.255.0.2 activate
+  neighbor 10.255.0.2 send-community extended
+ exit-address-family
+! ===== PE-BAGS · step 4 · Tenants =====
+! one label per tenant instead of one per prefix
+mpls label mode all-vrfs protocol bgp-vpnv4 per-vrf
+vrf definition OPS
+ rd 10.255.0.13:101
+ address-family ipv4
+  route-target export 65010:101
+  route-target import 65010:101
+ exit-address-family
+vrf definition CUPPS
+ rd 10.255.0.13:102
+ address-family ipv4
+  route-target export 65010:102
+  route-target import 65010:102
+ exit-address-family
+vrf definition OT
+ rd 10.255.0.13:103
+ address-family ipv4
+  route-target export 65010:103
+  route-target import 65010:103
+ exit-address-family
+vrf definition SEC
+ rd 10.255.0.13:104
+ address-family ipv4
+  route-target export 65010:104
+  route-target import 65010:104
+ exit-address-family
+vlan 101
+ name STAFF
+vlan 102
+ name CUPPS
+vlan 103
+ name BAGGAGE
+vlan 104
+ name CCTV
+vlan 114
+ name ACCESS-CTRL
+interface Vlan101
+ description STAFF
+ vrf forwarding OPS
+ ip address 10.101.13.1 255.255.255.0
+interface Vlan102
+ description CUPPS
+ vrf forwarding CUPPS
+ ip address 10.102.13.1 255.255.255.0
+interface Vlan103
+ description BAGGAGE
+ vrf forwarding OT
+ ip address 10.103.13.1 255.255.255.0
+interface Vlan104
+ description CCTV
+ vrf forwarding SEC
+ ip address 10.104.13.1 255.255.255.0
+interface Vlan114
+ description ACCESS-CTRL
+ vrf forwarding SEC
+ ip address 10.104.113.1 255.255.255.0
+router bgp 65010
+ address-family ipv4 vrf OPS
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf OT
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf SEC
+  redistribute connected
+ exit-address-family
+! ===== PE-BAGS · step 5 · Shared Services Without a Shared Network =====
+vrf definition OPS
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition CUPPS
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition OT
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition SEC
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+interface Vlan101
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan102
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan104
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan114
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+! ===== PE-BAGS · step 6 · Ports: One Role Each =====
+vlan 999
+ name UNUSED
+ip dhcp snooping
+ip dhcp snooping vlan 101,102,104,114
+no ip dhcp snooping information option
+! ARP inspection trusts the lease table, so the table has to survive a reload
+ip dhcp snooping database flash:dhcp-snooping.db
+ip arp inspection vlan 101,102,104,114
+! IPv4 only by design: no host may announce itself as an IPv6 router
+ipv6 nd raguard policy HOSTS
+ device-role host
+errdisable recovery cause bpduguard
+errdisable recovery cause dhcp-rate-limit
+errdisable recovery cause arp-inspection
+errdisable recovery interval 300
+! every port starts dead and already protected; the roles below bring it to life
+interface range GigabitEthernet1/0/1 - 48 , GigabitEthernet2/0/1 - 48
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+ switchport port-security aging time 10
+ switchport port-security aging type inactivity
+ switchport port-security
+ ip dhcp snooping limit rate 15
+ ipv6 nd raguard attach-policy HOSTS
+ no cdp enable
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ shutdown
+interface range GigabitEthernet1/0/1 - 16
+ description BAGGAGE PLCs
+ switchport access vlan 103
+ no shutdown
+interface range GigabitEthernet1/0/17 - 20
+ description BAG RECONCILIATION DESKS
+ switchport access vlan 102
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/21 - 28
+ description CAMERAS
+ switchport access vlan 104
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/29 - 30
+ description DOOR CONTROLLERS
+ switchport access vlan 114
+ switchport protected
+ no shutdown
+interface range GigabitEthernet2/0/25 - 40
+ description AIRPORT STAFF
+ switchport access vlan 101
+ no shutdown
+! ===== PE-BAGS · step 9 · Passengers: Adding a Whole Tenant =====
+vrf definition PAX
+ rd 10.255.0.13:107
+ address-family ipv4
+  route-target export 65010:107
+  route-target import 65010:107
+ exit-address-family
+vlan 117
+ name AP-MGMT
+ip access-list extended AP-IN
+ remark an AP port: DHCP, and CAPWAP to the controller. Nothing else.
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.107.0.0 0.0.255.255 host 10.107.114.5 range 5246 5247
+interface Vlan117
+ description AP-MGMT
+ vrf forwarding PAX
+ ip address 10.107.113.1 255.255.255.0
+ ip helper-address 10.107.114.10
+ ip access-group AP-IN in
+router bgp 65010
+ address-family ipv4 vrf PAX
+  redistribute connected
+ exit-address-family
+interface range GigabitEthernet2/0/1 - 24
+ description ACCESS POINTS
+ switchport access vlan 117
+ switchport protected
+! an access point asks for its PoE power over CDP
+ cdp enable
+ no shutdown
+! ===== PE-BAGS · step 10 · Fences Inside a Tenant =====
+ip access-list extended CUPPS-IN
+ remark a desk uses the airport and the internet, never a desk in another building
+ permit udp any eq bootpc any eq bootps
+ deny   ip any 10.102.0.0 0.0.255.255
+ permit ip 10.102.0.0 0.0.255.255 any
+interface Vlan102
+ ip access-group CUPPS-IN in
+ip access-list extended CCTV-IN
+ remark cameras answer the recorder; they start nothing but DHCP and time
+ permit tcp 10.104.0.0 0.0.255.255 host 10.104.14.30 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan104
+ ip access-group CCTV-IN in
+ip access-list extended DOOR-IN
+ remark door controllers report to the access-control server, and only there
+ permit tcp 10.104.0.0 0.0.255.255 host 10.104.114.40 eq 443
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan114
+ ip access-group DOOR-IN in
+ip access-list extended PLC-IN
+ remark baggage PLCs answer their server and read the clock
+ permit tcp 10.103.13.0 0.0.0.255 host 10.103.14.20 established
+ permit udp 10.103.13.0 0.0.0.255 host 10.190.14.10 eq ntp
+ permit udp 10.103.13.0 0.0.0.255 host 10.190.11.10 eq ntp
+interface Vlan103
+ ip access-group PLC-IN in
+! ===== PE-BAGS · step 11 · Protecting the Infrastructure =====
+ip domain name airport.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+ip access-list standard NOC-ONLY
+ permit 10.255.99.0 0.0.0.255
+line vty 0 15
+ access-class NOC-ONLY in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+login block-for 60 attempts 5 within 60
+login quiet-mode access-class NOC-ONLY
+login on-failure log
+login on-success log
+no ip http server
+no ip http secure-server
+no ip source-route
+ip arp proxy disable
+service password-encryption
+! authenticate against the NOC, fall back to a local account when it is unreachable
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Loopback0
+radius server NOC
+ address ipv4 10.255.99.20 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+aaa accounting exec default start-stop group radius
+! SNMPv3 users are typed by hand and never appear in the running config
+snmp-server group NOC v3 priv access NOC-ONLY
+vrf definition OPS
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition CUPPS
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition OT
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition SEC
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition PAX
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+! ===== PE-BAGS · step 12 · Evidence =====
+service timestamps log datetime msec localtime show-timezone
+clock timezone EET 2 0
+clock summer-time EEST recurring last Sun Mar 3:00 last Sun Oct 4:00
+ntp server 10.255.99.5
+logging host 10.255.99.10
+logging trap informational
+logging source-interface Loopback0
+archive
+ path flash:cfg
+ maximum 10
+ write-memory
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+router ospf 1
+ log-adjacency-changes detail
+mpls ldp logging neighbor-changes
+ip sla 101
+ icmp-echo 10.101.14.1 source-interface Vlan101
+  vrf OPS
+  frequency 30
+ip sla schedule 101 life forever start-time now
+track 101 ip sla 101 reachability
+ip sla 102
+ icmp-echo 10.102.14.1 source-interface Vlan102
+  vrf CUPPS
+  frequency 30
+ip sla schedule 102 life forever start-time now
+track 102 ip sla 102 reachability
+ip sla 104
+ icmp-echo 10.104.14.1 source-interface Vlan104
+  vrf SEC
+  frequency 30
+ip sla schedule 104 life forever start-time now
+track 104 ip sla 104 reachability
+! ===== PE-DC · step 1 · One Underlay, Nothing Else =====
+hostname PE-DC
+ip routing
+! room for MPLS labels on every link; must match on both ends or OSPF sticks in EXSTART
+system mtu 9198
+key chain OSPF-KEYS
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ description router-id, LDP id and BGP next hop
+ ip address 10.255.0.14 255.255.255.255
+ ip ospf 1 area 0
+interface TenGigabitEthernet1/1/1
+ description CORE1 Twe1/0/14
+ no switchport
+ ip address 10.255.1.15 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+interface TenGigabitEthernet2/1/1
+ description CORE2 Twe1/0/14
+ no switchport
+ ip address 10.255.1.17 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ bfd interval 100 min_rx 100 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.14
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface TenGigabitEthernet1/1/1
+ no passive-interface TenGigabitEthernet2/1/1
+ bfd all-interfaces
+! ===== PE-DC · step 2 · Labels: LDP on the Underlay =====
+mpls label protocol ldp
+! the LDP session and every label binding hang off the loopback, not off a link
+mpls ldp router-id Loopback0 force
+mpls ldp password required
+mpls ldp neighbor 10.255.0.1 password ********
+mpls ldp neighbor 10.255.0.2 password ********
+! a tenant that runs traceroute sees its own gateways, not our fabric
+no mpls ip propagate-ttl forwarded
+interface TenGigabitEthernet1/1/1
+ mpls ip
+interface TenGigabitEthernet2/1/1
+ mpls ip
+router ospf 1
+! a link carries traffic only once LDP has labels for it, not when OSPF is merely up
+ mpls ldp sync
+! ===== PE-DC · step 3 · The Tenant Control Plane =====
+router bgp 65010
+ bgp router-id 10.255.0.14
+ bgp log-neighbor-changes
+ no bgp default ipv4-unicast
+ neighbor 10.255.0.1 remote-as 65010
+ neighbor 10.255.0.1 update-source Loopback0
+ neighbor 10.255.0.1 password ********
+ neighbor 10.255.0.2 remote-as 65010
+ neighbor 10.255.0.2 update-source Loopback0
+ neighbor 10.255.0.2 password ********
+ address-family vpnv4
+  neighbor 10.255.0.1 activate
+  neighbor 10.255.0.1 send-community extended
+  neighbor 10.255.0.2 activate
+  neighbor 10.255.0.2 send-community extended
+ exit-address-family
+! ===== PE-DC · step 4 · Tenants =====
+! one label per tenant instead of one per prefix
+mpls label mode all-vrfs protocol bgp-vpnv4 per-vrf
+vrf definition OPS
+ rd 10.255.0.14:101
+ address-family ipv4
+  route-target export 65010:101
+  route-target import 65010:101
+ exit-address-family
+vrf definition CUPPS
+ rd 10.255.0.14:102
+ address-family ipv4
+  route-target export 65010:102
+  route-target import 65010:102
+ exit-address-family
+vrf definition OT
+ rd 10.255.0.14:103
+ address-family ipv4
+  route-target export 65010:103
+  route-target import 65010:103
+ exit-address-family
+vrf definition SEC
+ rd 10.255.0.14:104
+ address-family ipv4
+  route-target export 65010:104
+  route-target import 65010:104
+ exit-address-family
+vrf definition STATE
+ rd 10.255.0.14:106
+ address-family ipv4
+  route-target export 65010:106
+  route-target import 65010:106
+ exit-address-family
+vlan 101
+ name STAFF
+vlan 102
+ name CUPPS
+vlan 103
+ name BAGGAGE
+vlan 113
+ name AIRFIELD-LIGHT
+vlan 104
+ name CCTV
+vlan 114
+ name ACCESS-CTRL
+vlan 106
+ name STATE
+interface Vlan101
+ description STAFF
+ vrf forwarding OPS
+ ip address 10.101.14.1 255.255.255.0
+interface Vlan102
+ description CUPPS
+ vrf forwarding CUPPS
+ ip address 10.102.14.1 255.255.255.0
+interface Vlan103
+ description BAGGAGE
+ vrf forwarding OT
+ ip address 10.103.14.1 255.255.255.0
+interface Vlan113
+ description AIRFIELD-LIGHT
+ vrf forwarding OT
+ ip address 10.103.114.1 255.255.255.0
+interface Vlan104
+ description CCTV
+ vrf forwarding SEC
+ ip address 10.104.14.1 255.255.255.0
+interface Vlan114
+ description ACCESS-CTRL
+ vrf forwarding SEC
+ ip address 10.104.114.1 255.255.255.0
+interface Vlan106
+ description STATE
+ vrf forwarding STATE
+ ip address 10.106.14.1 255.255.255.0
+router bgp 65010
+ address-family ipv4 vrf OPS
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf OT
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf SEC
+  redistribute connected
+ exit-address-family
+ address-family ipv4 vrf STATE
+  redistribute connected
+ exit-address-family
+! ===== PE-DC · step 5 · Shared Services Without a Shared Network =====
+vrf definition SERVICES
+ rd 10.255.0.14:190
+ address-family ipv4
+  route-target export 65010:190
+  route-target import 65010:190
+  route-target export 65010:9000
+  route-target import 65010:9001
+ exit-address-family
+vlan 190
+ name SERVICES
+ip access-list extended SVC-OUT
+ remark towards the servers: DHCP, DNS and NTP for every tenant that imports them
+ permit udp any host 10.190.14.10 eq bootps
+ permit udp any host 10.190.14.10 eq domain
+ permit tcp any host 10.190.14.10 eq domain
+ permit udp any host 10.190.14.10 eq ntp
+ remark the twin server in the other room: leases and zones
+ permit ip host 10.190.11.10 host 10.190.14.10
+ remark AODB and flight displays; message broker for desks and the baggage server
+ permit tcp 10.101.0.0 0.0.255.255 host 10.190.14.20 eq 443
+ permit tcp 10.102.0.0 0.0.255.255 host 10.190.14.20 eq 443
+ permit tcp 10.102.0.0 0.0.255.255 host 10.190.14.30 eq 443
+ permit tcp host 10.103.14.20 host 10.190.14.30 eq 443
+ remark replies to what the servers themselves asked the internet
+ permit tcp any 10.190.14.0 0.0.0.255 established
+ permit udp any eq domain host 10.190.14.10
+ permit udp any eq ntp host 10.190.14.10
+ip access-list extended SVC-IN
+ remark from the servers: answers to tenants, and nothing they start themselves
+ permit ip host 10.190.14.10 host 10.190.11.10
+ permit udp host 10.190.14.10 eq bootps 10.0.0.0 0.255.255.255
+ permit udp host 10.190.14.10 eq domain 10.0.0.0 0.255.255.255
+ permit udp host 10.190.14.10 eq ntp 10.0.0.0 0.255.255.255
+ permit tcp 10.190.14.0 0.0.0.255 10.0.0.0 0.255.255.255 established
+ deny   ip any 10.0.0.0 0.255.255.255
+ permit ip 10.190.14.0 0.0.0.255 any
+interface Vlan190
+ description SERVICES
+ vrf forwarding SERVICES
+ ip address 10.190.14.1 255.255.255.0
+ ip access-group SVC-IN in
+ ip access-group SVC-OUT out
+router bgp 65010
+ address-family ipv4 vrf SERVICES
+  redistribute connected
+ exit-address-family
+vrf definition OPS
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition CUPPS
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition OT
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+vrf definition SEC
+ address-family ipv4
+  route-target export 65010:9001
+  route-target import 65010:9000
+ exit-address-family
+interface Vlan101
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan102
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan104
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+interface Vlan114
+ ip helper-address 10.190.14.10
+ ip helper-address 10.190.11.10
+! ===== PE-DC · step 6 · Ports: One Role Each =====
+vlan 999
+ name UNUSED
+ip dhcp snooping
+ip dhcp snooping vlan 101,102,104,114
+no ip dhcp snooping information option
+! ARP inspection trusts the lease table, so the table has to survive a reload
+ip dhcp snooping database flash:dhcp-snooping.db
+ip arp inspection vlan 101,102,104,114
+! IPv4 only by design: no host may announce itself as an IPv6 router
+ipv6 nd raguard policy HOSTS
+ device-role host
+errdisable recovery cause bpduguard
+errdisable recovery cause dhcp-rate-limit
+errdisable recovery cause arp-inspection
+errdisable recovery interval 300
+! every port starts dead and already protected; the roles below bring it to life
+interface range GigabitEthernet1/0/1 - 24 , GigabitEthernet2/0/1 - 24
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+ switchport port-security aging time 10
+ switchport port-security aging type inactivity
+ switchport port-security
+ ip dhcp snooping limit rate 15
+ ipv6 nd raguard attach-policy HOSTS
+ no cdp enable
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ shutdown
+interface range GigabitEthernet1/0/1 - 8
+ description AIRPORT STAFF
+ switchport access vlan 101
+ no shutdown
+interface range GigabitEthernet1/0/9 - 12
+ description CAMERAS
+ switchport access vlan 104
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/13 - 14
+ description DOOR CONTROLLERS
+ switchport access vlan 114
+ switchport protected
+ no shutdown
+interface range GigabitEthernet1/0/15 - 16
+ description AIRFIELD LIGHTING CONTROL
+ switchport access vlan 113
+ no shutdown
+interface GigabitEthernet1/0/17
+ description BORDER POLICE ROUTER
+ switchport access vlan 106
+ no shutdown
+interface range TenGigabitEthernet1/1/5 , TenGigabitEthernet2/1/5
+ description HYPERVISORS
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk allowed vlan 103,104,114,190
+ ip arp inspection trust
+ spanning-tree portfast trunk
+! ===== PE-DC · step 9 · Passengers: Adding a Whole Tenant =====
+vrf definition PAX
+ rd 10.255.0.14:107
+ address-family ipv4
+  route-target export 65010:107
+  route-target import 65010:107
+ exit-address-family
+vlan 107
+ name PAX
+vlan 117
+ name AP-MGMT
+ip access-list extended PAX-IN
+ remark passengers: an address, a name server, and the internet
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.107.0.0 0.0.15.255 host 10.107.114.10 eq domain
+ permit tcp 10.107.0.0 0.0.15.255 host 10.107.114.10 eq domain
+ deny   ip any 10.0.0.0 0.255.255.255
+ deny   ip any 172.16.0.0 0.15.255.255
+ deny   ip any 192.168.0.0 0.0.255.255
+ permit ip 10.107.0.0 0.0.15.255 any
+interface Vlan107
+ description PAX
+ vrf forwarding PAX
+ ip address 10.107.0.1 255.255.240.0
+ ip helper-address 10.107.114.10
+ ip access-group PAX-IN in
+interface Vlan117
+ description AP-MGMT
+ vrf forwarding PAX
+ ip address 10.107.114.1 255.255.255.0
+router bgp 65010
+ address-family ipv4 vrf PAX
+  redistribute connected
+ exit-address-family
+interface Port-channel7
+ description WLC C9800-L
+ switchport mode trunk
+ switchport nonegotiate
+! 102 is for the bag-scanning handhelds, which roam on their own SSID
+ switchport trunk allowed vlan 102,107,117
+ ip arp inspection trust
+ spanning-tree portfast trunk
+interface range TenGigabitEthernet1/1/7 , TenGigabitEthernet2/1/7
+ description WLC C9800-L, one link per stack member
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk allowed vlan 102,107,117
+ ip arp inspection trust
+ channel-group 7 mode active
+interface range TenGigabitEthernet1/1/5 , TenGigabitEthernet2/1/5
+ switchport trunk allowed vlan add 117
+! ===== PE-DC · step 10 · Fences Inside a Tenant =====
+ip access-list extended CUPPS-IN
+ remark a desk uses the airport and the internet, never a desk in another building
+ permit udp any eq bootpc any eq bootps
+ deny   ip any 10.102.0.0 0.0.255.255
+ permit ip 10.102.0.0 0.0.255.255 any
+interface Vlan102
+ ip access-group CUPPS-IN in
+ip access-list extended CCTV-IN
+ remark the recorder pulls the streams; cameras only answer
+ permit ip host 10.104.14.30 10.104.0.0 0.0.255.255
+ permit tcp 10.104.0.0 0.0.255.255 host 10.104.14.30 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan104
+ ip access-group CCTV-IN in
+ip access-list extended DOOR-IN
+ remark door controllers report to the access-control server, and only there
+ permit ip host 10.104.114.40 10.104.0.0 0.0.255.255
+ permit tcp 10.104.0.0 0.0.255.255 host 10.104.114.40 eq 443
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.14.10 eq ntp
+ permit udp 10.104.0.0 0.0.255.255 host 10.190.11.10 eq ntp
+interface Vlan114
+ ip access-group DOOR-IN in
+ip access-list extended BAG-SERVER-IN
+ remark the only host that may poll the PLCs, and OT's only way out: the message broker
+ permit ip host 10.103.14.20 10.103.13.0 0.0.0.255
+ permit tcp host 10.103.14.20 host 10.190.14.30 eq 443
+ permit udp host 10.103.14.20 host 10.190.14.10 eq domain
+ permit udp host 10.103.14.20 host 10.190.11.10 eq domain
+ permit udp host 10.103.14.20 host 10.190.14.10 eq ntp
+ permit udp host 10.103.14.20 host 10.190.11.10 eq ntp
+interface Vlan103
+ ip access-group BAG-SERVER-IN in
+ip access-list extended LIGHTING-IN
+ remark airfield lighting never leaves its VLAN; it only reads the clock
+ permit udp 10.103.114.0 0.0.0.255 host 10.190.14.10 eq ntp
+ permit udp 10.103.114.0 0.0.0.255 host 10.190.11.10 eq ntp
+interface Vlan113
+ ip access-group LIGHTING-IN in
+! the police bring their own router and circuit; we carry them to it and no further
+ip route vrf STATE 0.0.0.0 0.0.0.0 10.106.14.2
+router bgp 65010
+ address-family ipv4 vrf STATE
+  network 0.0.0.0
+ exit-address-family
+! ===== PE-DC · step 11 · Protecting the Infrastructure =====
+vlan 99
+ name NOC
+interface Vlan99
+ description NOC (global table)
+ ip address 10.255.99.1 255.255.255.0
+ ip ospf 1 area 0
+interface range GigabitEthernet1/0/19 - 24
+ description NOC, WLC SERVICE PORT, SERVER CONSOLES
+ switchport access vlan 99
+ no shutdown
+ip domain name airport.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+ip access-list standard NOC-ONLY
+ permit 10.255.99.0 0.0.0.255
+line vty 0 15
+ access-class NOC-ONLY in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+login block-for 60 attempts 5 within 60
+login quiet-mode access-class NOC-ONLY
+login on-failure log
+login on-success log
+no ip http server
+no ip http secure-server
+no ip source-route
+ip arp proxy disable
+service password-encryption
+! authenticate against the NOC, fall back to a local account when it is unreachable
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Loopback0
+radius server NOC
+ address ipv4 10.255.99.20 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+aaa accounting exec default start-stop group radius
+! SNMPv3 users are typed by hand and never appear in the running config
+snmp-server group NOC v3 priv access NOC-ONLY
+vrf definition OPS
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition CUPPS
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition OT
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition SEC
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition STATE
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition PAX
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+vrf definition SERVICES
+ address-family ipv4
+  maximum routes 200 80
+ exit-address-family
+! ===== PE-DC · step 12 · Evidence =====
+service timestamps log datetime msec localtime show-timezone
+clock timezone EET 2 0
+clock summer-time EEST recurring last Sun Mar 3:00 last Sun Oct 4:00
+ntp server 10.255.99.5
+logging host 10.255.99.10
+logging trap informational
+logging source-interface Loopback0
+archive
+ path flash:cfg
+ maximum 10
+ write-memory
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+router ospf 1
+ log-adjacency-changes detail
+mpls ldp logging neighbor-changes
+! ===== EDGE1 · step 7 · Two Exits, One per Kind of Traffic =====
+hostname EDGE1
+interface GigabitEthernet0/0/0
+ description WAN ISP-A
+ ip address 198.51.100.2 255.255.255.248
+ no shutdown
+! two targets: somebody else's outage is not a reason to leave our ISP
+ip route 9.9.9.9 255.255.255.255 198.51.100.1
+ip sla 1
+ icmp-echo 9.9.9.9 source-interface GigabitEthernet0/0/0
+  frequency 5
+ip sla schedule 1 life forever start-time now
+track 1 ip sla 1 reachability
+ip route 1.1.1.1 255.255.255.255 198.51.100.1
+ip sla 2
+ icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0/0
+  frequency 5
+ip sla schedule 2 life forever start-time now
+track 2 ip sla 2 reachability
+track 10 list boolean or
+ object 1
+ object 2
+ delay down 10 up 30
+ip route 0.0.0.0 0.0.0.0 198.51.100.1 track 10
+interface TenGigabitEthernet0/0/4
+ description CORE1 Twe1/0/21
+ no ip address
+ no shutdown
+vrf definition OPS
+ rd 10.255.0.21:101
+ address-family ipv4
+ exit-address-family
+vrf definition CUPPS
+ rd 10.255.0.21:102
+ address-family ipv4
+ exit-address-family
+vrf definition RETAIL
+ rd 10.255.0.21:105
+ address-family ipv4
+ exit-address-family
+vrf definition SERVICES
+ rd 10.255.0.21:190
+ address-family ipv4
+ exit-address-family
+interface TenGigabitEthernet0/0/4.301
+ description OPS
+ encapsulation dot1Q 301
+ vrf forwarding OPS
+ ip address 10.255.2.1 255.255.255.254
+interface TenGigabitEthernet0/0/4.302
+ description CUPPS
+ encapsulation dot1Q 302
+ vrf forwarding CUPPS
+ ip address 10.255.2.3 255.255.255.254
+interface TenGigabitEthernet0/0/4.305
+ description RETAIL
+ encapsulation dot1Q 305
+ vrf forwarding RETAIL
+ ip address 10.255.2.5 255.255.255.254
+interface TenGigabitEthernet0/0/4.390
+ description SERVICES
+ encapsulation dot1Q 390
+ vrf forwarding SERVICES
+ ip address 10.255.2.9 255.255.255.254
+! 'global': the next hop is in the internet table, the route is in the tenant's
+ip route vrf OPS 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 198.51.100.1 global track 10
+ip route vrf CUPPS 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 198.51.100.1 global track 10
+ip route vrf RETAIL 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 198.51.100.1 global track 10
+ip route vrf SERVICES 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 198.51.100.1 global track 10
+router bgp 65020
+ bgp router-id 10.255.0.21
+ bgp log-neighbor-changes
+ no bgp default ipv4-unicast
+ address-family ipv4 vrf OPS
+  network 0.0.0.0
+  neighbor 10.255.2.0 remote-as 65010
+  neighbor 10.255.2.0 password ********
+  neighbor 10.255.2.0 activate
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  network 0.0.0.0
+  neighbor 10.255.2.2 remote-as 65010
+  neighbor 10.255.2.2 password ********
+  neighbor 10.255.2.2 activate
+ exit-address-family
+ address-family ipv4 vrf RETAIL
+  network 0.0.0.0
+  neighbor 10.255.2.4 remote-as 65010
+  neighbor 10.255.2.4 password ********
+  neighbor 10.255.2.4 activate
+ exit-address-family
+ address-family ipv4 vrf SERVICES
+  network 0.0.0.0
+  neighbor 10.255.2.8 remote-as 65010
+  neighbor 10.255.2.8 password ********
+  neighbor 10.255.2.8 activate
+ exit-address-family
+! ===== EDGE1 · step 8 · NAT and a Zone per Tenant =====
+ip access-list extended CORE-IN
+ remark from a tenant: BGP with its core, the internet, and no private address
+ permit tcp 10.255.2.0 0.0.0.31 10.255.2.0 0.0.0.31 eq bgp
+ permit tcp 10.255.2.0 0.0.0.31 eq bgp 10.255.2.0 0.0.0.31
+ permit icmp 10.255.2.0 0.0.0.31 10.255.2.0 0.0.0.31
+ deny   ip any 10.0.0.0 0.255.255.255
+ deny   ip any 172.16.0.0 0.15.255.255
+ deny   ip any 192.168.0.0 0.0.255.255
+ permit ip any any
+interface TenGigabitEthernet0/0/4.301
+ ip access-group CORE-IN in
+interface TenGigabitEthernet0/0/4.302
+ ip access-group CORE-IN in
+interface TenGigabitEthernet0/0/4.305
+ ip access-group CORE-IN in
+interface TenGigabitEthernet0/0/4.390
+ ip access-group CORE-IN in
+interface GigabitEthernet0/0/0
+ ip nat outside
+interface TenGigabitEthernet0/0/4.301
+ ip nat inside
+interface TenGigabitEthernet0/0/4.302
+ ip nat inside
+interface TenGigabitEthernet0/0/4.305
+ ip nat inside
+interface TenGigabitEthernet0/0/4.390
+ ip nat inside
+ip access-list extended NAT-OPS
+ permit ip 10.101.0.0 0.0.255.255 any
+ip access-list extended NAT-CUPPS
+ permit ip 10.102.0.0 0.0.255.255 any
+ip access-list extended NAT-RETAIL
+ permit ip 10.105.0.0 0.0.255.255 any
+ip access-list extended NAT-SERVICES
+ permit ip 10.190.0.0 0.0.255.255 any
+ip nat inside source list NAT-OPS interface GigabitEthernet0/0/0 vrf OPS overload
+ip nat inside source list NAT-CUPPS interface GigabitEthernet0/0/0 vrf CUPPS overload
+ip nat inside source list NAT-RETAIL interface GigabitEthernet0/0/0 vrf RETAIL overload
+ip nat inside source list NAT-SERVICES interface GigabitEthernet0/0/0 vrf SERVICES overload
+zone security OUTSIDE
+! the router itself: only the answers to its own probe
+ip access-list extended WAN-TO-SELF
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security OUT-SELF source OUTSIDE destination self
+ service-policy type inspect PM-WAN-SELF
+interface GigabitEthernet0/0/0
+ zone-member security OUTSIDE
+zone security OPS
+ip access-list extended FW-OPS
+ permit ip 10.101.0.0 0.0.255.255 any
+class-map type inspect match-any CM-OPS
+ match access-group name FW-OPS
+policy-map type inspect PM-OPS
+ class type inspect CM-OPS
+  inspect
+ class class-default
+  drop log
+zone-pair security OPS-OUT source OPS destination OUTSIDE
+ service-policy type inspect PM-OPS
+interface TenGigabitEthernet0/0/4.301
+ zone-member security OPS
+zone security CUPPS
+ip access-list extended FW-CUPPS
+ permit tcp 10.102.0.0 0.0.255.255 any eq 443
+ permit udp 10.102.0.0 0.0.255.255 any eq isakmp
+ permit udp 10.102.0.0 0.0.255.255 any eq non500-isakmp
+class-map type inspect match-any CM-CUPPS
+ match access-group name FW-CUPPS
+policy-map type inspect PM-CUPPS
+ class type inspect CM-CUPPS
+  inspect
+ class class-default
+  drop log
+zone-pair security CUPPS-OUT source CUPPS destination OUTSIDE
+ service-policy type inspect PM-CUPPS
+interface TenGigabitEthernet0/0/4.302
+ zone-member security CUPPS
+zone security RETAIL
+ip access-list extended FW-RETAIL
+ permit tcp 10.105.0.0 0.0.255.255 any eq 443
+class-map type inspect match-any CM-RETAIL
+ match access-group name FW-RETAIL
+policy-map type inspect PM-RETAIL
+ class type inspect CM-RETAIL
+  inspect
+ class class-default
+  drop log
+zone-pair security RETAIL-OUT source RETAIL destination OUTSIDE
+ service-policy type inspect PM-RETAIL
+interface TenGigabitEthernet0/0/4.305
+ zone-member security RETAIL
+zone security SERVICES
+ip access-list extended FW-SERVICES
+ permit tcp 10.190.0.0 0.0.255.255 any eq 443
+ permit tcp 10.190.0.0 0.0.255.255 any eq www
+ permit udp host 10.190.14.10 any eq domain
+ permit tcp host 10.190.14.10 any eq domain
+ permit udp host 10.190.14.10 any eq ntp
+ permit udp host 10.190.11.10 any eq domain
+ permit tcp host 10.190.11.10 any eq domain
+ permit udp host 10.190.11.10 any eq ntp
+class-map type inspect match-any CM-SERVICES
+ match access-group name FW-SERVICES
+policy-map type inspect PM-SERVICES
+ class type inspect CM-SERVICES
+  inspect
+ class class-default
+  drop log
+zone-pair security SERVICES-OUT source SERVICES destination OUTSIDE
+ service-policy type inspect PM-SERVICES
+interface TenGigabitEthernet0/0/4.390
+ zone-member security SERVICES
+! ===== EDGE1 · step 9 · Passengers: Adding a Whole Tenant =====
+vrf definition PAX
+ rd 10.255.0.21:107
+ address-family ipv4
+ exit-address-family
+interface TenGigabitEthernet0/0/4.307
+ description PAX
+ encapsulation dot1Q 307
+ vrf forwarding PAX
+ ip address 10.255.2.7 255.255.255.254
+! 'global': the next hop is in the internet table, the route is in the tenant's
+ip route vrf PAX 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 198.51.100.1 global track 10
+router bgp 65020
+ address-family ipv4 vrf PAX
+  network 0.0.0.0
+  neighbor 10.255.2.6 remote-as 65010
+  neighbor 10.255.2.6 password ********
+  neighbor 10.255.2.6 activate
+ exit-address-family
+interface TenGigabitEthernet0/0/4.307
+ ip access-group CORE-IN in
+ ip nat inside
+ip access-list extended NAT-PAX
+ permit ip 10.107.0.0 0.0.255.255 any
+! thousands of phones behind one address run out of ports: give them eight
+ip nat pool PAX-POOL 198.51.100.16 198.51.100.23 prefix-length 24
+! no phone may take more than its share of them
+ip nat translation max-entries all-host 1000
+! unanswered traffic to the pool stops here instead of bouncing back to the ISP
+ip route 198.51.100.16 255.255.255.248 Null0
+ip nat inside source list NAT-PAX pool PAX-POOL vrf PAX overload
+zone security PAX
+ip access-list extended FW-PAX
+ deny   tcp any any eq smtp
+ permit ip 10.107.0.0 0.0.255.255 any
+class-map type inspect match-any CM-PAX
+ match access-group name FW-PAX
+policy-map type inspect PM-PAX
+ class type inspect CM-PAX
+  inspect
+ class class-default
+  drop log
+zone-pair security PAX-OUT source PAX destination OUTSIDE
+ service-policy type inspect PM-PAX
+interface TenGigabitEthernet0/0/4.307
+ zone-member security PAX
+policy-map PAX-DOWN
+ class class-default
+  shape average 200000000
+policy-map PAX-UP
+ class class-default
+  police cir 100000000 conform-action transmit exceed-action drop
+interface TenGigabitEthernet0/0/4.307
+ service-policy output PAX-DOWN
+ service-policy input PAX-UP
+! ===== EDGE1 · step 11 · Protecting the Infrastructure =====
+vrf definition MGMT
+ address-family ipv4
+ exit-address-family
+interface TenGigabitEthernet0/0/4.399
+ description management, reachable from the NOC only
+ encapsulation dot1Q 399
+ vrf forwarding MGMT
+ ip address 10.255.2.31 255.255.255.254
+ip route vrf MGMT 10.255.99.0 255.255.255.0 10.255.2.30
+ip domain name airport.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+ip access-list standard NOC-ONLY
+ permit 10.255.99.0 0.0.0.255
+line vty 0 15
+ access-class NOC-ONLY in vrf-also
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+login block-for 60 attempts 5 within 60
+login quiet-mode access-class NOC-ONLY
+login on-failure log
+login on-success log
+no ip http server
+no ip http secure-server
+no ip source-route
+ip arp proxy disable
+service password-encryption
+! authenticate against the NOC, fall back to a local account when it is unreachable
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+aaa group server radius NOC-MGMT
+ server-private 10.255.99.20 auth-port 1812 acct-port 1813 key ********
+ ip vrf forwarding MGMT
+aaa authentication login default group NOC-MGMT local
+aaa authorization exec default group NOC-MGMT local if-authenticated
+aaa accounting exec default start-stop group NOC-MGMT
+! SNMPv3 users are typed by hand and never appear in the running config
+snmp-server group NOC v3 priv access NOC-ONLY
+! ===== EDGE1 · step 12 · Evidence =====
+service timestamps log datetime msec localtime show-timezone
+clock timezone EET 2 0
+clock summer-time EEST recurring last Sun Mar 3:00 last Sun Oct 4:00
+ntp server vrf MGMT 10.255.99.5
+logging host 10.255.99.10 vrf MGMT
+logging trap informational
+archive
+ path flash:cfg
+ maximum 10
+ write-memory
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! ===== EDGE2 · step 7 · Two Exits, One per Kind of Traffic =====
+hostname EDGE2
+interface GigabitEthernet0/0/0
+ description WAN ISP-B
+ ip address 203.0.113.2 255.255.255.248
+ no shutdown
+! two targets: somebody else's outage is not a reason to leave our ISP
+ip route 9.9.9.9 255.255.255.255 203.0.113.1
+ip sla 1
+ icmp-echo 9.9.9.9 source-interface GigabitEthernet0/0/0
+  frequency 5
+ip sla schedule 1 life forever start-time now
+track 1 ip sla 1 reachability
+ip route 1.1.1.1 255.255.255.255 203.0.113.1
+ip sla 2
+ icmp-echo 1.1.1.1 source-interface GigabitEthernet0/0/0
+  frequency 5
+ip sla schedule 2 life forever start-time now
+track 2 ip sla 2 reachability
+track 10 list boolean or
+ object 1
+ object 2
+ delay down 10 up 30
+ip route 0.0.0.0 0.0.0.0 203.0.113.1 track 10
+interface TenGigabitEthernet0/0/4
+ description CORE2 Twe1/0/22
+ no ip address
+ no shutdown
+vrf definition OPS
+ rd 10.255.0.22:101
+ address-family ipv4
+ exit-address-family
+vrf definition CUPPS
+ rd 10.255.0.22:102
+ address-family ipv4
+ exit-address-family
+vrf definition RETAIL
+ rd 10.255.0.22:105
+ address-family ipv4
+ exit-address-family
+vrf definition SERVICES
+ rd 10.255.0.22:190
+ address-family ipv4
+ exit-address-family
+interface TenGigabitEthernet0/0/4.301
+ description OPS
+ encapsulation dot1Q 301
+ vrf forwarding OPS
+ ip address 10.255.3.1 255.255.255.254
+interface TenGigabitEthernet0/0/4.302
+ description CUPPS
+ encapsulation dot1Q 302
+ vrf forwarding CUPPS
+ ip address 10.255.3.3 255.255.255.254
+interface TenGigabitEthernet0/0/4.305
+ description RETAIL
+ encapsulation dot1Q 305
+ vrf forwarding RETAIL
+ ip address 10.255.3.5 255.255.255.254
+interface TenGigabitEthernet0/0/4.390
+ description SERVICES
+ encapsulation dot1Q 390
+ vrf forwarding SERVICES
+ ip address 10.255.3.9 255.255.255.254
+! 'global': the next hop is in the internet table, the route is in the tenant's
+ip route vrf OPS 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 203.0.113.1 global track 10
+ip route vrf CUPPS 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 203.0.113.1 global track 10
+ip route vrf RETAIL 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 203.0.113.1 global track 10
+ip route vrf SERVICES 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 203.0.113.1 global track 10
+router bgp 65020
+ bgp router-id 10.255.0.22
+ bgp log-neighbor-changes
+ no bgp default ipv4-unicast
+ address-family ipv4 vrf OPS
+  network 0.0.0.0
+  neighbor 10.255.3.0 remote-as 65010
+  neighbor 10.255.3.0 password ********
+  neighbor 10.255.3.0 activate
+ exit-address-family
+ address-family ipv4 vrf CUPPS
+  network 0.0.0.0
+  neighbor 10.255.3.2 remote-as 65010
+  neighbor 10.255.3.2 password ********
+  neighbor 10.255.3.2 activate
+ exit-address-family
+ address-family ipv4 vrf RETAIL
+  network 0.0.0.0
+  neighbor 10.255.3.4 remote-as 65010
+  neighbor 10.255.3.4 password ********
+  neighbor 10.255.3.4 activate
+ exit-address-family
+ address-family ipv4 vrf SERVICES
+  network 0.0.0.0
+  neighbor 10.255.3.8 remote-as 65010
+  neighbor 10.255.3.8 password ********
+  neighbor 10.255.3.8 activate
+ exit-address-family
+! ===== EDGE2 · step 8 · NAT and a Zone per Tenant =====
+ip access-list extended CORE-IN
+ remark from a tenant: BGP with its core, the internet, and no private address
+ permit tcp 10.255.3.0 0.0.0.31 10.255.3.0 0.0.0.31 eq bgp
+ permit tcp 10.255.3.0 0.0.0.31 eq bgp 10.255.3.0 0.0.0.31
+ permit icmp 10.255.3.0 0.0.0.31 10.255.3.0 0.0.0.31
+ deny   ip any 10.0.0.0 0.255.255.255
+ deny   ip any 172.16.0.0 0.15.255.255
+ deny   ip any 192.168.0.0 0.0.255.255
+ permit ip any any
+interface TenGigabitEthernet0/0/4.301
+ ip access-group CORE-IN in
+interface TenGigabitEthernet0/0/4.302
+ ip access-group CORE-IN in
+interface TenGigabitEthernet0/0/4.305
+ ip access-group CORE-IN in
+interface TenGigabitEthernet0/0/4.390
+ ip access-group CORE-IN in
+interface GigabitEthernet0/0/0
+ ip nat outside
+interface TenGigabitEthernet0/0/4.301
+ ip nat inside
+interface TenGigabitEthernet0/0/4.302
+ ip nat inside
+interface TenGigabitEthernet0/0/4.305
+ ip nat inside
+interface TenGigabitEthernet0/0/4.390
+ ip nat inside
+ip access-list extended NAT-OPS
+ permit ip 10.101.0.0 0.0.255.255 any
+ip access-list extended NAT-CUPPS
+ permit ip 10.102.0.0 0.0.255.255 any
+ip access-list extended NAT-RETAIL
+ permit ip 10.105.0.0 0.0.255.255 any
+ip access-list extended NAT-SERVICES
+ permit ip 10.190.0.0 0.0.255.255 any
+ip nat inside source list NAT-OPS interface GigabitEthernet0/0/0 vrf OPS overload
+ip nat inside source list NAT-CUPPS interface GigabitEthernet0/0/0 vrf CUPPS overload
+ip nat inside source list NAT-RETAIL interface GigabitEthernet0/0/0 vrf RETAIL overload
+ip nat inside source list NAT-SERVICES interface GigabitEthernet0/0/0 vrf SERVICES overload
+zone security OUTSIDE
+! the router itself: only the answers to its own probe
+ip access-list extended WAN-TO-SELF
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+class-map type inspect match-any CM-WAN-SELF
+ match access-group name WAN-TO-SELF
+policy-map type inspect PM-WAN-SELF
+ class type inspect CM-WAN-SELF
+  pass
+ class class-default
+  drop log
+zone-pair security OUT-SELF source OUTSIDE destination self
+ service-policy type inspect PM-WAN-SELF
+interface GigabitEthernet0/0/0
+ zone-member security OUTSIDE
+zone security OPS
+ip access-list extended FW-OPS
+ permit ip 10.101.0.0 0.0.255.255 any
+class-map type inspect match-any CM-OPS
+ match access-group name FW-OPS
+policy-map type inspect PM-OPS
+ class type inspect CM-OPS
+  inspect
+ class class-default
+  drop log
+zone-pair security OPS-OUT source OPS destination OUTSIDE
+ service-policy type inspect PM-OPS
+interface TenGigabitEthernet0/0/4.301
+ zone-member security OPS
+zone security CUPPS
+ip access-list extended FW-CUPPS
+ permit tcp 10.102.0.0 0.0.255.255 any eq 443
+ permit udp 10.102.0.0 0.0.255.255 any eq isakmp
+ permit udp 10.102.0.0 0.0.255.255 any eq non500-isakmp
+class-map type inspect match-any CM-CUPPS
+ match access-group name FW-CUPPS
+policy-map type inspect PM-CUPPS
+ class type inspect CM-CUPPS
+  inspect
+ class class-default
+  drop log
+zone-pair security CUPPS-OUT source CUPPS destination OUTSIDE
+ service-policy type inspect PM-CUPPS
+interface TenGigabitEthernet0/0/4.302
+ zone-member security CUPPS
+zone security RETAIL
+ip access-list extended FW-RETAIL
+ permit tcp 10.105.0.0 0.0.255.255 any eq 443
+class-map type inspect match-any CM-RETAIL
+ match access-group name FW-RETAIL
+policy-map type inspect PM-RETAIL
+ class type inspect CM-RETAIL
+  inspect
+ class class-default
+  drop log
+zone-pair security RETAIL-OUT source RETAIL destination OUTSIDE
+ service-policy type inspect PM-RETAIL
+interface TenGigabitEthernet0/0/4.305
+ zone-member security RETAIL
+zone security SERVICES
+ip access-list extended FW-SERVICES
+ permit tcp 10.190.0.0 0.0.255.255 any eq 443
+ permit tcp 10.190.0.0 0.0.255.255 any eq www
+ permit udp host 10.190.14.10 any eq domain
+ permit tcp host 10.190.14.10 any eq domain
+ permit udp host 10.190.14.10 any eq ntp
+ permit udp host 10.190.11.10 any eq domain
+ permit tcp host 10.190.11.10 any eq domain
+ permit udp host 10.190.11.10 any eq ntp
+class-map type inspect match-any CM-SERVICES
+ match access-group name FW-SERVICES
+policy-map type inspect PM-SERVICES
+ class type inspect CM-SERVICES
+  inspect
+ class class-default
+  drop log
+zone-pair security SERVICES-OUT source SERVICES destination OUTSIDE
+ service-policy type inspect PM-SERVICES
+interface TenGigabitEthernet0/0/4.390
+ zone-member security SERVICES
+! ===== EDGE2 · step 9 · Passengers: Adding a Whole Tenant =====
+vrf definition PAX
+ rd 10.255.0.22:107
+ address-family ipv4
+ exit-address-family
+interface TenGigabitEthernet0/0/4.307
+ description PAX
+ encapsulation dot1Q 307
+ vrf forwarding PAX
+ ip address 10.255.3.7 255.255.255.254
+! 'global': the next hop is in the internet table, the route is in the tenant's
+ip route vrf PAX 0.0.0.0 0.0.0.0 GigabitEthernet0/0/0 203.0.113.1 global track 10
+router bgp 65020
+ address-family ipv4 vrf PAX
+  network 0.0.0.0
+  neighbor 10.255.3.6 remote-as 65010
+  neighbor 10.255.3.6 password ********
+  neighbor 10.255.3.6 activate
+ exit-address-family
+interface TenGigabitEthernet0/0/4.307
+ ip access-group CORE-IN in
+ ip nat inside
+ip access-list extended NAT-PAX
+ permit ip 10.107.0.0 0.0.255.255 any
+! thousands of phones behind one address run out of ports: give them eight
+ip nat pool PAX-POOL 203.0.113.16 203.0.113.23 prefix-length 24
+! no phone may take more than its share of them
+ip nat translation max-entries all-host 1000
+! unanswered traffic to the pool stops here instead of bouncing back to the ISP
+ip route 203.0.113.16 255.255.255.248 Null0
+ip nat inside source list NAT-PAX pool PAX-POOL vrf PAX overload
+zone security PAX
+ip access-list extended FW-PAX
+ deny   tcp any any eq smtp
+ permit ip 10.107.0.0 0.0.255.255 any
+class-map type inspect match-any CM-PAX
+ match access-group name FW-PAX
+policy-map type inspect PM-PAX
+ class type inspect CM-PAX
+  inspect
+ class class-default
+  drop log
+zone-pair security PAX-OUT source PAX destination OUTSIDE
+ service-policy type inspect PM-PAX
+interface TenGigabitEthernet0/0/4.307
+ zone-member security PAX
+policy-map PAX-DOWN
+ class class-default
+  shape average 700000000
+policy-map PAX-UP
+ class class-default
+  police cir 300000000 conform-action transmit exceed-action drop
+interface TenGigabitEthernet0/0/4.307
+ service-policy output PAX-DOWN
+ service-policy input PAX-UP
+! ===== EDGE2 · step 11 · Protecting the Infrastructure =====
+vrf definition MGMT
+ address-family ipv4
+ exit-address-family
+interface TenGigabitEthernet0/0/4.399
+ description management, reachable from the NOC only
+ encapsulation dot1Q 399
+ vrf forwarding MGMT
+ ip address 10.255.3.31 255.255.255.254
+ip route vrf MGMT 10.255.99.0 255.255.255.0 10.255.3.30
+ip domain name airport.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+ip access-list standard NOC-ONLY
+ permit 10.255.99.0 0.0.0.255
+line vty 0 15
+ access-class NOC-ONLY in vrf-also
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+login block-for 60 attempts 5 within 60
+login quiet-mode access-class NOC-ONLY
+login on-failure log
+login on-success log
+no ip http server
+no ip http secure-server
+no ip source-route
+ip arp proxy disable
+service password-encryption
+! authenticate against the NOC, fall back to a local account when it is unreachable
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+aaa group server radius NOC-MGMT
+ server-private 10.255.99.20 auth-port 1812 acct-port 1813 key ********
+ ip vrf forwarding MGMT
+aaa authentication login default group NOC-MGMT local
+aaa authorization exec default group NOC-MGMT local if-authenticated
+aaa accounting exec default start-stop group NOC-MGMT
+! SNMPv3 users are typed by hand and never appear in the running config
+snmp-server group NOC v3 priv access NOC-ONLY
+! ===== EDGE2 · step 12 · Evidence =====
+service timestamps log datetime msec localtime show-timezone
+clock timezone EET 2 0
+clock summer-time EEST recurring last Sun Mar 3:00 last Sun Oct 4:00
+ntp server vrf MGMT 10.255.99.5
+logging host 10.255.99.10 vrf MGMT
+logging trap informational
+archive
+ path flash:cfg
+ maximum 10
+ write-memory
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
