@@ -81,7 +81,8 @@
     if (!frags.length) { cfgPre.innerHTML = '<span class="bx-hdr">! nothing configured on this device yet</span>'; return; }
     var out = '', first = null;
     frags.forEach(function (f) {
-      var body = '<span class="bx-hdr">! ── step ' + f.step + ' · ' + esc(f.title) + ' · ' + esc(f.label) + '</span>\n' + esc(f[curVendor] || f.text);
+      var sign = f.mikrotik && !(curVendor === 'cisco' && f.cisco) ? '#' : '!';   // a pasted header must be a comment
+      var body = '<span class="bx-hdr">' + sign + ' ── step ' + f.step + ' · ' + esc(f.title) + ' · ' + esc(f.label) + '</span>\n' + esc(f[curVendor] || f.text);
       if (f.step === step) { out += '<span class="bx-add">' + body + '</span>\n'; if (first === null) first = out.length; }
       else out += body + '\n\n';
     });

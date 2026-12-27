@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}  .xp{font:inherit;color:inherit;letter-spacing:inherit;text-align:inherit;background:none;border:0;border-bottom:1.5px dotted var(--accent);border-radius:0;padding:0;margin:0;cursor:pointer;}
+  .xp::after{content:"?" / "";display:inline-block;width:1.25em;height:1.25em;margin-left:.3em;border-radius:50%;background:var(--accent);color:#fff;font:700 .62em/1.25em var(--font-body);text-align:center;vertical-align:.35em;}
+  .xp-q{display:inline-block;width:1.25em;height:1.25em;border-radius:50%;background:var(--accent);color:#fff;font:700 .72em/1.25em var(--font-body);text-align:center;vertical-align:.12em;}
+  .xp:hover,.xp:focus-visible,.xp[aria-expanded="true"]{background:var(--code-bg);}
+  .xp:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+  .xp-box{width:min(27rem,calc(100vw - 2rem));max-height:75vh;overflow:auto;background:var(--card);color:var(--body);border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:8px;padding:1rem 1.2rem 1.1rem;box-shadow:0 12px 40px rgba(0,0,0,.28);}
+  .xp-box p{margin:0 0 .6rem;font-size:.9rem;line-height:1.6;color:var(--mid);}
+  .xp-box p.xp-t{font-family:var(--font-disp);font-weight:700;font-size:1.1rem;letter-spacing:.03em;color:var(--head);margin-right:2rem;}
+  .xp-box p.xp-h{margin:0;padding:.55rem .8rem;border-left:3px solid var(--defender);background:var(--code-bg);color:var(--mid);}
+  .xp-x{position:absolute;top:.55rem;right:.6rem;width:2rem;height:2rem;border:0;border-radius:50%;background:none;color:var(--body);font-size:1.3rem;line-height:1;cursor:pointer;}
+  .xp-x:hover,.xp-x:focus-visible{background:var(--code-bg);color:var(--head);}
+  @supports (position-area:bottom){@media (min-width:601px){.xp-box{inset:auto;margin:.5rem 0;position-area:bottom span-right;position-try-fallbacks:flip-inline,flip-block,flip-block flip-inline;}}}
+  @media (max-width:600px){.xp-box{inset:auto 0 0 0;margin:0;width:100%;max-width:100%;border-radius:14px 14px 0 0;padding-bottom:calc(1.2rem + env(safe-area-inset-bottom));}.xp-box::backdrop{background:rgba(0,0,0,.35);}}
+  @media print{.xp{border:0;}.xp::after{display:none;}}
+</style>
+<title>Build: The Embassy Network — S. Markakis</title>
+<meta name="description" content="An embassy network on a hostile provider in 10 steps on MikroTik RouterOS: two nested encryption layers on separate boxes, constant-rate padding against traffic analysis, a separate office side, and a timed emergency wipe. Tested by capturing the traffic at the provider.">
+<meta property="og:title" content="Build: The Embassy Network — S. Markakis">
+<meta property="og:description" content="An embassy network on a hostile provider in 10 steps on MikroTik RouterOS: two nested encryption layers on separate boxes, constant-rate padding against traffic analysis, a separate office side, and a timed emergency wipe. Tested by capturing the traffic at the provider.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/build-embassy.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/build-embassy.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/build-embassy.png">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/build-embassy.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .lf-box{fill:var(--bg);stroke:var(--rule);stroke-width:1.5;}
+  .lf-boxa{fill:var(--bg);stroke:var(--accent);stroke-width:1.8;}
+  .lf-boxd{fill:var(--bg);stroke:var(--defender);stroke-width:1.6;}
+  .lf-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:12.5px;fill:var(--mid);letter-spacing:.02em;}
+  .lf-sm{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:10.5px;fill:var(--mid);}
+  .lf-cap{font-family:var(--font-body),sans-serif;font-size:9.5px;fill:var(--body);}
+  .lf-mono{font-family:var(--font-mono),monospace;font-size:9px;fill:var(--body);}
+  .lf-c{text-anchor:middle;}
+  .lf-e{text-anchor:end;}
+  .lf-link{stroke:var(--body);stroke-width:1.4;fill:none;opacity:.7;}
+  .lf-trunk{stroke:var(--defender);stroke-width:2.6;fill:none;}
+  .lf-dash{stroke:var(--body);stroke-width:1.4;fill:none;stroke-dasharray:5,4;opacity:.8;}
+  .lf-pkt{fill:var(--accent);}
+  .lf-ok{fill:var(--defender);}
+  .lf-no{fill:var(--accent);}
+  .lf-acc{fill:var(--accent);}
+  .lf-def{fill:var(--defender);}
+  .lf-gold{fill:var(--gotcha);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  @media (max-width:600px){.cheat td:first-child{white-space:normal;word-break:normal;}.cheat th,.cheat td{padding:.4rem .5rem;}}
+  :root{--v10:#b0453a;--v20:#3a7ca5;--v30:#4f8f4c;--v40:#8a5bb5;--v45:#2f8f8f;--v50:#d9822b;--v60:#c08020;--v99:#6f7f8f;}
+  .lft-port{font-family:var(--font-mono),monospace;font-size:8px;fill:var(--body);paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round;}
+  .lft-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:10.5px;fill:var(--mid);}
+  .lft-chip{font-family:var(--font-mono),monospace;font-size:8px;fill:var(--body);}
+  .lft-badge{font-family:var(--font-disp),sans-serif;font-weight:800;font-size:10px;fill:#fff;}
+  .lft-c{text-anchor:middle;}
+  .lft-e{text-anchor:end;}
+  .lft-led{fill:#3fa34d;}
+  .lft-ring{fill:none;stroke:var(--accent);stroke-width:1.6;transform-box:fill-box;transform-origin:center;animation:lftPulse 2.4s ease-out infinite;}
+  .lft-draw{stroke-dasharray:100;animation:lftDraw 6s ease-out infinite;}
+  .lft-blink{animation:lftBlink 2s ease-in-out infinite;}
+  @keyframes lftPulse{0%{transform:scale(.75);opacity:.9;}100%{transform:scale(1.35);opacity:0;}}
+  @keyframes lftDraw{0%{stroke-dashoffset:100;}35%,100%{stroke-dashoffset:0;}}
+  @keyframes lftBlink{0%,100%{opacity:1;}50%{opacity:.35;}}
+  @media (prefers-reduced-motion:reduce){.lft-ring{animation:none;opacity:.6;}.lft-draw{animation:none;stroke-dasharray:none;}.lft-blink{animation:none;}}
+
+  .bx-svg svg .bx-ghost{opacity:.12;}
+  .bx-svg .bx-ring{display:none;}
+  .bx-svg .bx-new .bx-ring{display:block;}
+  .bx-svg .bx-new use{color:var(--accent)!important;}
+  .bx-svg .bx-new .bx-line{stroke:var(--accent)!important;stroke-dasharray:100;animation:lftDraw 6s ease-out infinite;}
+  .bx-svg .bx-new .bx-blink{stroke:var(--accent)!important;animation:lftBlink 2s ease-in-out infinite;}
+  .bx-svg .bx-ghost .bx-led{display:none;}
+  .bx-svg .bx-cfg{cursor:pointer;}
+  .bx-svg .bx-sel{fill:none;stroke:var(--defender);stroke-width:2;stroke-dasharray:3,3;opacity:0;}
+  .bx-svg .bx-cfg:hover .bx-sel,.bx-svg .bx-cfg:focus .bx-sel{opacity:.6;}
+  .bx-svg .bx-cfg.bx-on .bx-sel{opacity:1;}
+  .bx-svg .bx-cfg:focus{outline:none;}
+  .bx-ctl{display:flex;align-items:center;gap:.5rem;margin:.6rem 0;}
+  .bx-ctl input[type=range]{flex:1;accent-color:var(--accent);}
+  .bx-b{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;background:var(--card);color:var(--mid);border:1px solid var(--rule);border-radius:4px;padding:.35em .8em;cursor:pointer;}
+  .bx-b:hover{border-color:var(--accent);color:var(--accent);}
+  .bx-title{font-family:var(--font-disp);font-weight:700;font-size:1rem;letter-spacing:.04em;text-transform:uppercase;color:var(--head);margin:.4rem 0 .5rem;}
+  .bx-devs{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.6rem;}
+  .bx-devs button{font-family:var(--font-mono);font-size:.75rem;background:var(--card);color:var(--mid);border:1px solid var(--rule);border-radius:999px;padding:.2em .8em;cursor:pointer;}
+  .bx-devs button.on{border-color:var(--accent);color:var(--accent);}
+  .bx-devs button:disabled{opacity:.35;cursor:default;}
+  pre.bx-cfg{max-height:420px;overflow:auto;}
+  pre.bx-cfg .bx-hdr{color:var(--body);font-style:italic;}
+  pre.bx-cfg .bx-add{display:block;background:rgba(198,61,31,.12);border-left:3px solid var(--accent);margin-left:-1.2rem;padding-left:calc(1.2rem - 3px);}
+  .bx-legend{font-size:.8rem;color:var(--body);margin-top:-.6rem;}
+  .bx-add-key{background:rgba(198,61,31,.15);border-left:3px solid var(--accent);padding:0 .4em;}
+  .bx-jump{font-size:.85rem;margin:.2rem 0 1.2rem;}
+  .bx-jump a{font-weight:600;}
+  .bx-jump span{color:var(--body);}
+  details.cfg summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;background:var(--rule);}
+  details.cfg summary::-webkit-details-marker{display:none;}
+  details.cfg summary .term-label{background:none;border:none;}
+  details.cfg .cfg-meta{font-family:var(--font-mono);font-size:.72rem;color:var(--body);padding:.3rem .9rem;}
+  details.cfg[open] .cfg-meta{color:var(--accent);}
+  .vt-bar{display:flex;gap:0;border-bottom:1px solid var(--rule);background:var(--card);}
+  .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;background:none;border:none;border-bottom:2px solid transparent;color:var(--body);padding:.4rem .9rem;cursor:pointer;}
+  .vt-btn.on{color:var(--accent);border-bottom-color:var(--accent);}
+  table.trace td:first-child{white-space:normal;}
+  table.trace td{font-size:.8rem;}
+  table.trace a{white-space:nowrap;}
+  @media (prefers-reduced-motion:reduce){.bx-svg .bx-new .bx-line,.bx-svg .bx-new .bx-blink{animation:none;stroke-dasharray:none;}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Build: The Embassy Network",
+  "description": "An embassy network on a hostile provider in 10 steps on MikroTik RouterOS: two nested encryption layers on separate boxes, constant-rate padding against traffic analysis, a separate office side, and a timed emergency wipe. Tested by capturing the traffic at the provider.",
+  "datePublished": "2026-12-27",
+  "dateModified": "2026-12-27",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/build-embassy.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/build-embassy.png",
+  "keywords": [
+    "mikrotik",
+    "build",
+    "vpn",
+    "security",
+    "architecture"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#build-embassy"
+  },
+  "timeRequired": "PT30M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Back to blog</a>
+
+<div class="wrap">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="lfi-router" viewBox="-23 -16 46 32"><path d="M-20 -6 V6 A20 7 0 0 0 20 6 V-6" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><ellipse cx="0" cy="-6" rx="20" ry="7" style="fill:currentColor;fill-opacity:.22;stroke:currentColor;stroke-width:1.6;"/><path d="M-11 -9 L-3 -6 M11 -3 L3 -6 M-6 -2 L-1 -5 M6 -10 L1 -7" style="stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-l3" viewBox="-19 -19 38 38"><rect x="-17" y="-17" width="34" height="34" rx="4" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><rect x="-17" y="-17" width="34" height="34" rx="4" style="fill:currentColor;fill-opacity:.16;"/><path d="M-10 -10 L-3 -3 M10 10 L3 3 M10 -10 L3 -3 M-10 10 L-3 3 M-10 -10 h4 M-10 -10 v4 M10 10 h-4 M10 10 v-4 M10 -10 h-4 M10 -10 v4 M-10 10 h4 M-10 10 v-4" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-l2" viewBox="-25 -11 50 22"><rect x="-23" y="-9" width="46" height="18" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><rect x="-23" y="-9" width="46" height="18" rx="3" style="fill:currentColor;fill-opacity:.16;"/><path d="M-12 -3 H12 M8 -6 L12 -3 L8 0 M12 3 H-12 M-8 0 L-12 3 L-8 6" style="stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round;"/></symbol>
+<symbol id="lfi-pc" viewBox="-14 -14 28 28"><rect x="-12" y="-12" width="24" height="16" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-9" y="-9" width="18" height="10" style="fill:currentColor;fill-opacity:.22;"/><path d="M-2 4 V8 M2 4 V8 M-7 10 H7" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-laptop" viewBox="-16 -12 32 24"><rect x="-11" y="-11" width="22" height="14" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-8" y="-8" width="16" height="8" style="fill:currentColor;fill-opacity:.22;"/><path d="M-15 5 H15 L12 9 H-12 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/></symbol>
+<symbol id="lfi-phone" viewBox="-11 -11 22 22"><path d="M-9 -2 H9 L8 9 H-8 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;"/><path d="M-9 -6 Q0 -11 9 -6 L8 -3 H-8 Z" style="fill:currentColor;fill-opacity:.35;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;"/><path d="M-4 2 h2 M1 2 h2 M-4 5 h2 M1 5 h2" style="stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-printer" viewBox="-15 -13 30 26"><rect x="-8" y="-11" width="16" height="8" style="fill:var(--card);stroke:currentColor;stroke-width:1.4;"/><rect x="-13" y="-4" width="26" height="12" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-13" y="-4" width="26" height="12" rx="2" style="fill:currentColor;fill-opacity:.18;"/><rect x="-7" y="4" width="14" height="6" style="fill:var(--card);stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-server" viewBox="-11 -16 22 32"><rect x="-9" y="-15" width="18" height="30" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-9" y="-15" width="18" height="30" rx="2" style="fill:currentColor;fill-opacity:.18;"/><path d="M-5 -9 H5 M-5 -5 H5 M-5 -1 H5" style="stroke:currentColor;stroke-width:1.4;"/><circle cx="0" cy="9" r="1.8" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-ap" viewBox="-17 -13 34 26"><path d="M-6 -2 A8 8 0 0 1 6 -2 M-10 -6 A13 13 0 0 1 10 -6" style="stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;"/><rect x="-15" y="2" width="30" height="9" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-15" y="2" width="30" height="9" rx="3" style="fill:currentColor;fill-opacity:.2;"/></symbol>
+<symbol id="lfi-camera" viewBox="-14 -11 28 22"><rect x="-12" y="-7" width="19" height="10" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><path d="M7 -5 L12 -8 V4 L7 1 Z" style="fill:currentColor;fill-opacity:.35;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;"/><path d="M-4 3 V9 M-8 9 H0" style="stroke:currentColor;stroke-width:1.5;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-modem" viewBox="-17 -9 34 18"><rect x="-15" y="-6" width="30" height="12" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><circle cx="-8" cy="0" r="1.6" style="fill:#3fa34d;"/><circle cx="-3" cy="0" r="1.6" style="fill:#3fa34d;"/><circle cx="2" cy="0" r="1.6" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-cloud" viewBox="-52 -24 104 48"><path d="M-36 18 C-52 18 -52 -4 -36 -4 C-36 -20 -12 -24 -4 -12 C4 -26 30 -22 30 -6 C48 -8 50 18 34 18 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><path d="M-36 18 C-52 18 -52 -4 -36 -4 C-36 -20 -12 -24 -4 -12 C4 -26 30 -22 30 -6 C48 -8 50 18 34 18 Z" style="fill:currentColor;fill-opacity:.12;"/></symbol>
+<symbol id="lfi-pinpad" viewBox="-10 -14 20 28"><rect x="-8" y="-12" width="16" height="24" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-5" y="-9" width="10" height="6" style="fill:currentColor;fill-opacity:.3;"/><path d="M-4 0 h2 M1 0 h2 M-4 3 h2 M1 3 h2 M-4 6 h2 M1 6 h2" style="stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-console" viewBox="-16 -10 32 20"><path d="M-12 -6 H12 Q16 -6 15 0 L13 6 Q11 9 8 6 L5 3 H-5 L-8 6 Q-11 9 -13 6 L-15 0 Q-16 -6 -12 -6 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><path d="M-9 -2 h5 M-6.5 -4.5 v5" style="stroke:currentColor;stroke-width:1.4;"/><circle cx="6" cy="-3" r="1.4" style="fill:currentColor;"/><circle cx="9" cy="-1" r="1.4" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-tablet" viewBox="-12 -15 24 30"><rect x="-10" y="-13" width="20" height="26" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-7" y="-10" width="14" height="18" style="fill:currentColor;fill-opacity:.22;"/><circle cx="0" cy="10.5" r="1.2" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-display" viewBox="-19 -14 38 28"><rect x="-17" y="-12" width="34" height="20" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-14" y="-9" width="28" height="14" style="fill:currentColor;fill-opacity:.25;"/><path d="M-5 12 H5 M0 8 V12" style="stroke:currentColor;stroke-width:1.6;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-iot" viewBox="-12 -12 24 24"><rect x="-8" y="-8" width="16" height="16" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-4" y="-4" width="8" height="8" style="fill:currentColor;fill-opacity:.35;"/><path d="M-4 -11 v3 M0 -11 v3 M4 -11 v3 M-4 8 v3 M0 8 v3 M4 8 v3 M-11 -4 h3 M-11 0 h3 M-11 4 h3 M8 -4 h3 M8 0 h3 M8 4 h3" style="stroke:currentColor;stroke-width:1.2;"/></symbol>
+<symbol id="lfi-scanner" viewBox="-12 -14 24 28"><path d="M-6 -12 H8 L9 -2 L4 -1 L3 12 H-3 L-4 -1 H-7 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><rect x="-3" y="-9" width="9" height="5" style="fill:currentColor;fill-opacity:.3;"/><path d="M9 -10 L14 -12 M9 -7 L14 -7" style="stroke:var(--accent);stroke-width:1.2;"/></symbol>
+<symbol id="lfi-pos" viewBox="-16 -15 32 30"><rect x="-8" y="-13" width="16" height="12" rx="1.5" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-6" y="-11" width="12" height="7" style="fill:currentColor;fill-opacity:.25;"/><path d="M0 -1 V3" style="stroke:currentColor;stroke-width:1.6;"/><rect x="-14" y="3" width="28" height="9" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><path d="M-8 7.5 H8" style="stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-lte" viewBox="-14 -16 28 32"><path d="M0 -6 L-7 14 M0 -6 L7 14 M-4 6 H4" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/><circle cx="0" cy="-7" r="2.4" style="fill:currentColor;"/><path d="M-6 -12 A8 8 0 0 0 -6 -2 M6 -12 A8 8 0 0 1 6 -2" style="stroke:currentColor;stroke-width:1.4;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-speaker" viewBox="-12 -12 24 24"><path d="M-8 -4 H-3 L4 -10 V10 L-3 4 H-8 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><path d="M7 -5 A7 7 0 0 1 7 5" style="stroke:currentColor;stroke-width:1.4;fill:none;"/></symbol>
+<symbol id="lfi-scale" viewBox="-15 -12 30 24"><rect x="-13" y="-4" width="26" height="12" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><path d="M-11 -8 H11" style="stroke:currentColor;stroke-width:2;stroke-linecap:round;"/><rect x="2" y="-1" width="8" height="5" style="fill:currentColor;fill-opacity:.3;"/></symbol>
+<symbol id="lfi-dish" viewBox="-14 -14 28 28"><ellipse cx="-1" cy="-3" rx="10" ry="6" transform="rotate(-25)" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><ellipse cx="-1" cy="-3" rx="10" ry="6" transform="rotate(-25)" style="fill:currentColor;fill-opacity:.2;"/><path d="M0 2 V12 M-5 12 H5" style="stroke:currentColor;stroke-width:1.6;stroke-linecap:round;"/></symbol><symbol id="lfi-radar" viewBox="-14 -14 28 28"><path d="M-11 -6 H11 L9 -2 H-9 Z" style="fill:currentColor;fill-opacity:.3;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;"/><path d="M0 -2 V8 M-6 12 L0 8 L6 12" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/></symbol><symbol id="lfi-ship" viewBox="-18 -12 36 24"><path d="M-16 2 H16 L11 9 H-11 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><rect x="-8" y="-6" width="14" height="8" style="fill:currentColor;fill-opacity:.25;stroke:currentColor;stroke-width:1.3;"/><path d="M-2 -6 V-10" style="stroke:currentColor;stroke-width:1.5;"/></symbol><symbol id="lfi-fuel" viewBox="-12 -14 24 28"><rect x="-8" y="-11" width="12" height="22" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-5" y="-8" width="6" height="5" style="fill:currentColor;fill-opacity:.3;"/><path d="M4 -6 H8 V6 Q8 9 5 9" style="stroke:currentColor;stroke-width:1.4;fill:none;"/></symbol></defs></svg>
+  <p class="post-meta"><span>Build Series</span> &nbsp;·&nbsp; MikroTik RouterOS &nbsp;·&nbsp; December 2026</p>
+  <h1 class="post-title">Build: The<br>Embassy Network</h1>
+  <p class="post-subtitle">Twenty people work in a rented building abroad. The only internet lines come from a company that answers to a government which would like to read the mail. We give it nothing worth recording: two layers of encryption made by two separate boxes, traffic that looks the same on a busy night and on an empty one, a second network for the visa booths, and a plan for the last ten minutes. The provider in the lab lies, records and listens, and we read its recordings.</p>
+  <div class="tags">
+    <span class="tag">Build Series</span>
+    <span class="tag">MikroTik RouterOS</span>
+    <span class="tag">IPsec IKEv2</span>
+    <span class="tag">WireGuard</span>
+    <span class="tag">Traffic Analysis</span>
+    <span class="tag">Fail Closed</span>
+    <span class="tag">Emergency Wipe</span>
+  </div>
+  <hr class="title-rule">
+
+  <div style="margin-bottom:2rem;">
+<div class="bx" id="bx">
+<div class="diagram-wrap bx-svg">
+<svg viewBox="0 0 760 600" role="img" aria-label="Interactive topology of the embassy: use the step slider to build it up, select a device to see its configuration">
+<g class="bx-el" data-step="1"><rect x="20" y="50" width="330" height="526" rx="12" style="fill:var(--defender);fill-opacity:.05;stroke:var(--defender);stroke-width:1.3;stroke-dasharray:6,5;"/><text class="lft-name" x="32" y="66" style="fill:var(--defender);">THE EMBASSY</text></g>
+<g class="bx-el" data-step="1"><rect x="560" y="50" width="180" height="526" rx="12" style="fill:var(--v45);fill-opacity:.05;stroke:var(--v45);stroke-width:1.3;stroke-dasharray:6,5;"/><text class="lft-name" x="572" y="66" style="fill:var(--v45);">THE MINISTRY</text></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="100" y1="112" x2="100" y2="182" style="stroke:var(--accent);stroke-width:1.8;"/><circle class="lft-led bx-led" cx="100.0" cy="123.9" r="2.2"/><circle class="lft-led bx-led" cx="100.0" cy="170.1" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="100" y1="182" x2="100" y2="330" style="stroke:var(--gotcha);stroke-width:1.8;"/><circle class="lft-led bx-led" cx="100.0" cy="207.2" r="2.2"/><circle class="lft-led bx-led" cx="100.0" cy="304.8" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="660" y1="112" x2="660" y2="182" style="stroke:var(--accent);stroke-width:1.8;"/><circle class="lft-led bx-led" cx="660.0" cy="123.9" r="2.2"/><circle class="lft-led bx-led" cx="660.0" cy="170.1" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="660" y1="182" x2="660" y2="330" style="stroke:var(--gotcha);stroke-width:1.8;"/><circle class="lft-led bx-led" cx="660.0" cy="207.2" r="2.2"/><circle class="lft-led bx-led" cx="660.0" cy="304.8" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="100" y1="330" x2="430" y2="372" style="stroke:var(--body);stroke-width:1.8;"/><circle class="lft-led bx-led" cx="156.1" cy="337.1" r="2.2"/><circle class="lft-led bx-led" cx="373.9" cy="364.9" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="660" y1="330" x2="430" y2="372" style="stroke:var(--body);stroke-width:1.8;"/><circle class="lft-led bx-led" cx="620.9" cy="337.1" r="2.2"/><circle class="lft-led bx-led" cx="469.1" cy="364.9" r="2.2"/></g>
+<g class="bx-el" data-step="6"><line class="bx-line" pathLength="100" x1="230" y1="452" x2="430" y2="372" style="stroke:var(--body);stroke-width:1.8;"/><circle class="lft-led bx-led" cx="264.0" cy="438.4" r="2.2"/><circle class="lft-led bx-led" cx="396.0" cy="385.6" r="2.2"/></g>
+<g class="bx-el" data-step="6"><line class="bx-line" pathLength="100" x1="660" y1="452" x2="430" y2="372" style="stroke:var(--body);stroke-width:1.8;"/><circle class="lft-led bx-led" cx="620.9" cy="438.4" r="2.2"/><circle class="lft-led bx-led" cx="469.1" cy="385.6" r="2.2"/></g>
+<g class="bx-el" data-step="6"><line class="bx-line" pathLength="100" x1="230" y1="452" x2="150" y2="528" style="stroke:var(--body);stroke-width:1.4;"/><circle class="lft-led bx-led" cx="216.4" cy="464.9" r="2.2"/><circle class="lft-led bx-led" cx="163.6" cy="515.1" r="2.2"/></g>
+<g class="bx-el" data-step="6"><line class="bx-line" pathLength="100" x1="230" y1="452" x2="230" y2="528" style="stroke:var(--body);stroke-width:1.4;"/><circle class="lft-led bx-led" cx="230.0" cy="464.9" r="2.2"/><circle class="lft-led bx-led" cx="230.0" cy="515.1" r="2.2"/></g>
+<g class="bx-el" data-step="6"><line class="bx-line" pathLength="100" x1="230" y1="452" x2="310" y2="528" style="stroke:var(--body);stroke-width:1.4;"/><circle class="lft-led bx-led" cx="243.6" cy="464.9" r="2.2"/><circle class="lft-led bx-led" cx="296.4" cy="515.1" r="2.2"/></g>
+<g class="bx-el" data-step="6"><line class="bx-line" pathLength="100" x1="660" y1="452" x2="660" y2="522" style="stroke:var(--body);stroke-width:1.4;"/><circle class="lft-led bx-led" cx="660.0" cy="463.9" r="2.2"/><circle class="lft-led bx-led" cx="660.0" cy="510.1" r="2.2"/></g>
+<g class="bx-el" data-step="2"><path d="M124 344 Q430 462 636 344" style="fill:none;stroke:var(--defender);stroke-width:2.4;stroke-dasharray:7,5;"/><text class="lft-port lft-c" x="430" y="420" style="fill:var(--defender);">outer: WireGuard</text></g>
+<g class="bx-el" data-step="3"><path d="M124 176 Q380 96 636 176" style="fill:none;stroke:var(--accent);stroke-width:2.4;stroke-dasharray:7,5;"/><text class="lft-port lft-c" x="455" y="128" style="fill:var(--accent);">inner: IPsec</text></g>
+<g class="bx-el" data-step="4"><text class="lft-chip lft-c" x="455" y="206">either one missing: nothing leaves</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="430" cy="372" r="50"/><use href="#lfi-cloud" x="378" y="348" width="104" height="48" style="color:var(--accent);"/><text class="lft-name lft-c" x="430" y="378" style="fill:var(--accent);">the provider</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="100" cy="98" r="23.0"/><use href="#lfi-pc" x="86.0" y="84.0" width="28" height="28" style="color:var(--accent);"/><text class="lft-name " x="126" y="96">RED</text><text class="lft-chip " x="126" y="106" style="fill:var(--body);">classified work</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="660" cy="98" r="25.0"/><use href="#lfi-server" x="649.0" y="82.0" width="22" height="32" style="color:var(--accent);"/><text class="lft-name " x="682" y="96">RED</text><text class="lft-chip " x="682" y="106" style="fill:var(--body);">ministry</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="red" tabindex="0" role="button" aria-label="Show the configuration of RED-GW"><circle class="bx-ring lft-ring" cx="100" cy="182" r="32.0"/><circle class="bx-sel" cx="100" cy="182" r="28.0"/><use href="#lfi-router" x="77.0" y="166.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name " x="134" y="184">RED-GW</text><text class="lft-chip " x="134" y="194" style="fill:var(--body);">step 3</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="blk" tabindex="0" role="button" aria-label="Show the configuration of BLACK-GW"><circle class="bx-ring lft-ring" cx="100" cy="330" r="32.0"/><circle class="bx-sel" cx="100" cy="330" r="28.0"/><use href="#lfi-router" x="77.0" y="314.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name " x="134" y="322">BLACK-GW</text><text class="lft-chip " x="134" y="332" style="fill:var(--body);">step 2</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="hqr" tabindex="0" role="button" aria-label="Show the configuration of MIN-RED"><circle class="bx-ring lft-ring" cx="660" cy="182" r="32.0"/><circle class="bx-sel" cx="660" cy="182" r="28.0"/><use href="#lfi-router" x="637.0" y="166.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-e" x="628" y="186">MIN-RED</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="hqb" tabindex="0" role="button" aria-label="Show the configuration of MIN-BLACK"><circle class="bx-ring lft-ring" cx="660" cy="330" r="32.0"/><circle class="bx-sel" cx="660" cy="330" r="28.0"/><use href="#lfi-router" x="637.0" y="314.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-e" x="640" y="310">MIN-BLACK</text></g>
+<g class="bx-el bx-dev" data-step="5"><circle class="bx-ring lft-ring" cx="100" cy="256" r="21.0"/><use href="#lfi-iot" x="88.0" y="244.0" width="24" height="24" style="color:var(--gotcha);"/><text class="lft-name " x="122" y="254">padding</text><text class="lft-chip " x="122" y="264" style="fill:var(--body);">one size, one beat</text></g>
+<g class="bx-el bx-dev" data-step="5"><circle class="bx-ring lft-ring" cx="660" cy="256" r="21.0"/><use href="#lfi-iot" x="648.0" y="244.0" width="24" height="24" style="color:var(--gotcha);"/><text class="lft-name lft-e" x="638" y="260">padding</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="6" data-dev="con" tabindex="0" role="button" aria-label="Show the configuration of OFFICE-GW"><circle class="bx-ring lft-ring" cx="230" cy="452" r="32.0"/><circle class="bx-sel" cx="230" cy="452" r="28.0"/><use href="#lfi-router" x="207.0" y="436.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-e" x="198" y="456">OFFICE-GW</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="6" data-dev="hqc" tabindex="0" role="button" aria-label="Show the configuration of MIN-OFFICE"><circle class="bx-ring lft-ring" cx="660" cy="452" r="32.0"/><circle class="bx-sel" cx="660" cy="452" r="28.0"/><use href="#lfi-router" x="637.0" y="436.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-e" x="628" y="478">MIN-OFFICE</text></g>
+<g class="bx-el bx-dev" data-step="6"><circle class="bx-ring lft-ring" cx="150" cy="538" r="23.0"/><use href="#lfi-pc" x="136.0" y="524.0" width="28" height="28" style="color:var(--defender);"/><text class="lft-name lft-c" x="150" y="565.0">OFFICE</text></g>
+<g class="bx-el bx-dev" data-step="6"><circle class="bx-ring lft-ring" cx="230" cy="538" r="28.0"/><use href="#lfi-display" x="211.0" y="524.0" width="38" height="28" style="color:var(--v45);"/><text class="lft-name lft-c" x="230" y="565.0">BOOTHS</text></g>
+<g class="bx-el bx-dev" data-step="6"><circle class="bx-ring lft-ring" cx="310" cy="538" r="20.0"/><use href="#lfi-phone" x="299.0" y="527.0" width="22" height="22" style="color:var(--v99);"/><text class="lft-name lft-c" x="310" y="562.0">WAITING</text></g>
+<g class="bx-el bx-dev" data-step="6"><circle class="bx-ring lft-ring" cx="660" cy="536" r="25.0"/><use href="#lfi-server" x="649.0" y="520.0" width="22" height="32" style="color:var(--v45);"/><text class="lft-name lft-c" x="660" y="566">visa server</text></g>
+<text id="bx-steplabel" class="lft-name" x="20" y="20" style="fill:var(--accent);">FULL NETWORK</text>
+<text id="bx-adds" class="lft-chip" x="20" y="34">all 10 steps built</text>
+<text class="lft-chip" x="20" y="592">Drag the slider to build the network step by step. Devices with a config are clickable.</text>
+</svg>
+</div>
+<div class="bx-ctl"><button type="button" class="bx-b" data-bx="prev" aria-label="Previous step">◀</button><input type="range" id="bx-range" min="1" max="10" value="10" aria-label="Build step"><button type="button" class="bx-b" data-bx="next" aria-label="Next step">▶</button><button type="button" class="bx-b bx-all" data-bx="all">Full network</button></div>
+<div class="bx-panel"><p class="bx-title" id="bx-title">Full network · all steps built</p><div class="bx-devs" id="bx-devs"></div><div class="term-wrap"><span class="term-label" id="bx-cfglabel">Select a device to see its configuration</span><pre class="term bx-cfg" id="bx-cfg"></pre></div><p class="bx-legend"><span class="bx-add-key">highlighted</span> = lines added in the selected step · earlier steps shown plain · later steps hidden</p></div>
+<script type="application/json" id="bx-data" data-full="1">{"steps": [{"n": 1, "title": "Three Networks That Share Nothing", "adds": "RED-GW, BLACK-GW and their partners at the ministry"}, {"n": 2, "title": "The Outer Layer", "adds": "WireGuard on a box that says nothing else"}, {"n": 3, "title": "The Inner Layer", "adds": "IPsec on another box, with another kind of key"}, {"n": 4, "title": "No Tunnel, No Traffic", "adds": "rules that fail closed"}, {"n": 5, "title": "A Quiet Night Looks Like a Busy One", "adds": "the padding boxes between the two layers"}, {"n": 6, "title": "The Office Side", "adds": "visa booths, offices and the waiting room, on their own line"}, {"n": 7, "title": "Noticing Hands on the Box", "adds": "logs on the box, a fingerprint, a restart alarm"}, {"n": 8, "title": "Radio, Law and Phones", "adds": "the parts no router can do"}, {"n": 9, "title": "Ten Minutes", "adds": "wipe here, and cut off from home"}, {"n": 10, "title": "The Rehearsal", "adds": "the same drill, every three months"}], "devices": {"red": "RED-GW", "blk": "BLACK-GW", "con": "OFFICE-GW", "hqr": "MIN-RED", "hqb": "MIN-BLACK", "hqc": "MIN-OFFICE"}, "configs": {"red": [{"step": 1, "title": "Three Networks That Share Nothing", "label": "RED-GW", "text": "/system identity set name=RED-GW\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip service set ssh address=10.60.10.0/24\n/ip address\nadd address=10.60.10.1/24 interface=lan comment=\"RED computers\"\nadd address=10.60.254.1/30 interface=gray comment=\"ciphertext only\"", "mikrotik": "/system identity set name=RED-GW\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip service set ssh address=10.60.10.0/24\n/ip address\nadd address=10.60.10.1/24 interface=lan comment=\"RED computers\"\nadd address=10.60.254.1/30 interface=gray comment=\"ciphertext only\""}, {"step": 3, "title": "The Inner Layer", "label": "RED-GW", "text": "/certificate import file-name=red.p12 passphrase=\"********\"\n/file remove [find name=red.p12]\n/ip ipsec profile add name=inner enc-algorithm=aes-256 hash-algorithm=sha384 \\\n    prf-algorithm=sha384 \\\n    dh-group=ecp384 dpd-interval=10s dpd-maximum-failures=3 lifetime=8h\n/ip ipsec proposal add name=inner enc-algorithms=aes-256-gcm auth-algorithms=\"\" \\\n    pfs-group=ecp384 lifetime=1h\n/ip ipsec peer add name=far address=10.60.254.2/32 local-address=10.60.254.1 \\\n    exchange-mode=ike2 profile=inner\n/ip ipsec identity add peer=far auth-method=digital-signature certificate=red.p12_0 \\\n    my-id=fqdn:red.red remote-id=fqdn:hqr.red match-by=remote-id\n/ip ipsec policy\nset [find default=yes] disabled=yes\nadd peer=far tunnel=yes src-address=10.60.10.0/24 dst-address=10.61.10.0/24 proposal=inner \\\n    level=require\n/ip route add dst-address=10.61.10.0/24 gateway=10.60.254.2", "mikrotik": "/certificate import file-name=red.p12 passphrase=\"********\"\n/file remove [find name=red.p12]\n/ip ipsec profile add name=inner enc-algorithm=aes-256 hash-algorithm=sha384 \\\n    prf-algorithm=sha384 \\\n    dh-group=ecp384 dpd-interval=10s dpd-maximum-failures=3 lifetime=8h\n/ip ipsec proposal add name=inner enc-algorithms=aes-256-gcm auth-algorithms=\"\" \\\n    pfs-group=ecp384 lifetime=1h\n/ip ipsec peer add name=far address=10.60.254.2/32 local-address=10.60.254.1 \\\n    exchange-mode=ike2 profile=inner\n/ip ipsec identity add peer=far auth-method=digital-signature certificate=red.p12_0 \\\n    my-id=fqdn:red.red remote-id=fqdn:hqr.red match-by=remote-id\n/ip ipsec policy\nset [find default=yes] disabled=yes\nadd peer=far tunnel=yes src-address=10.60.10.0/24 dst-address=10.61.10.0/24 proposal=inner \\\n    level=require\n/ip route add dst-address=10.61.10.0/24 gateway=10.60.254.2"}, {"step": 4, "title": "No Tunnel, No Traffic", "label": "RED-GW", "text": "/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept in-interface=gray src-address=10.60.254.2 protocol=udp \\\n    dst-port=500,4500\nadd chain=input action=accept in-interface=gray src-address=10.60.254.2 protocol=ipsec-esp\nadd chain=input action=accept in-interface=lan protocol=icmp\nadd chain=input action=accept in-interface=lan protocol=tcp dst-port=22\nadd chain=input action=drop\nadd chain=output action=accept out-interface=lan\nadd chain=output action=accept out-interface=gray dst-address=10.60.254.2 protocol=udp \\\n    dst-port=500,4500\nadd chain=output action=accept out-interface=gray dst-address=10.60.254.2 protocol=ipsec-esp\nadd chain=output action=drop log=yes log-prefix=\"SPOKE\"\nadd chain=forward action=drop out-interface=gray ipsec-policy=out,none log=yes \\\n    log-prefix=\"CLEAR\" comment=\"never in clear\"\nadd chain=forward action=drop in-interface=gray ipsec-policy=in,none\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=accept in-interface=lan out-interface=gray protocol=tcp \\\n    dst-port=443 dst-address=10.61.10.10\nadd chain=forward action=drop\n/ip firewall mangle add chain=forward action=change-mss new-mss=1240 protocol=tcp \\\n    tcp-flags=syn tcp-mss=1241-65535", "mikrotik": "/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept in-interface=gray src-address=10.60.254.2 protocol=udp \\\n    dst-port=500,4500\nadd chain=input action=accept in-interface=gray src-address=10.60.254.2 protocol=ipsec-esp\nadd chain=input action=accept in-interface=lan protocol=icmp\nadd chain=input action=accept in-interface=lan protocol=tcp dst-port=22\nadd chain=input action=drop\nadd chain=output action=accept out-interface=lan\nadd chain=output action=accept out-interface=gray dst-address=10.60.254.2 protocol=udp \\\n    dst-port=500,4500\nadd chain=output action=accept out-interface=gray dst-address=10.60.254.2 protocol=ipsec-esp\nadd chain=output action=drop log=yes log-prefix=\"SPOKE\"\nadd chain=forward action=drop out-interface=gray ipsec-policy=out,none log=yes \\\n    log-prefix=\"CLEAR\" comment=\"never in clear\"\nadd chain=forward action=drop in-interface=gray ipsec-policy=in,none\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=accept in-interface=lan out-interface=gray protocol=tcp \\\n    dst-port=443 dst-address=10.61.10.10\nadd chain=forward action=drop\n/ip firewall mangle add chain=forward action=change-mss new-mss=1240 protocol=tcp \\\n    tcp-flags=syn tcp-mss=1241-65535"}, {"step": 7, "title": "Noticing Hands on the Box", "label": "RED-GW", "text": "/system logging action add name=keep target=disk disk-file-name=events \\\n    disk-lines-per-file=5000 disk-file-count=4\n/system logging\nadd topics=critical action=keep\nadd topics=system action=keep\nadd topics=interface action=keep\nadd topics=script action=keep\n/system script add name=seal policy=read,write,policy,test,sensitive,ftp source={\n  /export file=seal\n  :delay 3s\n  :local t [/file get seal.rsc contents]\n  /file remove seal.rsc\n  # RouterOS lists this section or leaves it out, depending on when it was last asked: not\n  # a change\n  :local k [:find $t \"\\n/system keymat-provider\"]\n  :if ([:typeof $k] = \"num\") do={\n    :local e [:find $t \"\\n/\" ($k + 1)]\n    :if ([:typeof $e] != \"num\") do={ :set e ([:len $t] - 1) }\n    :set t ([:pick $t 0 $k] . [:pick $t $e [:len $t]])\n  }\n  :global print [:convert [:pick $t [:find $t \"\\n\"] [:len $t]] transform=md5 to=hex]\n  :log warning (\"sealed: configuration fingerprint is \" . $print)\n}\n/system scheduler\nadd name=booted start-time=startup policy=read,write,policy,test \\\n    on-event=\":log error \\\"THIS BOX WAS RESTARTED: check the seal on the case\\\"\"", "mikrotik": "/system logging action add name=keep target=disk disk-file-name=events \\\n    disk-lines-per-file=5000 disk-file-count=4\n/system logging\nadd topics=critical action=keep\nadd topics=system action=keep\nadd topics=interface action=keep\nadd topics=script action=keep\n/system script add name=seal policy=read,write,policy,test,sensitive,ftp source={\n  /export file=seal\n  :delay 3s\n  :local t [/file get seal.rsc contents]\n  /file remove seal.rsc\n  # RouterOS lists this section or leaves it out, depending on when it was last asked: not\n  # a change\n  :local k [:find $t \"\\n/system keymat-provider\"]\n  :if ([:typeof $k] = \"num\") do={\n    :local e [:find $t \"\\n/\" ($k + 1)]\n    :if ([:typeof $e] != \"num\") do={ :set e ([:len $t] - 1) }\n    :set t ([:pick $t 0 $k] . [:pick $t $e [:len $t]])\n  }\n  :global print [:convert [:pick $t [:find $t \"\\n\"] [:len $t]] transform=md5 to=hex]\n  :log warning (\"sealed: configuration fingerprint is \" . $print)\n}\n/system scheduler\nadd name=booted start-time=startup policy=read,write,policy,test \\\n    on-event=\":log error \\\"THIS BOX WAS RESTARTED: check the seal on the case\\\"\""}, {"step": 9, "title": "Ten Minutes", "label": "RED-GW", "text": "/system script add name=wipe policy=read,write,policy,test,reboot,sensitive source={\n  :global armed\n  :if ($armed != \"yes, wipe it\") do={ :log error \"wipe called but not armed\"; :error \\\n      \"not armed\" }\n  /ip ipsec identity remove [find]\n  /ip ipsec installed-sa flush\n  /certificate remove [find]\n  /system reset-configuration no-defaults=yes skip-backup=yes\n}", "mikrotik": "/system script add name=wipe policy=read,write,policy,test,reboot,sensitive source={\n  :global armed\n  :if ($armed != \"yes, wipe it\") do={ :log error \"wipe called but not armed\"; :error \\\n      \"not armed\" }\n  /ip ipsec identity remove [find]\n  /ip ipsec installed-sa flush\n  /certificate remove [find]\n  /system reset-configuration no-defaults=yes skip-backup=yes\n}"}], "blk": [{"step": 1, "title": "Three Networks That Share Nothing", "label": "BLACK-GW", "text": "/system identity set name=BLACK-GW\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip service disable ssh\n/ip address\nadd address=198.51.100.2/30 interface=wan\nadd address=10.60.255.1/29 interface=gray comment=\"ciphertext only\"", "mikrotik": "/system identity set name=BLACK-GW\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip service disable ssh\n/ip address\nadd address=198.51.100.2/30 interface=wan\nadd address=10.60.255.1/29 interface=gray comment=\"ciphertext only\""}, {"step": 2, "title": "The Outer Layer", "label": "BLACK-GW", "text": "/ip route add dst-address=203.0.113.2/32 gateway=198.51.100.1 \\\n    comment=\"the only address this box knows outside\"\n/interface wireguard add name=outer listen-port=51820 mtu=1420\n/ip address add address=10.60.253.1/30 interface=outer\n/ip route add dst-address=10.60.255.8/29 gateway=outer\n/ip firewall filter\nadd chain=input action=accept protocol=udp in-interface=wan src-address=203.0.113.2 \\\n    src-port=51820 dst-port=51820\nadd chain=input action=drop\nadd chain=output action=accept protocol=udp out-interface=wan dst-address=203.0.113.2 \\\n    src-port=51820 dst-port=51820\nadd chain=output action=drop log=yes log-prefix=\"SPOKE\"\nadd chain=forward action=accept in-interface=gray out-interface=outer protocol=udp \\\n    src-port=4501 dst-port=4501\nadd chain=forward action=accept in-interface=outer out-interface=gray protocol=udp \\\n    src-port=4501 dst-port=4501\nadd chain=forward action=drop log=yes log-prefix=\"STRAY\"\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=outer public-key=\"<hqb-pub>\" \\\n    endpoint-address=203.0.113.2 endpoint-port=51820 \\\n    allowed-address=10.60.255.8/29,10.60.253.2/32 \\\n    persistent-keepalive=25s", "mikrotik": "/ip route add dst-address=203.0.113.2/32 gateway=198.51.100.1 \\\n    comment=\"the only address this box knows outside\"\n/interface wireguard add name=outer listen-port=51820 mtu=1420\n/ip address add address=10.60.253.1/30 interface=outer\n/ip route add dst-address=10.60.255.8/29 gateway=outer\n/ip firewall filter\nadd chain=input action=accept protocol=udp in-interface=wan src-address=203.0.113.2 \\\n    src-port=51820 dst-port=51820\nadd chain=input action=drop\nadd chain=output action=accept protocol=udp out-interface=wan dst-address=203.0.113.2 \\\n    src-port=51820 dst-port=51820\nadd chain=output action=drop log=yes log-prefix=\"SPOKE\"\nadd chain=forward action=accept in-interface=gray out-interface=outer protocol=udp \\\n    src-port=4501 dst-port=4501\nadd chain=forward action=accept in-interface=outer out-interface=gray protocol=udp \\\n    src-port=4501 dst-port=4501\nadd chain=forward action=drop log=yes log-prefix=\"STRAY\"\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=outer public-key=\"<hqb-pub>\" \\\n    endpoint-address=203.0.113.2 endpoint-port=51820 \\\n    allowed-address=10.60.255.8/29,10.60.253.2/32 \\\n    persistent-keepalive=25s"}, {"step": 7, "title": "Noticing Hands on the Box", "label": "BLACK-GW", "text": "/system logging action add name=keep target=disk disk-file-name=events \\\n    disk-lines-per-file=5000 disk-file-count=4\n/system logging\nadd topics=critical action=keep\nadd topics=system action=keep\nadd topics=interface action=keep\nadd topics=script action=keep\n/system script add name=seal policy=read,write,policy,test,sensitive,ftp source={\n  /export file=seal\n  :delay 3s\n  :local t [/file get seal.rsc contents]\n  /file remove seal.rsc\n  # RouterOS lists this section or leaves it out, depending on when it was last asked: not\n  # a change\n  :local k [:find $t \"\\n/system keymat-provider\"]\n  :if ([:typeof $k] = \"num\") do={\n    :local e [:find $t \"\\n/\" ($k + 1)]\n    :if ([:typeof $e] != \"num\") do={ :set e ([:len $t] - 1) }\n    :set t ([:pick $t 0 $k] . [:pick $t $e [:len $t]])\n  }\n  :global print [:convert [:pick $t [:find $t \"\\n\"] [:len $t]] transform=md5 to=hex]\n  :log warning (\"sealed: configuration fingerprint is \" . $print)\n}\n/system scheduler\nadd name=booted start-time=startup policy=read,write,policy,test \\\n    on-event=\":log error \\\"THIS BOX WAS RESTARTED: check the seal on the case\\\"\"", "mikrotik": "/system logging action add name=keep target=disk disk-file-name=events \\\n    disk-lines-per-file=5000 disk-file-count=4\n/system logging\nadd topics=critical action=keep\nadd topics=system action=keep\nadd topics=interface action=keep\nadd topics=script action=keep\n/system script add name=seal policy=read,write,policy,test,sensitive,ftp source={\n  /export file=seal\n  :delay 3s\n  :local t [/file get seal.rsc contents]\n  /file remove seal.rsc\n  # RouterOS lists this section or leaves it out, depending on when it was last asked: not\n  # a change\n  :local k [:find $t \"\\n/system keymat-provider\"]\n  :if ([:typeof $k] = \"num\") do={\n    :local e [:find $t \"\\n/\" ($k + 1)]\n    :if ([:typeof $e] != \"num\") do={ :set e ([:len $t] - 1) }\n    :set t ([:pick $t 0 $k] . [:pick $t $e [:len $t]])\n  }\n  :global print [:convert [:pick $t [:find $t \"\\n\"] [:len $t]] transform=md5 to=hex]\n  :log warning (\"sealed: configuration fingerprint is \" . $print)\n}\n/system scheduler\nadd name=booted start-time=startup policy=read,write,policy,test \\\n    on-event=\":log error \\\"THIS BOX WAS RESTARTED: check the seal on the case\\\"\""}, {"step": 9, "title": "Ten Minutes", "label": "BLACK-GW", "text": "/system script add name=wipe policy=read,write,policy,test,reboot,sensitive source={\n  :global armed\n  :if ($armed != \"yes, wipe it\") do={ :log error \"wipe called but not armed\"; :error \\\n      \"not armed\" }\n  /interface wireguard remove [find]\n  /system reset-configuration no-defaults=yes skip-backup=yes\n}", "mikrotik": "/system script add name=wipe policy=read,write,policy,test,reboot,sensitive source={\n  :global armed\n  :if ($armed != \"yes, wipe it\") do={ :log error \"wipe called but not armed\"; :error \\\n      \"not armed\" }\n  /interface wireguard remove [find]\n  /system reset-configuration no-defaults=yes skip-backup=yes\n}"}], "con": [{"step": 6, "title": "The Office Side", "label": "OFFICE-GW", "text": "/system identity set name=OFFICE-GW\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip address add address=198.51.100.6/30 interface=wan\n/interface vlan\nadd name=OFFICE vlan-id=10 interface=lan\nadd name=BOOTH vlan-id=20 interface=lan\nadd name=WAITING vlan-id=30 interface=lan\n/ip address\nadd address=10.62.10.1/24 interface=OFFICE\nadd address=10.62.20.1/24 interface=BOOTH\nadd address=10.62.30.1/24 interface=WAITING\n/interface wireguard add name=ministry listen-port=51830 mtu=1420\n/ip address add address=10.62.255.1/30 interface=ministry\n/ip route add dst-address=203.0.113.6/32 gateway=198.51.100.5 comment=\"the tunnel itself\"\n/ip route add dst-address=0.0.0.0/0 gateway=ministry \\\n    comment=\"everything else goes inside it\"\n/ip route add dst-address=0.0.0.0/0 blackhole distance=250 comment=\"no tunnel, no internet\"\n/routing table add name=guests fib\n/ip route add dst-address=0.0.0.0/0 gateway=198.51.100.5 routing-table=guests\n/routing rule add src-address=10.62.30.0/24 action=lookup-only-in-table table=guests\n/ip dns set servers=10.63.10.1 allow-remote-requests=yes\n/ip firewall nat add chain=srcnat out-interface=wan src-address=10.62.30.0/24 \\\n    action=masquerade\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=udp dst-port=51830 in-interface=wan \\\n    src-address=203.0.113.6\nadd chain=input action=accept protocol=udp dst-port=53 in-interface=OFFICE\nadd chain=input action=accept protocol=udp dst-port=53 in-interface=BOOTH\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface=OFFICE\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=accept in-interface=OFFICE out-interface=ministry\nadd chain=forward action=accept in-interface=BOOTH out-interface=ministry protocol=tcp \\\n    dst-port=443 \\\n    dst-address=10.63.10.10 comment=\"a booth talks to the visa server and nothing else\"\nadd chain=forward action=accept in-interface=WAITING out-interface=wan\nadd chain=forward action=drop\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=ministry public-key=\"<hqc-pub>\" \\\n    endpoint-address=203.0.113.6 \\\n    endpoint-port=51830 allowed-address=0.0.0.0/0 persistent-keepalive=25s", "mikrotik": "/system identity set name=OFFICE-GW\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip address add address=198.51.100.6/30 interface=wan\n/interface vlan\nadd name=OFFICE vlan-id=10 interface=lan\nadd name=BOOTH vlan-id=20 interface=lan\nadd name=WAITING vlan-id=30 interface=lan\n/ip address\nadd address=10.62.10.1/24 interface=OFFICE\nadd address=10.62.20.1/24 interface=BOOTH\nadd address=10.62.30.1/24 interface=WAITING\n/interface wireguard add name=ministry listen-port=51830 mtu=1420\n/ip address add address=10.62.255.1/30 interface=ministry\n/ip route add dst-address=203.0.113.6/32 gateway=198.51.100.5 comment=\"the tunnel itself\"\n/ip route add dst-address=0.0.0.0/0 gateway=ministry \\\n    comment=\"everything else goes inside it\"\n/ip route add dst-address=0.0.0.0/0 blackhole distance=250 comment=\"no tunnel, no internet\"\n/routing table add name=guests fib\n/ip route add dst-address=0.0.0.0/0 gateway=198.51.100.5 routing-table=guests\n/routing rule add src-address=10.62.30.0/24 action=lookup-only-in-table table=guests\n/ip dns set servers=10.63.10.1 allow-remote-requests=yes\n/ip firewall nat add chain=srcnat out-interface=wan src-address=10.62.30.0/24 \\\n    action=masquerade\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=udp dst-port=51830 in-interface=wan \\\n    src-address=203.0.113.6\nadd chain=input action=accept protocol=udp dst-port=53 in-interface=OFFICE\nadd chain=input action=accept protocol=udp dst-port=53 in-interface=BOOTH\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface=OFFICE\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=accept in-interface=OFFICE out-interface=ministry\nadd chain=forward action=accept in-interface=BOOTH out-interface=ministry protocol=tcp \\\n    dst-port=443 \\\n    dst-address=10.63.10.10 comment=\"a booth talks to the visa server and nothing else\"\nadd chain=forward action=accept in-interface=WAITING out-interface=wan\nadd chain=forward action=drop\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=ministry public-key=\"<hqc-pub>\" \\\n    endpoint-address=203.0.113.6 \\\n    endpoint-port=51830 allowed-address=0.0.0.0/0 persistent-keepalive=25s"}], "hqr": [{"step": 1, "title": "Three Networks That Share Nothing", "label": "MIN-RED", "text": "/system identity set name=MIN-RED\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip service set ssh address=10.61.10.0/24\n/ip address\nadd address=10.61.10.1/24 interface=lan comment=\"RED computers\"\nadd address=10.60.254.2/30 interface=gray comment=\"ciphertext only\"", "mikrotik": "/system identity set name=MIN-RED\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip service set ssh address=10.61.10.0/24\n/ip address\nadd address=10.61.10.1/24 interface=lan comment=\"RED computers\"\nadd address=10.60.254.2/30 interface=gray comment=\"ciphertext only\""}, {"step": 3, "title": "The Inner Layer", "label": "MIN-RED", "text": "/ip ipsec profile add name=inner enc-algorithm=aes-256 hash-algorithm=sha384 \\\n    prf-algorithm=sha384 \\\n    dh-group=ecp384 dpd-interval=10s dpd-maximum-failures=3 lifetime=8h\n/ip ipsec proposal add name=inner enc-algorithms=aes-256-gcm auth-algorithms=\"\" \\\n    pfs-group=ecp384 lifetime=1h\n/ip ipsec peer add name=far address=10.60.254.1/32 local-address=10.60.254.2 \\\n    exchange-mode=ike2 profile=inner passive=yes\n/ip ipsec identity add peer=far auth-method=digital-signature certificate=hqr \\\n    my-id=fqdn:hqr.red remote-id=fqdn:red.red match-by=remote-id\n/ip ipsec policy\nset [find default=yes] disabled=yes\nadd peer=far tunnel=yes src-address=10.61.10.0/24 dst-address=10.60.10.0/24 proposal=inner \\\n    level=require\n/ip route add dst-address=10.60.10.0/24 gateway=10.60.254.1", "mikrotik": "/ip ipsec profile add name=inner enc-algorithm=aes-256 hash-algorithm=sha384 \\\n    prf-algorithm=sha384 \\\n    dh-group=ecp384 dpd-interval=10s dpd-maximum-failures=3 lifetime=8h\n/ip ipsec proposal add name=inner enc-algorithms=aes-256-gcm auth-algorithms=\"\" \\\n    pfs-group=ecp384 lifetime=1h\n/ip ipsec peer add name=far address=10.60.254.1/32 local-address=10.60.254.2 \\\n    exchange-mode=ike2 profile=inner passive=yes\n/ip ipsec identity add peer=far auth-method=digital-signature certificate=hqr \\\n    my-id=fqdn:hqr.red remote-id=fqdn:red.red match-by=remote-id\n/ip ipsec policy\nset [find default=yes] disabled=yes\nadd peer=far tunnel=yes src-address=10.61.10.0/24 dst-address=10.60.10.0/24 proposal=inner \\\n    level=require\n/ip route add dst-address=10.60.10.0/24 gateway=10.60.254.1"}, {"step": 4, "title": "No Tunnel, No Traffic", "label": "MIN-RED", "text": "/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept in-interface=gray src-address=10.60.254.1 protocol=udp \\\n    dst-port=500,4500\nadd chain=input action=accept in-interface=gray src-address=10.60.254.1 protocol=ipsec-esp\nadd chain=input action=accept in-interface=lan protocol=icmp\nadd chain=input action=accept in-interface=lan protocol=tcp dst-port=22\nadd chain=input action=drop\nadd chain=output action=accept out-interface=lan\nadd chain=output action=accept out-interface=gray dst-address=10.60.254.1 protocol=udp \\\n    dst-port=500,4500\nadd chain=output action=accept out-interface=gray dst-address=10.60.254.1 protocol=ipsec-esp\nadd chain=output action=drop log=yes log-prefix=\"SPOKE\"\nadd chain=forward action=drop out-interface=gray ipsec-policy=out,none log=yes \\\n    log-prefix=\"CLEAR\" comment=\"never in clear\"\nadd chain=forward action=drop in-interface=gray ipsec-policy=in,none\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=accept in-interface=gray out-interface=lan protocol=tcp \\\n    dst-port=443 dst-address=10.61.10.10\nadd chain=forward action=drop\n/ip firewall mangle add chain=forward action=change-mss new-mss=1240 protocol=tcp \\\n    tcp-flags=syn tcp-mss=1241-65535", "mikrotik": "/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept in-interface=gray src-address=10.60.254.1 protocol=udp \\\n    dst-port=500,4500\nadd chain=input action=accept in-interface=gray src-address=10.60.254.1 protocol=ipsec-esp\nadd chain=input action=accept in-interface=lan protocol=icmp\nadd chain=input action=accept in-interface=lan protocol=tcp dst-port=22\nadd chain=input action=drop\nadd chain=output action=accept out-interface=lan\nadd chain=output action=accept out-interface=gray dst-address=10.60.254.1 protocol=udp \\\n    dst-port=500,4500\nadd chain=output action=accept out-interface=gray dst-address=10.60.254.1 protocol=ipsec-esp\nadd chain=output action=drop log=yes log-prefix=\"SPOKE\"\nadd chain=forward action=drop out-interface=gray ipsec-policy=out,none log=yes \\\n    log-prefix=\"CLEAR\" comment=\"never in clear\"\nadd chain=forward action=drop in-interface=gray ipsec-policy=in,none\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=accept in-interface=gray out-interface=lan protocol=tcp \\\n    dst-port=443 dst-address=10.61.10.10\nadd chain=forward action=drop\n/ip firewall mangle add chain=forward action=change-mss new-mss=1240 protocol=tcp \\\n    tcp-flags=syn tcp-mss=1241-65535"}, {"step": 9, "title": "Ten Minutes", "label": "MIN-RED", "text": "/system script add name=cut-embassy policy=read,write,policy,test source={\n  /certificate issued-revoke [find common-name=red.red]\n  /ip ipsec identity disable [find peer=far]\n  /ip ipsec active-peers kill-connections\n  /ip ipsec installed-sa flush\n  :log warning \"embassy inner certificate revoked\"\n}", "mikrotik": "/system script add name=cut-embassy policy=read,write,policy,test source={\n  /certificate issued-revoke [find common-name=red.red]\n  /ip ipsec identity disable [find peer=far]\n  /ip ipsec active-peers kill-connections\n  /ip ipsec installed-sa flush\n  :log warning \"embassy inner certificate revoked\"\n}"}], "hqb": [{"step": 1, "title": "Three Networks That Share Nothing", "label": "MIN-BLACK", "text": "/system identity set name=MIN-BLACK\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip service disable ssh\n/ip address\nadd address=203.0.113.2/30 interface=wan\nadd address=10.60.255.9/29 interface=gray comment=\"ciphertext only\"", "mikrotik": "/system identity set name=MIN-BLACK\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip service disable ssh\n/ip address\nadd address=203.0.113.2/30 interface=wan\nadd address=10.60.255.9/29 interface=gray comment=\"ciphertext only\""}, {"step": 2, "title": "The Outer Layer", "label": "MIN-BLACK", "text": "/ip route add dst-address=198.51.100.2/32 gateway=203.0.113.1 \\\n    comment=\"the only address this box knows outside\"\n/interface wireguard add name=outer listen-port=51820 mtu=1420\n/ip address add address=10.60.253.2/30 interface=outer\n/ip route add dst-address=10.60.255.0/29 gateway=outer\n/ip firewall filter\nadd chain=input action=accept protocol=udp in-interface=wan src-address=198.51.100.2 \\\n    src-port=51820 dst-port=51820\nadd chain=input action=drop\nadd chain=output action=accept protocol=udp out-interface=wan dst-address=198.51.100.2 \\\n    src-port=51820 dst-port=51820\nadd chain=output action=drop log=yes log-prefix=\"SPOKE\"\nadd chain=forward action=accept in-interface=gray out-interface=outer protocol=udp \\\n    src-port=4501 dst-port=4501\nadd chain=forward action=accept in-interface=outer out-interface=gray protocol=udp \\\n    src-port=4501 dst-port=4501\nadd chain=forward action=drop log=yes log-prefix=\"STRAY\"\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=outer public-key=\"<blk-pub>\" \\\n    endpoint-address=198.51.100.2 endpoint-port=51820 \\\n    allowed-address=10.60.255.0/29,10.60.253.1/32 \\\n    persistent-keepalive=25s", "mikrotik": "/ip route add dst-address=198.51.100.2/32 gateway=203.0.113.1 \\\n    comment=\"the only address this box knows outside\"\n/interface wireguard add name=outer listen-port=51820 mtu=1420\n/ip address add address=10.60.253.2/30 interface=outer\n/ip route add dst-address=10.60.255.0/29 gateway=outer\n/ip firewall filter\nadd chain=input action=accept protocol=udp in-interface=wan src-address=198.51.100.2 \\\n    src-port=51820 dst-port=51820\nadd chain=input action=drop\nadd chain=output action=accept protocol=udp out-interface=wan dst-address=198.51.100.2 \\\n    src-port=51820 dst-port=51820\nadd chain=output action=drop log=yes log-prefix=\"SPOKE\"\nadd chain=forward action=accept in-interface=gray out-interface=outer protocol=udp \\\n    src-port=4501 dst-port=4501\nadd chain=forward action=accept in-interface=outer out-interface=gray protocol=udp \\\n    src-port=4501 dst-port=4501\nadd chain=forward action=drop log=yes log-prefix=\"STRAY\"\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=outer public-key=\"<blk-pub>\" \\\n    endpoint-address=198.51.100.2 endpoint-port=51820 \\\n    allowed-address=10.60.255.0/29,10.60.253.1/32 \\\n    persistent-keepalive=25s"}, {"step": 9, "title": "Ten Minutes", "label": "MIN-BLACK", "text": "/system script add name=cut-embassy policy=read,write,policy,test source={\n  /interface wireguard peers remove [find interface=outer]\n  :log warning \"embassy outer key refused from now on\"\n}", "mikrotik": "/system script add name=cut-embassy policy=read,write,policy,test source={\n  /interface wireguard peers remove [find interface=outer]\n  :log warning \"embassy outer key refused from now on\"\n}"}], "hqc": [{"step": 6, "title": "The Office Side", "label": "MIN-OFFICE", "text": "/system identity set name=MIN-OFFICE\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip address add address=203.0.113.6/30 interface=wan\n/ip address add address=10.63.10.1/24 interface=lan\n/interface wireguard add name=ministry listen-port=51830 mtu=1420\n/ip address add address=10.62.255.2/30 interface=ministry\n/ip route add dst-address=0.0.0.0/0 gateway=203.0.113.5\n/ip dns set servers=9.9.9.9 use-doh-server=\"\" allow-remote-requests=yes\n/ip route add dst-address=10.62.0.0/19 gateway=ministry\n/ip firewall nat add chain=srcnat out-interface=wan src-address=10.62.0.0/19 \\\n    action=masquerade\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=udp dst-port=51830 in-interface=wan \\\n    src-address=198.51.100.6\nadd chain=input action=accept protocol=udp dst-port=53 in-interface=ministry \\\n    src-address=10.62.255.1\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=accept in-interface=ministry\nadd chain=forward action=drop\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=ministry public-key=\"<con-pub>\" \\\n    endpoint-address=198.51.100.6 \\\n    endpoint-port=51830 allowed-address=10.62.0.0/16 persistent-keepalive=25s", "mikrotik": "/system identity set name=MIN-OFFICE\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/ip address add address=203.0.113.6/30 interface=wan\n/ip address add address=10.63.10.1/24 interface=lan\n/interface wireguard add name=ministry listen-port=51830 mtu=1420\n/ip address add address=10.62.255.2/30 interface=ministry\n/ip route add dst-address=0.0.0.0/0 gateway=203.0.113.5\n/ip dns set servers=9.9.9.9 use-doh-server=\"\" allow-remote-requests=yes\n/ip route add dst-address=10.62.0.0/19 gateway=ministry\n/ip firewall nat add chain=srcnat out-interface=wan src-address=10.62.0.0/19 \\\n    action=masquerade\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=udp dst-port=51830 in-interface=wan \\\n    src-address=198.51.100.6\nadd chain=input action=accept protocol=udp dst-port=53 in-interface=ministry \\\n    src-address=10.62.255.1\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=accept in-interface=ministry\nadd chain=forward action=drop\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=ministry public-key=\"<con-pub>\" \\\n    endpoint-address=198.51.100.6 \\\n    endpoint-port=51830 allowed-address=10.62.0.0/16 persistent-keepalive=25s"}]}}</script>
+</div>
+  </div>
+
+    <p class="dl-configs" style="font-size:.85rem;margin:-.4rem 0 2rem;"><strong>Download every device:</strong> <a href="configs/build-embassy-mikrotik.rsc" download>MikroTik .rsc</a> · <a href="assets/build-embassy/pace.py" download>pace.py</a> <span style="color:var(--body);">— ran in my lab, review before use</span></p>
+
+<div class="thesis-card">
+  <p>This is part 17 of the <a href="build-index.html">Build series</a>. On the <a href="build-moon-base.html">Moon</a> the line was slow and honest. Here it is fast, and the company that runs it works for the other side.</p>  <p>The rule for this one: <strong>assume the line is hostile, and give it nothing worth recording.</strong> Not the words, not the names, not even the hour at which we are busy.</p>  <p>Very few people will build an embassy. But the same questions come up for a law firm, a newsroom, a company in a country it doesn't trust, or anyone who works from hotels: what does the network owner learn about me when everything is encrypted? The answer turned out to be <em>quite a lot</em>, and I could measure it.</p>    <div class="prereqs-label">Prerequisites</div>
+    <ul class="prereqs-list">
+      <li>What a VPN is, and how to read a RouterOS firewall. The two protocols are explained as we go</li>
+      <li>RouterOS 7.24 for the commands as written</li>
+      <li>This is a design exercise. Real classified networks need equipment approved by the country's own authority, and this post approves nothing</li>
+    </ul>
+    <p style="margin:1rem 0 0;font-size:.88rem;">Click any word with a <span class="xp-q">?</span> for a short explanation. If you know it already, read on: you won't miss anything.</p>
+  </div>
+
+  <!-- 01 -->
+  <p class="section-num" id="sec-01">01</p>
+  <h2 class="section-title">The Brief</h2>
+  <p class="section-thesis"><em>An invented embassy in an invented country.</em></p>
+
+  <p>Three kinds of people use the building, and they must not share a network. A few diplomats handle classified papers and talk only to their ministry. We call that network <strong>RED</strong>. The staff has normal office work and the visa booths: <strong>OFFICE</strong>. And there is a <strong>waiting room</strong> full of strangers with phones.</p>
+<table class="cheat">
+    <thead><tr><th>Requirement</th><th>What it forces</th></tr></thead>
+    <tbody><tr><td>R1 Two layers</td><td>RED traffic crosses the street inside two layers of encryption, made by two separate boxes. One mistake is not enough to expose it.</td></tr><tr><td>R2 Never with one</td><td>If either layer is missing, traffic stops. It never goes out half protected.</td></tr><tr><td>R3 A silent box</td><td>The box on the street side says nothing except the tunnel. No name lookups, no clock, no answer to a ping.</td></tr><tr><td>R4 No rhythm</td><td>A night of crisis meetings looks like a night when everybody sleeps.</td></tr><tr><td>R5 Separate sides</td><td>RED and OFFICE have no switch, router or line in common.</td></tr><tr><td>R6 Lies don't work</td><td>If the provider answers a name lookup with a false address, the staff doesn't end up there.</td></tr><tr><td>R7 Ten minutes</td><td>Keys are gone within a minute, everything within ten. A stolen box is refused at home a minute after the call.</td></tr></tbody>
+  </table>
+
+  <!-- 02 -->
+  <p class="section-num" id="sec-02">02</p>
+  <h2 class="section-title">What the Provider Can Do</h2>
+  <p class="section-thesis"><em>Know the opponent before you buy anything.</em></p>
+
+  <p>The provider owns the cable, so it can record all of it, forever. It can lie in name lookups, redirect connections, slow us down or switch us off. It can compare: a hundred packets at 3 a.m. on the night before a vote, when normally there are two. That last one is called <button type="button" class="xp" popovertarget="xp-ta">traffic analysis</button>, and encryption alone does nothing against it.</p>
+  <p>What it can't do is break good encryption. So it will go for what surrounds it: a box with an old bug, a password, a technician, a cleaner. That is why the design has two layers, and why some steps have nothing to do with routers.</p>
+
+  <!-- 03 -->
+  <p class="section-num" id="sec-03">03</p>
+  <h2 class="section-title">Five Design Decisions</h2>
+  <p class="section-thesis"><em>The first decides the shape of everything else.</em></p>
+
+  <div class="diagram-wrap">
+<svg viewBox="0 0 760 206" role="img" aria-label="Three views of the same message: the red gateway sees the letter, the black gateway sees a sealed envelope, the provider sees a sealed box around it">
+<text class="lf-name lf-c" x="135" y="26" style="fill:var(--accent);">RED-GW sees</text>
+<rect x="60" y="80" width="150" height="36" rx="6" style="fill:var(--card);stroke:var(--accent);stroke-width:1.8;"/>
+<text class="lf-mono lf-c" x="135" y="104" style="fill:var(--accent);">the words</text>
+<text class="lf-cap lf-c" x="135" y="178">a letter</text>
+<text class="lf-name lf-c" x="380" y="26" style="fill:var(--gotcha);">BLACK-GW sees</text>
+<rect x="285" y="60" width="190" height="76" rx="6" style="fill:var(--card);stroke:var(--gotcha);stroke-width:1.8;"/>
+<text class="lf-mono lf-c" x="380" y="74" style="fill:var(--gotcha);">IPsec · RED-GW's key</text>
+<rect x="305" y="80" width="150" height="36" rx="6" style="fill:var(--card);stroke:var(--accent);stroke-width:1.8;"/>
+<path d="M368 97 h24 v15 h-24 z M374 97 v-4 a6 6 0 0 1 12 0 v4" style="fill:none;stroke:var(--mid);stroke-width:1.6;"/>
+<text class="lf-cap lf-c" x="380" y="178">a sealed envelope.</text>
+<text class="lf-cap lf-c" x="380" y="194">It has no key for it.</text>
+<text class="lf-name lf-c" x="625" y="26" style="fill:var(--defender);">The provider sees</text>
+<rect x="510" y="40" width="230" height="116" rx="6" style="fill:var(--card);stroke:var(--defender);stroke-width:1.8;"/>
+<text class="lf-mono lf-c" x="625" y="54" style="fill:var(--defender);">WireGuard · BLACK-GW's key</text>
+<rect x="530" y="60" width="190" height="76" rx="6" style="fill:var(--card);stroke:var(--gotcha);stroke-width:1.8;"/>
+<text class="lf-mono lf-c" x="625" y="74" style="fill:var(--gotcha);">IPsec · RED-GW's key</text>
+<rect x="550" y="80" width="150" height="36" rx="6" style="fill:var(--card);stroke:var(--accent);stroke-width:1.8;"/>
+<path d="M613 97 h24 v15 h-24 z M619 97 v-4 a6 6 0 0 1 12 0 v4" style="fill:none;stroke:var(--mid);stroke-width:1.6;"/>
+<text class="lf-cap lf-c" x="625" y="178">a sealed box.</text>
+<text class="lf-cap lf-c" x="625" y="194">Who sends it, who gets it, how big, how often.</text>
+</svg>
+  </div>
+  <h3 class="sub">1 · Two boxes, two protocols, two kinds of key</h3>  <p>The inner box, RED-GW, seals the letter with <button type="button" class="xp" popovertarget="xp-ipsec">IPsec</button>. The outer box, BLACK-GW, puts the sealed envelope into a <button type="button" class="xp" popovertarget="xp-wg">WireGuard</button> box. BLACK-GW faces the enemy and may one day be broken into. Then the attacker holds a sealed envelope and no key to it. The NSA's programme for classified data on commercial equipment <a href="https://www.nsa.gov/Resources/Commercial-Solutions-for-Classified-Program/capability-packages">works the same way</a>: two nested, independent tunnels.</p>
+  <div class="callout attacker">
+    <span class="callout-label">The honest weak point of my lab</span>
+    <p>Both of my boxes run RouterOS, because that is what my lab can run. One serious bug in RouterOS could therefore open both layers. <strong>In real life use two vendors, and let two different teams run them.</strong> The protocols here are standard on purpose, so either box can be replaced.</p>
+  </div>
+  <h3 class="sub">2 · <button type="button" class="xp" popovertarget="xp-failclosed">Fail closed</button></h3>  <p>Every rule is written so that a broken tunnel means silence. People will complain about it on some morning, and that is the correct outcome.</p>
+  <h3 class="sub">3 · Always the same amount of noise</h3>  <p>Between the two layers sits a small machine that sends equal packets at an equal pace, full or empty.</p>
+  <h3 class="sub">4 · OFFICE is a different building, as far as the network is concerned</h3>  <p>Its own line, its own router, its own gateway at the ministry. The waiting room gets plain internet and no contact with anybody.</p>
+  <h3 class="sub">5 · Plan the end first</h3>  <p>If the building has to be left in ten minutes, nobody will read a manual. One prepared command per box, and one phone call home.</p>
+
+  <!-- 04 -->
+  <p class="section-num" id="sec-04">04</p>
+  <h2 class="section-title">Addresses</h2>
+  <p class="section-thesis"><em>The street is the only place with public ones.</em></p>
+
+<table class="cheat">
+    <thead><tr><th>Network</th><th>Embassy</th><th>Ministry</th></tr></thead>
+    <tbody><tr><td>RED computers</td><td>10.60.10.0/24</td><td>10.61.10.0/24</td></tr><tr><td>Between RED-GW and the other side's RED-GW</td><td>10.60.254.1</td><td>10.60.254.2</td></tr><tr><td>Between padding and BLACK-GW</td><td>10.60.255.0/29</td><td>10.60.255.8/29</td></tr><tr><td>Street, RED line</td><td>198.51.100.2</td><td>203.0.113.2</td></tr><tr><td>OFFICE · BOOTH · WAITING</td><td>10.62.10.0/24 · 10.62.20.0/24 · 10.62.30.0/24</td><td>10.63.10.0/24</td></tr><tr><td>Street, OFFICE line</td><td>198.51.100.6</td><td>203.0.113.6</td></tr></tbody>
+  </table>
+  <p>People who build such networks use colours: <strong>red</strong> for readable, <strong>gray</strong> for encrypted once, <strong>black</strong> for encrypted twice. A cable has one colour and never changes it. Paint them if you can: the most common mistake is a cable in the wrong port.</p>
+
+  <!-- 06 · Step 1 of 10 -->
+  <p class="section-num" id="step-1">06 · Step 1 of 10</p>
+  <h2 class="section-title">Three Networks That Share Nothing</h2>
+  <p class="section-thesis"><em>Two boxes in a row, and no shortcut around them.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="1">▲ Show step 1 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>RED-GW has two ports, one for the RED computers and one gray. BLACK-GW has two, one gray and one for the street. There is no third cable that joins RED to the street, so no setting can create a way past.</p>
+  <div class="term-wrap"><span class="term-label">RED-GW</span><pre class="term">/system identity set name=RED-GW
+/system clock set time-zone-name=UTC
+/ip service disable telnet,ftp,www,api,api-ssl,winbox
+/ip ssh set strong-crypto=yes
+/tool mac-server set allowed-interface-list=none
+/tool mac-server mac-winbox set allowed-interface-list=none
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=none
+/ipv6 settings set disable-ipv6=yes
+/ip service set ssh address=10.60.10.0/24
+/ip address
+add address=10.60.10.1/24 interface=lan comment="RED computers"
+add address=10.60.254.1/30 interface=gray comment="ciphertext only"</pre></div>
+  <div class="term-wrap"><span class="term-label">BLACK-GW</span><pre class="term">/system identity set name=BLACK-GW
+/system clock set time-zone-name=UTC
+/ip service disable telnet,ftp,www,api,api-ssl,winbox
+/ip ssh set strong-crypto=yes
+/tool mac-server set allowed-interface-list=none
+/tool mac-server mac-winbox set allowed-interface-list=none
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=none
+/ipv6 settings set disable-ipv6=yes
+/ip service disable ssh
+/ip address
+add address=198.51.100.2/30 interface=wan
+add address=10.60.255.1/29 interface=gray comment="ciphertext only"</pre></div>
+  <p>BLACK-GW has no remote login at all, not even from inside. You change it with a console cable, standing in front of it. It should happen twice a year.</p>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>From a RED computer, the street addresses are unreachable.</li><li>BLACK-GW: <code>/ip service print</code> shows nothing enabled.</li></ul>
+  </div>
+
+  <!-- 07 · Step 2 of 10 -->
+  <p class="section-num" id="step-2">07 · Step 2 of 10</p>
+  <h2 class="section-title">The Outer Layer</h2>
+  <p class="section-thesis"><em>It knows one address in the whole world, and speaks one language to it.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="2">▲ Show step 2 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>BLACK-GW has no default route. It has a route to the ministry's box and that is all. Its firewall names the exact pair of addresses and ports. What comes from anyone else gets no answer, not even an error.</p>
+  <div class="term-wrap"><span class="term-label">BLACK-GW</span><pre class="term">/ip route add dst-address=203.0.113.2/32 gateway=198.51.100.1 \
+    comment="the only address this box knows outside"
+/interface wireguard add name=outer listen-port=51820 mtu=1420
+/ip address add address=10.60.253.1/30 interface=outer
+/ip route add dst-address=10.60.255.8/29 gateway=outer
+/ip firewall filter
+add chain=input action=accept protocol=udp in-interface=wan src-address=203.0.113.2 \
+    src-port=51820 dst-port=51820
+add chain=input action=drop
+add chain=output action=accept protocol=udp out-interface=wan dst-address=203.0.113.2 \
+    src-port=51820 dst-port=51820
+add chain=output action=drop log=yes log-prefix="SPOKE"
+add chain=forward action=accept in-interface=gray out-interface=outer protocol=udp \
+    src-port=4501 dst-port=4501
+add chain=forward action=accept in-interface=outer out-interface=gray protocol=udp \
+    src-port=4501 dst-port=4501
+add chain=forward action=drop log=yes log-prefix="STRAY"
+<span class="cmt"># --- wait a few seconds, then: ---</span>
+/interface wireguard peers add interface=outer public-key="&lt;hqb-pub&gt;" \
+    endpoint-address=203.0.113.2 endpoint-port=51820 \
+    allowed-address=10.60.255.8/29,10.60.253.2/32 \
+    persistent-keepalive=25s</pre></div>
+  <p>Look at the <code>output</code> rules. Most firewalls only watch what comes in. This one also stops the router <em>itself</em> from talking: no name lookup, no clock, no update check, no neighbour announcement. Each of those tells the provider something. If it ever tries, there is a line in the log that starts with <code>SPOKE</code>.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">Then what time is it?</span>
+    <p>A box that asks nobody for the time drifts. WireGuard doesn't mind much. Certificates do: RED-GW's clock has to be inside their validity dates, and many small routers lose the date when the power goes. Check it after every restart, or give the RED network a clock of its own.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Capture on the street side for an hour with nobody working. In my lab: tunnel packets and ARP, nothing else.</li><li>Ping BLACK-GW from the street. No answer.</li></ul>
+  </div>
+
+  <!-- 08 · Step 3 of 10 -->
+  <p class="section-num" id="step-3">08 · Step 3 of 10</p>
+  <h2 class="section-title">The Inner Layer</h2>
+  <p class="section-thesis"><em>The second envelope is made by a box that never touches the street.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="3">▲ Show step 3 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>RED-GW and MIN-RED prove who they are with certificates. The ministry issues both, and the one for the embassy travels in a diplomat's pocket, not over the line. Both layers use <button type="button" class="xp" popovertarget="xp-pfs">forward secrecy</button>, so a key stolen next year opens nothing recorded today.</p>
+  <div class="term-wrap"><span class="term-label">RED-GW</span><pre class="term">/certificate import file-name=red.p12 passphrase="********"
+/file remove [find name=red.p12]
+/ip ipsec profile add name=inner enc-algorithm=aes-256 hash-algorithm=sha384 \
+    prf-algorithm=sha384 \
+    dh-group=ecp384 dpd-interval=10s dpd-maximum-failures=3 lifetime=8h
+/ip ipsec proposal add name=inner enc-algorithms=aes-256-gcm auth-algorithms="" \
+    pfs-group=ecp384 lifetime=1h
+/ip ipsec peer add name=far address=10.60.254.2/32 local-address=10.60.254.1 \
+    exchange-mode=ike2 profile=inner
+/ip ipsec identity add peer=far auth-method=digital-signature certificate=red.p12_0 \
+    my-id=fqdn:red.red remote-id=fqdn:hqr.red match-by=remote-id
+/ip ipsec policy
+set [find default=yes] disabled=yes
+add peer=far tunnel=yes src-address=10.60.10.0/24 dst-address=10.61.10.0/24 proposal=inner \
+    level=require
+/ip route add dst-address=10.61.10.0/24 gateway=10.60.254.2</pre></div>
+  <div class="callout gotcha">
+    <span class="callout-label">What my lab caught</span>
+    <p>The first attempt failed with <code>auth method not supported</code>, which has nothing to do with the cause. I had given the imported file a name, and RouterOS gave the same name to the certificate <em>and</em> to the authority inside the file. The identity then picked the wrong one. Import without a name and refer to <code>red.p12_0</code>.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li><code>/ip ipsec active-peers print</code> says <code>established</code>.</li><li>A RED computer opens the ministry's page on port 443.</li></ul>
+  </div>
+
+  <!-- 09 · Step 4 of 10 -->
+  <p class="section-num" id="step-4">09 · Step 4 of 10</p>
+  <h2 class="section-title">No Tunnel, No Traffic</h2>
+  <p class="section-thesis"><em>Test what happens when it breaks, because it will.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="4">▲ Show step 4 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Two rules do most of the work. Traffic that is about to leave on the gray port <em>without</em> encryption is dropped and logged as <code>CLEAR</code>. Traffic that arrives there without encryption is dropped too. The rest is the usual short list.</p>
+  <div class="term-wrap"><span class="term-label">RED-GW</span><pre class="term">/ip firewall filter
+add chain=input action=accept connection-state=established,related
+add chain=input action=accept in-interface=gray src-address=10.60.254.2 protocol=udp \
+    dst-port=500,4500
+add chain=input action=accept in-interface=gray src-address=10.60.254.2 protocol=ipsec-esp
+add chain=input action=accept in-interface=lan protocol=icmp
+add chain=input action=accept in-interface=lan protocol=tcp dst-port=22
+add chain=input action=drop
+add chain=output action=accept out-interface=lan
+add chain=output action=accept out-interface=gray dst-address=10.60.254.2 protocol=udp \
+    dst-port=500,4500
+add chain=output action=accept out-interface=gray dst-address=10.60.254.2 protocol=ipsec-esp
+add chain=output action=drop log=yes log-prefix="SPOKE"
+add chain=forward action=drop out-interface=gray ipsec-policy=out,none log=yes \
+    log-prefix="CLEAR" comment="never in clear"
+add chain=forward action=drop in-interface=gray ipsec-policy=in,none
+add chain=forward action=accept connection-state=established,related
+add chain=forward action=accept in-interface=lan out-interface=gray protocol=tcp \
+    dst-port=443 dst-address=10.61.10.10
+add chain=forward action=drop
+/ip firewall mangle add chain=forward action=change-mss new-mss=1240 protocol=tcp \
+    tcp-flags=syn tcp-mss=1241-65535</pre></div>
+  <p>The last line keeps the packets small. Two layers and a padding header have to fit into one street packet, so the <button type="button" class="xp" popovertarget="xp-mss">MSS</button> is limited to 1240. Without it, small pages load and big ones hang, which is a miserable thing to diagnose abroad.</p>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Switch off IPsec on the far side: no traffic, and between the boxes nothing readable.</li><li>Switch it on, and cut WireGuard: no traffic, and <strong>0 packets</strong> leave the building.</li><li>I sent a known word through the tunnel and searched the captures for it. On RED's own wire it was there, which proves that the search works. On the street and between the boxes: zero times.</li></ul>
+  </div>
+
+  <!-- 10 · Step 5 of 10 -->
+  <p class="section-num" id="step-5">10 · Step 5 of 10</p>
+  <h2 class="section-title">A Quiet Night Looks Like a Busy One</h2>
+  <p class="section-thesis"><em>The provider can't read a word. It can still count.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="5">▲ Show step 5 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>This is what the provider saw in my lab. On the left, both layers are working and everything is properly encrypted. You can still see who is at work.</p>
+  <div class="diagram-wrap">
+<svg viewBox="0 0 760 318" role="img" aria-label="Measured packets per second at the provider. Without padding, idle and busy periods look different. With padding both are a flat line of 90 packets per second">
+<text class="lf-name lf-c" x="205.0" y="24">Without padding</text>
+<text class="lf-cap" x="50" y="50" style="fill:var(--gotcha);">nobody works</text>
+<path d="M50 150 H360" style="stroke:var(--mid);stroke-width:1;"/>
+<text class="lf-mono lf-e" x="44" y="154">0</text>
+<text class="lf-mono lf-e" x="44" y="70">8</text>
+<path d="M50 66 H360" style="stroke:var(--rule);stroke-dasharray:3,4;"/>
+<rect x="51.0" y="129.0" width="9.5" height="21.0" style="fill:var(--gotcha);"/>
+<rect x="62.5" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="74.0" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="85.4" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="96.9" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="108.4" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="119.9" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="131.4" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="142.9" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="154.3" y="108.0" width="9.5" height="42.0" style="fill:var(--gotcha);"/>
+<rect x="165.8" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="177.3" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="188.8" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="200.3" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="211.7" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="223.2" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="234.7" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="246.2" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="257.7" y="129.0" width="9.5" height="21.0" style="fill:var(--gotcha);"/>
+<rect x="269.1" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="280.6" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="292.1" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="303.6" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="315.1" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="326.6" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="338.0" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<rect x="349.5" y="150.0" width="9.5" height="0.0" style="fill:var(--gotcha);"/>
+<text class="lf-cap" x="50" y="182" style="fill:var(--defender);">people work</text>
+<path d="M50 282 H360" style="stroke:var(--mid);stroke-width:1;"/>
+<text class="lf-mono lf-e" x="44" y="286">0</text>
+<text class="lf-mono lf-e" x="44" y="202">8</text>
+<path d="M50 198 H360" style="stroke:var(--rule);stroke-dasharray:3,4;"/>
+<rect x="51.0" y="240.0" width="9.5" height="42.0" style="fill:var(--defender);"/>
+<rect x="62.5" y="261.0" width="9.5" height="21.0" style="fill:var(--defender);"/>
+<rect x="74.0" y="240.0" width="9.5" height="42.0" style="fill:var(--defender);"/>
+<rect x="85.4" y="240.0" width="9.5" height="42.0" style="fill:var(--defender);"/>
+<rect x="96.9" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="108.4" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="119.9" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="131.4" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="142.9" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="154.3" y="240.0" width="9.5" height="42.0" style="fill:var(--defender);"/>
+<rect x="165.8" y="240.0" width="9.5" height="42.0" style="fill:var(--defender);"/>
+<rect x="177.3" y="240.0" width="9.5" height="42.0" style="fill:var(--defender);"/>
+<rect x="188.8" y="261.0" width="9.5" height="21.0" style="fill:var(--defender);"/>
+<rect x="200.3" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="211.7" y="271.5" width="9.5" height="10.5" style="fill:var(--defender);"/>
+<rect x="223.2" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="234.7" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="246.2" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="257.7" y="240.0" width="9.5" height="42.0" style="fill:var(--defender);"/>
+<rect x="269.1" y="261.0" width="9.5" height="21.0" style="fill:var(--defender);"/>
+<rect x="280.6" y="229.5" width="9.5" height="52.5" style="fill:var(--defender);"/>
+<rect x="292.1" y="261.0" width="9.5" height="21.0" style="fill:var(--defender);"/>
+<rect x="303.6" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="315.1" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="326.6" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="338.0" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<rect x="349.5" y="282.0" width="9.5" height="0.0" style="fill:var(--defender);"/>
+<text class="lf-name lf-c" x="575.0" y="24">With padding</text>
+<text class="lf-cap" x="420" y="50" style="fill:var(--gotcha);">nobody works</text>
+<path d="M420 150 H730" style="stroke:var(--mid);stroke-width:1;"/>
+<text class="lf-mono lf-e" x="414" y="154">0</text>
+<text class="lf-mono lf-e" x="414" y="70">120</text>
+<path d="M420 66 H730" style="stroke:var(--rule);stroke-dasharray:3,4;"/>
+<rect x="421.0" y="86.3" width="9.5" height="63.7" style="fill:var(--gotcha);"/>
+<rect x="432.5" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="444.0" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="455.4" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="466.9" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="478.4" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="489.9" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="501.4" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="512.9" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="524.3" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="535.8" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="547.3" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="558.8" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="570.3" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="581.7" y="86.3" width="9.5" height="63.7" style="fill:var(--gotcha);"/>
+<rect x="593.2" y="87.7" width="9.5" height="62.3" style="fill:var(--gotcha);"/>
+<rect x="604.7" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="616.2" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="627.7" y="86.3" width="9.5" height="63.7" style="fill:var(--gotcha);"/>
+<rect x="639.1" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="650.6" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="662.1" y="87.7" width="9.5" height="62.3" style="fill:var(--gotcha);"/>
+<rect x="673.6" y="86.3" width="9.5" height="63.7" style="fill:var(--gotcha);"/>
+<rect x="685.1" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="696.6" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="708.0" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<rect x="719.5" y="87.0" width="9.5" height="63.0" style="fill:var(--gotcha);"/>
+<text class="lf-cap" x="420" y="182" style="fill:var(--defender);">people work</text>
+<path d="M420 282 H730" style="stroke:var(--mid);stroke-width:1;"/>
+<text class="lf-mono lf-e" x="414" y="286">0</text>
+<text class="lf-mono lf-e" x="414" y="202">120</text>
+<path d="M420 198 H730" style="stroke:var(--rule);stroke-dasharray:3,4;"/>
+<rect x="421.0" y="218.3" width="9.5" height="63.7" style="fill:var(--defender);"/>
+<rect x="432.5" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="444.0" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="455.4" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="466.9" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="478.4" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="489.9" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="501.4" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="512.9" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="524.3" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="535.8" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="547.3" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="558.8" y="218.3" width="9.5" height="63.7" style="fill:var(--defender);"/>
+<rect x="570.3" y="219.7" width="9.5" height="62.3" style="fill:var(--defender);"/>
+<rect x="581.7" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="593.2" y="218.3" width="9.5" height="63.7" style="fill:var(--defender);"/>
+<rect x="604.7" y="219.7" width="9.5" height="62.3" style="fill:var(--defender);"/>
+<rect x="616.2" y="218.3" width="9.5" height="63.7" style="fill:var(--defender);"/>
+<rect x="627.7" y="218.3" width="9.5" height="63.7" style="fill:var(--defender);"/>
+<rect x="639.1" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="650.6" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="662.1" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="673.6" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="685.1" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="696.6" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="708.0" y="219.0" width="9.5" height="63.0" style="fill:var(--defender);"/>
+<rect x="719.5" y="219.7" width="9.5" height="62.3" style="fill:var(--defender);"/>
+<text class="lf-cap lf-c" x="380" y="306">Packets per second on the street, counted by the provider. The scales differ: 8 on the left, 120 on the right.</text>
+</svg>
+  </div>
+  <p>On the right, <a href="assets/build-embassy/pace.py" download>pace.py</a> sits between RED-GW and BLACK-GW on both ends. In my lab it sends 90 packets per second, all of them the same size, whether there is anything to say or not. Real data is cut up and carried inside, and the rest is filled with zeros, which the outer layer then encrypts. Every packet with something in it had <strong>1306 bytes</strong>. The provider counted 90.1 packets per second when nobody worked, and 90.1 when they did, and none was missing: WireGuard numbers its packets in the clear, so gaps can be counted. The only other packets are WireGuard changing its key, and it does that by the clock: every 120 seconds in a recording of six minutes, three of them silent and three busy.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">What my lab caught</span>
+    <p>At first I sent 100 per second. The first recording showed 100, all the others 96, and the change came at about the time somebody started to work. That would have been a leak, on the one page that promises none. A longer recording showed that the rate dropped 7 seconds <em>before</em> the first request, and that from then on every 23rd packet was missing. 96 packets of 1306 bytes are 1 Mb/s, and that is all an unlicensed virtual RouterOS lets out. A real router has no such limit.</p><p>My test had let it through before, because it only asked whether the two ranges overlap. Now every reading has to be within 1% of the rate I set, and no number may be missing. <strong>Constant noise has to fit into the line with room to spare</strong>, or the line writes its own pattern into it.</p>
+  </div>
+  <div class="term-wrap"><span class="term-label">BLACK-GW already lets the padding through, and nothing else (step 2)</span><pre class="term">/ip firewall filter
+add chain=forward action=accept in-interface=gray out-interface=outer protocol=udp \
+    src-port=4501 dst-port=4501
+add chain=forward action=accept in-interface=outer out-interface=gray protocol=udp \
+    src-port=4501 dst-port=4501
+add chain=forward action=drop log=yes log-prefix="STRAY"</pre></div>
+  <p>It costs something. The line is full all the time: about 300 GB per month in each direction, for a connection that never carries more than 0.9 Mb/s. For documents and a voice call that is enough. For video it isn't, and that is a decision to make with the people who will use it.</p>
+  <div class="callout attacker">
+    <span class="callout-label">Use the standard, if you can get it</span>
+    <p>My <code>pace.py</code> connects virtual cables in a lab. It shows the idea and is not a product. The idea is standardised as <strong>IP-TFS</strong> in RFC 9347: fixed size, constant rate, inside IPsec. Read the small print when you buy. Linux has had the packet format since kernel 6.14, but strongSwan's documentation says the traffic-hiding part is not supported there yet. I found no setting for it in RouterOS.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Capture on the street for ten seconds while nobody works and ten seconds while somebody downloads. Give both files to a colleague and ask which is which.</li></ul>
+  </div>
+
+  <!-- 11 · Step 6 of 10 -->
+  <p class="section-num" id="step-6">11 · Step 6 of 10</p>
+  <h2 class="section-title">The Office Side</h2>
+  <p class="section-thesis"><em>Normal work, on a line of its own.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="6">▲ Show step 6 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>OFFICE has another provider line, another router and another gateway at the ministry. Everything the staff does goes through its tunnel first and reaches the internet from the ministry. That includes name lookups, so a lying provider has nobody to lie to.</p>
+  <div class="term-wrap"><span class="term-label">OFFICE-GW</span><pre class="term">/system identity set name=OFFICE-GW
+/system clock set time-zone-name=UTC
+/ip service disable telnet,ftp,www,api,api-ssl,winbox
+/ip ssh set strong-crypto=yes
+/tool mac-server set allowed-interface-list=none
+/tool mac-server mac-winbox set allowed-interface-list=none
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=none
+/ipv6 settings set disable-ipv6=yes
+/ip address add address=198.51.100.6/30 interface=wan
+/interface vlan
+add name=OFFICE vlan-id=10 interface=lan
+add name=BOOTH vlan-id=20 interface=lan
+add name=WAITING vlan-id=30 interface=lan
+/ip address
+add address=10.62.10.1/24 interface=OFFICE
+add address=10.62.20.1/24 interface=BOOTH
+add address=10.62.30.1/24 interface=WAITING
+/interface wireguard add name=ministry listen-port=51830 mtu=1420
+/ip address add address=10.62.255.1/30 interface=ministry
+/ip route add dst-address=203.0.113.6/32 gateway=198.51.100.5 comment="the tunnel itself"
+/ip route add dst-address=0.0.0.0/0 gateway=ministry \
+    comment="everything else goes inside it"
+/ip route add dst-address=0.0.0.0/0 blackhole distance=250 comment="no tunnel, no internet"
+/routing table add name=guests fib
+/ip route add dst-address=0.0.0.0/0 gateway=198.51.100.5 routing-table=guests
+/routing rule add src-address=10.62.30.0/24 action=lookup-only-in-table table=guests
+/ip dns set servers=10.63.10.1 allow-remote-requests=yes
+/ip firewall nat add chain=srcnat out-interface=wan src-address=10.62.30.0/24 \
+    action=masquerade
+/ip firewall filter
+add chain=input action=accept connection-state=established,related
+add chain=input action=accept protocol=udp dst-port=51830 in-interface=wan \
+    src-address=203.0.113.6
+add chain=input action=accept protocol=udp dst-port=53 in-interface=OFFICE
+add chain=input action=accept protocol=udp dst-port=53 in-interface=BOOTH
+add chain=input action=accept protocol=tcp dst-port=22 in-interface=OFFICE
+add chain=input action=drop
+add chain=forward action=accept connection-state=established,related
+add chain=forward action=drop connection-state=invalid
+add chain=forward action=accept in-interface=OFFICE out-interface=ministry
+add chain=forward action=accept in-interface=BOOTH out-interface=ministry protocol=tcp \
+    dst-port=443 \
+    dst-address=10.63.10.10 comment="a booth talks to the visa server and nothing else"
+add chain=forward action=accept in-interface=WAITING out-interface=wan
+add chain=forward action=drop
+<span class="cmt"># --- wait a few seconds, then: ---</span>
+/interface wireguard peers add interface=ministry public-key="&lt;hqc-pub&gt;" \
+    endpoint-address=203.0.113.6 \
+    endpoint-port=51830 allowed-address=0.0.0.0/0 persistent-keepalive=25s</pre></div>
+  <p>A visa booth may talk to one server on one port. The waiting room leaves directly, through a routing table of its own that has no route to anything else. There is also a <code>blackhole</code> route behind the tunnel: if the tunnel is down, the staff's traffic dies there and doesn't slip out through the normal line.</p>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Let a test provider answer every lookup with a false address. In my lab the waiting room got the lie, and the office got the truth.</li><li>Switch the tunnel off: the office has no web, and the waiting room still does.</li></ul>
+  </div>
+
+  <!-- 12 · Step 7 of 10 -->
+  <p class="section-num" id="step-7">12 · Step 7 of 10</p>
+  <h2 class="section-title">Noticing Hands on the Box</h2>
+  <p class="section-thesis"><em>You can't stop a visitor with a screwdriver. You can find out that there was one.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="7">▲ Show step 7 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Both boxes keep a log on their own storage, write a line in it at every restart, and can make a fingerprint of their configuration, which goes into the same log. Someone has to compare that number with the one on paper. A seal on the case and a photo of it do more than any command here.</p>
+  <div class="term-wrap"><span class="term-label">BLACK-GW</span><pre class="term">/system logging action add name=keep target=disk disk-file-name=events \
+    disk-lines-per-file=5000 disk-file-count=4
+/system logging
+add topics=critical action=keep
+add topics=system action=keep
+add topics=interface action=keep
+add topics=script action=keep
+/system script add name=seal policy=read,write,policy,test,sensitive,ftp source={
+  /export file=seal
+  :delay 3s
+  :local t [/file get seal.rsc contents]
+  /file remove seal.rsc
+<span class="cmt">  # RouterOS lists this section or leaves it out, depending on when it was last asked: not</span>
+<span class="cmt">  # a change</span>
+  :local k [:find $t "\n/system keymat-provider"]
+  :if ([:typeof $k] = "num") do={
+    :local e [:find $t "\n/" ($k + 1)]
+    :if ([:typeof $e] != "num") do={ :set e ([:len $t] - 1) }
+    :set t ([:pick $t 0 $k] . [:pick $t $e [:len $t]])
+  }
+  :global print [:convert [:pick $t [:find $t "\n"] [:len $t]] transform=md5 to=hex]
+  :log warning ("sealed: configuration fingerprint is " . $print)
+}
+/system scheduler
+add name=booted start-time=startup policy=read,write,policy,test \
+    on-event=":log error \"THIS BOX WAS RESTARTED: check the seal on the case\""</pre></div>
+  <div class="callout gotcha">
+    <span class="callout-label">What my lab caught</span>
+    <p>My first <code>seal</code> never ran at all. A script that writes an export to a file needs the <code>ftp</code> right, and without it RouterOS stops with <em>not enough permissions</em>. Run it once by hand and look for the fingerprint in the log.</p>
+  </div>
+  <div class="callout attacker">
+    <span class="callout-label">What this proves, and what it doesn't</span>
+    <p>A box that has been in the wrong hands can lie about itself, fingerprint included. So the rule is simple: a restart nobody can explain, or a broken seal, means the box is <strong>replaced</strong>. It is not examined and put back.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Pull the power for a second. The log says <code>THIS BOX WAS RESTARTED</code>.</li><li>Run <code>seal</code>, change something, run it again: the number is different.</li></ul>
+  </div>
+
+  <!-- 13 · Step 8 of 10 -->
+  <p class="section-num" id="step-8">13 · Step 8 of 10</p>
+  <h2 class="section-title">Radio, Law and Phones</h2>
+  <p class="section-thesis"><em>Three things that decide more than the routers do.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="8">▲ Show step 8 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <h3 class="sub">Ask before you need the dish</h3>  <p>A satellite terminal on the roof looks like the obvious escape from a hostile provider. It is also a radio transmitter. The <button type="button" class="xp" popovertarget="xp-vienna">Vienna Convention</button> allows an embassy to use codes and ciphers, and then says: "However, the mission may install and use a wireless transmitter only with the consent of the receiving State." So ask in quiet times. An application made during a crisis gets a slow answer.</p>
+  <h3 class="sub">Phones stay outside</h3>  <p>The best tunnel is worthless if a phone in the room hears the conversation. No phones, watches or headphones near RED: a locker at the door, and the same rule for the ambassador.</p>
+  <h3 class="sub">Cables and rooms</h3>  <p>RED equipment is in one locked room, on its own power, away from the outer wall, and every cable can be seen from end to end. Protection against signals that leak from screens and cables has a name, TEMPEST, and its own specialists. This post can't replace them.</p>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>There is a written answer from the host about the transmitter.</li><li>The locker is used on a day when nobody announced a check.</li></ul>
+  </div>
+
+  <!-- 14 · Step 9 of 10 -->
+  <p class="section-num" id="step-9">14 · Step 9 of 10</p>
+  <h2 class="section-title">Ten Minutes</h2>
+  <p class="section-thesis"><em>One command per box, keys first.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="9">▲ Show step 9 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>The script refuses to run unless it was armed with an exact sentence. Nobody types that by accident. Then it removes the keys, and after that it resets the box to factory state.</p>
+  <div class="term-wrap"><span class="term-label">RED-GW</span><pre class="term">/system script add name=wipe policy=read,write,policy,test,reboot,sensitive source={
+  :global armed
+  :if ($armed != "yes, wipe it") do={ :log error "wipe called but not armed"; :error \
+      "not armed" }
+  /ip ipsec identity remove [find]
+  /ip ipsec installed-sa flush
+  /certificate remove [find]
+  /system reset-configuration no-defaults=yes skip-backup=yes
+}</pre></div>
+  <div class="term-wrap"><span class="term-label">MIN-BLACK, at home</span><pre class="term">/system script add name=cut-embassy policy=read,write,policy,test source={
+  /interface wireguard peers remove [find interface=outer]
+  :log warning "embassy outer key refused from now on"
+}</pre></div>
+  <div class="term-wrap"><span class="term-label">What you type, on each box</span><pre class="term">:global armed "yes, wipe it"
+/system script run wipe</pre></div>
+  <p>The second half happens at home. One phone call, and the ministry runs <code>cut-embassy</code> on both of its boxes. From then on the stolen box is a stranger, no matter what is still on it. In the lab it was refused after <strong>6.8 seconds</strong>. BLACK-GW was factory-new 6.1 seconds after the button, and RED-GW 6.3. (Those are virtual routers. A real one takes a minute or more to restart, so measure yours.)</p>
+  <div class="callout gotcha">
+    <span class="callout-label">What my lab caught</span>
+    <p>Afterwards I searched the storage of the wiped BLACK-GW for its old private key. <strong>It was still there.</strong> RouterOS had forgotten it, and <button type="button" class="xp" popovertarget="xp-flash">the storage hadn't</button>.</p><p>My lab uses a virtual disk, and real flash chips behave differently in detail, but the principle is the same and you can't check it from the outside. So the order is: keys, reset, and then the storage goes into the shredder or gets the hammer. That is also why the call home matters more than the wipe.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Run it on a spare box, with a stopwatch.</li><li>Call the ministry for real, and measure how long it takes until somebody there types the command.</li></ul>
+  </div>
+
+  <!-- 15 · Step 10 of 10 -->
+  <p class="section-num" id="step-10">15 · Step 10 of 10</p>
+  <h2 class="section-title">The Rehearsal</h2>
+  <p class="section-thesis"><em>A plan nobody has practised is a document.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="10">▲ Show step 10 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Every three months, on a day nobody expects, somebody says "ten minutes". Spare boxes are used, the phone call is real, and the clock is real.</p>
+<table class="cheat">
+    <thead><tr><th>Minute</th><th>Who</th><th>What</th></tr></thead>
+    <tbody><tr><td>0</td><td>the person who decides</td><td>says the sentence. One person, with a deputy.</td></tr><tr><td>1</td><td>duty officer</td><td>calls the ministry: "cut the embassy"</td></tr><tr><td>1–3</td><td>two people</td><td>one box each: arm, wipe</td></tr><tr><td>3–8</td><td>the same two</td><td>storage out of the boxes and into the shredder. Papers go in the other one.</td></tr><tr><td>8–10</td><td>everybody</td><td>counted at the door</td></tr></tbody>
+  </table>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Write down the slowest step each time, and fix only that one.</li></ul>
+  </div>
+
+  <!-- 16 -->
+  <p class="section-num" id="sec-16">16</p>
+  <h2 class="section-title">Does It Hold?</h2>
+  <p class="section-thesis"><em>From factory-new routers, with the finished config. The provider's router was mine too, so I could read what it had recorded.</em></p>
+
+<table class="cheat">
+    <thead><tr><th>Test</th><th>Result</th></tr></thead>
+    <tbody><tr><td>24 pairs, allowed and forbidden</td><td>24 as intended</td></tr><tr><td>The known word on the street, at the ministry's street, between the boxes</td><td>0 times. On RED's own wire, where it should be: found</td></tr><tr><td>Anything on the street except the tunnel</td><td>nothing but ARP</td></tr><tr><td>Inner layer off · outer layer off</td><td>no traffic, both times; nothing readable, nothing leaves</td></tr><tr><td>Provider lies about a name</td><td>waiting room believes it, office doesn't</td></tr><tr><td>Idle against busy, with padding</td><td>one packet size, apart from the key changes; 90.1 against 90.1 packets per second; none missing</td></tr><tr><td>Wipe without the sentence</td><td>refused</td></tr><tr><td>Stolen box after the call</td><td>refused after 6.8 s</td></tr><tr><td>Old key after the wipe</td><td><strong>still on the storage</strong></td></tr></tbody>
+  </table>
+  <p>One detail about the numbers with padding: all readings are within 1% of the set rate, but with a better clock and a longer recording somebody might find a pattern in the timing of my program. A real IP-TFS device has better timing than a Python script on a laptop. I claim that <em>my</em> captures can't be told apart by size or by rate, and no more than that.</p>
+
+  <!-- 17 -->
+  <p class="section-num" id="sec-17">17</p>
+  <h2 class="section-title">What This Is Not</h2>
+  <p class="section-thesis"><em>The list a security officer would ask for first.</em></p>
+
+  <ul class="prereqs-list"><li><strong>Not approved for classified data.</strong> That is decided by a national authority, for exact products and versions.</li><li><strong>Not invisible.</strong> The provider knows that this building has a VPN, and which kind. Hiding that a tunnel exists is a different problem.</li><li><strong>Not protected against being cut off.</strong> The provider can pull the plug. Then there is silence, until the approved transmitter or a courier takes over.</li><li><strong>Not protected against a microphone in the wall</strong>, a bribed colleague or a photographed screen.</li><li><strong>Not two vendors</strong> in my lab, as said above.</li><li><strong>Not proof against future computers.</strong> Someone may record today and hope for a quantum computer. WireGuard has an optional pre-shared key that helps with this. If your secrets must last for decades, ask about post-quantum algorithms for both layers.</li></ul>
+
+  <!-- 18 -->
+  <p class="section-num" id="sec-18">18</p>
+  <h2 class="section-title">What You Can Use Tomorrow</h2>
+  <p class="section-thesis"><em>Without an ambassador.</em></p>
+
+  <ul class="prereqs-list"><li>Give your VPN router no default route outside the tunnel, and see what it still tries to say. The log is educational.</li><li>Add the <code>blackhole</code> route. A VPN that fails open is worse than none, because you believe in it.</li><li>Test with a known word and a capture. "It is encrypted" is a claim, and this is a check.</li><li>Practise "the laptop was stolen" once: who calls whom, and how long until the key is refused?</li><li>When you throw a router away, take the storage out first.</li></ul>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Takeaways</p>
+    <ol>
+      <li><strong>Two layers only help if they are different.</strong> Different box, different protocol, different key, and in real life a different vendor.</li>
+      <li><strong>Silence is a setting.</strong> Watch what your router says by itself, not only what it lets in.</li>
+      <li><strong>Encryption hides the words, not the rhythm.</strong> If the rhythm matters, pay for constant noise.</li>
+      <li><strong>Fail closed, and test it.</strong> Pull out each layer once and capture what leaves.</li>
+      <li><strong>Refuse the key at home.</strong> It takes seconds and works even when the wipe didn't.</li>
+    </ol>
+  </div>
+
+
+  <p style="font-size:.9rem;">This is part 17 of the <a href="build-index.html"><strong>Build series</strong></a>. Before: <a href="build-moon-base.html">the Moon base</a>. Next: <a href="build-casino.html">the casino</a>, where the thief has a staff card.</p>
+  <p style="font-size:.85rem;"><strong>Sources.</strong> <a href="https://legal.un.org/ilc/texts/instruments/english/conventions/9_1_1961.pdf">Vienna Convention on Diplomatic Relations</a>, articles 22, 24 and 27; <a href="https://www.rfc-editor.org/rfc/rfc9347">RFC 9347</a> on IP-TFS; <a href="https://docs.strongswan.org/docs/latest/features/iptfs.html">strongSwan on what Linux supports</a>; <a href="https://www.nsa.gov/Resources/Commercial-Solutions-for-Classified-Program/capability-packages">NSA capability packages</a>; <a href="https://www.wireguard.com/protocol/">the WireGuard protocol</a>.</p>
+
+  <div class="cta-card">
+    <h3>Working somewhere you don't trust the line?</h3>
+    <p>Branch offices abroad, law firms, newsrooms: I build tunnels that fail closed, and I show you the capture that proves it.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Book a Discovery Call →</a>
+  </div>
+
+</div>
+  <div class="xp-box" id="xp-ta" popover role="dialog" aria-labelledby="xp-ta-t"><p class="xp-t" id="xp-ta-t">Traffic analysis</p><button type="button" class="xp-x" popovertarget="xp-ta" popovertargetaction="hide" aria-label="Close">×</button><p>Learning from encrypted traffic without breaking it: when it flows, how much, how big the packets are, who talks to whom. A call, a file and an empty line look different even when each byte is unreadable.</p><p class="xp-h"><strong>Here:</strong> We send the same packets around the clock, so there is nothing to compare.</p></div>
+  <div class="xp-box" id="xp-ipsec" popover role="dialog" aria-labelledby="xp-ipsec-t"><p class="xp-t" id="xp-ipsec-t">IPsec and IKEv2</p><button type="button" class="xp-x" popovertarget="xp-ipsec" popovertargetaction="hide" aria-label="Close">×</button><p>IPsec encrypts IP packets. IKEv2 is the conversation before it, in which both ends prove who they are and agree on keys. It has existed for decades, and nearly every vendor has its own implementation.</p><p class="xp-h"><strong>Here:</strong> The two RED gateways prove themselves with certificates issued by the ministry.</p></div>
+  <div class="xp-box" id="xp-wg" popover role="dialog" aria-labelledby="xp-wg-t"><p class="xp-t" id="xp-wg-t">WireGuard</p><button type="button" class="xp-x" popovertarget="xp-wg" popovertargetaction="hide" aria-label="Close">×</button><p>A small, modern VPN that uses key pairs and doesn't answer anyone it doesn't know. The first bytes of its packets have a fixed form, so an observer can tell that it is WireGuard.</p><p class="xp-h"><strong>Here:</strong> The outer layer. BLACK-GW holds this key and no other.</p></div>
+  <div class="xp-box" id="xp-failclosed" popover role="dialog" aria-labelledby="xp-failclosed-t"><p class="xp-t" id="xp-failclosed-t">Fail closed</p><button type="button" class="xp-x" popovertarget="xp-failclosed" popovertargetaction="hide" aria-label="Close">×</button><p>When something breaks, everything stops. The opposite, fail open, keeps working without protection. Doors in a fire should fail open. Secrets should fail closed.</p><p class="xp-h"><strong>Here:</strong> If one layer is gone, the RED computers have no connection. That is the plan, not a fault.</p></div>
+  <div class="xp-box" id="xp-pfs" popover role="dialog" aria-labelledby="xp-pfs-t"><p class="xp-t" id="xp-pfs-t">Forward secrecy</p><button type="button" class="xp-x" popovertarget="xp-pfs" popovertargetaction="hide" aria-label="Close">×</button><p>Each session uses fresh keys that are thrown away afterwards. Somebody who records everything today and steals the long-term key next year still can't read the old recordings.</p><p class="xp-h"><strong>Here:</strong> Both layers have it. IPsec makes new keys every hour, WireGuard about every two minutes.</p></div>
+  <div class="xp-box" id="xp-mss" popover role="dialog" aria-labelledby="xp-mss-t"><p class="xp-t" id="xp-mss-t">MSS</p><button type="button" class="xp-x" popovertarget="xp-mss" popovertargetaction="hide" aria-label="Close">×</button><p>The largest piece of data a TCP sender puts in one packet. Each layer of encryption adds bytes, so the inside has to be smaller for the whole to fit.</p><p class="xp-h"><strong>Here:</strong> 1240 bytes leave room for both layers and the padding header.</p></div>
+  <div class="xp-box" id="xp-vienna" popover role="dialog" aria-labelledby="xp-vienna-t"><p class="xp-t" id="xp-vienna-t">The Vienna Convention</p><button type="button" class="xp-x" popovertarget="xp-vienna" popovertargetaction="hide" aria-label="Close">×</button><p>The 1961 treaty on how states treat each other's embassies. The host may not enter the building without consent, and the embassy's papers can't be touched wherever they are. It has an article on communication too.</p><p class="xp-h"><strong>Here:</strong> Article 27 allows coded messages. It also says that a radio transmitter needs the host's consent.</p></div>
+  <div class="xp-box" id="xp-flash" popover role="dialog" aria-labelledby="xp-flash-t"><p class="xp-t" id="xp-flash-t">Why deleting isn't enough</p><button type="button" class="xp-x" popovertarget="xp-flash" popovertargetaction="hide" aria-label="Close">×</button><p>Flash memory rarely overwrites. It writes the new version somewhere else and marks the old place as free. The old bytes stay there until the chip needs the space.</p><p class="xp-h"><strong>Here:</strong> After our wipe, the old key was still in the lab router's storage file.</p></div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← All writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+<script src="../js/build-explorer.js" defer></script>
+</body>
+</html>
