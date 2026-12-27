@@ -21,7 +21,8 @@ for f in sorted(glob.glob('writeups/build-*.html')):
         parts=[]
         cm='#' if vendor=='mikrotik' else '!'
         for dev,frags in (full or {'configs':{}})['configs'].items():
-            for f_ in frags: parts+=[f"{cm} ===== {full['devices'][dev]} · step {f_['step']} · {f_['title']} =====",f_[vendor]]
+            for f_ in frags:
+                if vendor in f_: parts+=[f"{cm} ===== {full['devices'][dev]} · step {f_['step']} · {f_['title']} =====",f_[vendor]]
         # every vt-pane for this vendor, in document order; label from the enclosing block
         for m in re.finditer(r'<span class="term-label">([^<]*)</span>.*?<pre class="term vt-pane" data-v="%s"[^>]*>(.*?)</pre>'%vendor,h,re.S) if not full else ():
             lab=html.unescape(m.group(1)); body=unesc(m.group(2)).strip('\n')
