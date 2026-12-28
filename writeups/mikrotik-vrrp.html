@@ -169,7 +169,7 @@
   <hr class="title-rule">
 
   <div class="thesis-card">
-    <p>First-hop redundancy solves a specific fragility: the default gateway is a single IP, so it's a single point of failure no matter how many routers you own. <strong>VRRP</strong> (the open standard Cisco also implements, alongside its proprietary HSRP) fixes it by having two or more routers share a <em>virtual IP</em> and virtual MAC. One is <strong>master</strong> and forwards; the others are <strong>backup</strong> and stay silent until the master stops sending VRRP advertisements, at which point the highest-priority backup takes over the virtual IP in about a second. Clients keep the same gateway address throughout and never re-ARP.</p>
+    <p>First-hop redundancy solves a specific fragility: the default gateway is a single IP, so it's a single point of failure no matter how many routers you own. <strong>VRRP</strong> (the open standard Cisco also implements, alongside its proprietary HSRP) fixes it by having two or more routers share a <em>virtual IP</em> and virtual MAC. One is <strong>master</strong> and forwards; the others are <strong>backup</strong> and stay silent until the master stops sending VRRP advertisements, at which point the highest-priority backup takes over the virtual IP: in about half a second if the master stops cleanly, in 3 to 4 seconds if it loses power. Clients keep the same gateway address throughout and never re-ARP.</p>
     <p>On RouterOS a VRRP instance is a virtual interface you attach the shared address to. The mechanics mirror <a href="cisco-hsrp.html">Cisco IOS: First-Hop Redundancy</a> — priority elects the master, preemption decides whether a recovered router takes back over, and the interesting engineering is making failover trigger on a dead <em>uplink</em>, not just a dead router.</p>
     <div class="prereqs-label">Prerequisites</div>
     <ul class="prereqs-list">
@@ -205,7 +205,7 @@
       <text class="httl" x="360" y="26">ONE VIRTUAL GATEWAY, TWO REAL ROUTERS</text>
       <rect class="hbox" x="120" y="52" width="150" height="52" rx="6" style="stroke:var(--rule);"/>
       <rect class="hbox" x="450" y="52" width="150" height="52" rx="6" style="stroke:var(--rule);"/>
-      <text class="hmono" x="195" y="90" style="fill:var(--body);">.2 · priority 110</text>
+      <text class="hmono" x="195" y="90" style="fill:var(--body);">.2 · priority 200</text>
       <text class="hmono" x="525" y="90" style="fill:var(--body);">.3 · priority 100</text>
       <line class="ghello" x1="270" y1="78" x2="450" y2="78" stroke="var(--gotcha)" stroke-width="1.4" stroke-dasharray="4,3"/>
       <text class="hcap" x="360" y="70" style="fill:var(--gotcha);">VRRP adverts (1s)</text>
@@ -284,7 +284,8 @@
 <span class="cmt"># Preemption is on by default: a returning higher-priority router
 # reclaims master. Turn it off to avoid a second blip on recovery:</span>
 <span class="pc">&gt;</span> <span class="out">/interface vrrp set vrrp-lan preemption-mode=no</span>
-<span class="cmt"># Test: disable vrrp on A and watch B flip to master within ~1s.</span></pre>
+<span class="cmt"># Test 1: disable vrrp on A. It says goodbye first, so B is master in ~0.5s.
+# Test 2: pull A's power. B has to miss its adverts first: 3-4s.</span></pre>
   </div>
 
   <p class="wb-only">Mastership is read with <code>/interface vrrp print</code> (the M flag); <em>preemption-mode</em> (on by default — a recovered higher-priority router reclaims master) is set with <code>/interface vrrp set</code>, not a default WinBox column. Turn it off to avoid a second brief blip when the preferred router comes back online.</p>
@@ -296,11 +297,16 @@
     <span class="term-label">Terminal — netwatch drops VRRP priority when the WAN gateway goes unreachable</span>
     <pre class="term"><span class="cmt"># Probe an off-net target through the WAN; on failure, lower our VRRP
 # priority below the backup so B takes over. Restore it on recovery.</span>
-<span class="pc">&gt;</span> <span class="out">/tool netwatch add host=1.1.1.1 interval=5s \
+<span class="pc">&gt;</span> <span class="out">/tool netwatch add host=1.1.1.1 type=icmp interval=5s startup-delay=0s \
     down-script="/interface vrrp set vrrp-lan priority=50" \
     up-script="/interface vrrp set vrrp-lan priority=200"</span>
 <span class="cmt"># Now a live-router/dead-WAN failure demotes the master and the LAN
 # follows the working uplink. Pairs with dual-WAN routing failover.</span></pre>
+  </div>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Gotcha — Three Things This Script Hides</span>
+    <p>Measured on two virtual routers with 7.24.4 and 7.25.3. <strong>Netwatch sleeps for five minutes after a boot</strong> unless you set <code>startup-delay=0s</code>: a router that starts with a dead WAN would hold the gateway all that time. <strong>Changing the priority restarts VRRP on that router.</strong> With B alive nobody notices: B is master after about 0.5 s, and A takes the role back about 8 s after you raise its priority again. With B down, the LAN has no gateway for about 9 s, for nothing. And <strong><code>type=simple</code>, the default, gives up after one lost ping</strong>; <code>type=icmp</code> sends several each time, so one lost packet doesn't move the gateway.</p>
   </div>
 
   <figure class="ui-shot">
@@ -355,8 +361,8 @@
 
   <p class="section-num">06</p>
   <h2 class="section-title">Stateful Failover — Keep the Downloads and Calls Alive</h2>
-  <p class="section-thesis"><em>Plain VRRP moves the gateway address in a second, but every live connection still breaks: the connection-tracking table lives only on the old master. RouterOS 7.x can stream it to the backup so flows survive the switch.</em></p>
-  <p>The failover we built is invisible to <em>new</em> connections and brutal to existing ones. VRRP hands the VIP and virtual MAC to the backup in ~1s, but the backup has an empty conntrack table — no NAT mappings, no established-state entries. The instant it takes over, a long download, an SSH session or a SIP call arrives at a router with no state for it and is dropped; the client has to re-establish. For web browsing that's a blink; for VoIP or a multi-gigabyte transfer it's the audible "the call dropped when the router failed."</p>
+  <p class="section-thesis"><em>Plain VRRP moves the gateway address in seconds, but every live connection still breaks: the connection-tracking table lives only on the old master. RouterOS 7.x can stream it to the backup so flows survive the switch.</em></p>
+  <p>The failover we built is invisible to <em>new</em> connections and brutal to existing ones. VRRP hands the VIP and virtual MAC to the backup within seconds, but the backup has an empty conntrack table — no NAT mappings, no established-state entries. The instant it takes over, a long download, an SSH session or a SIP call arrives at a router with no state for it and is dropped; the client has to re-establish. For web browsing that's a blink; for VoIP or a multi-gigabyte transfer it's the audible "the call dropped when the router failed."</p>
   <div class="term-wrap">
     <span class="term-label">Mirror the connection-tracking table to the backup</span>
     <pre class="term"><span class="pc">&gt;</span> <span class="out">/interface vrrp set vrrp-lan sync-connection-tracking=yes</span>
@@ -370,7 +376,7 @@
   <p class="wb-only">On the VRRP instance's <strong>General</strong> tab, tick <strong>Sync Connection Tracking</strong>; <em>Connection Tracking Mode</em> shows <code>passive-active</code>. Set it on both routers. There is no default column for it — it lives in the instance's edit dialog, which a single lab box can show but can't demonstrate syncing (that needs the live peer).</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Gotcha — Sync Isn't Free, and It's Meaningless Without Matching Rules</span>
-    <p>Conntrack sync adds inter-router traffic proportional to your connection churn, and a synced entry only means something on the backup if that router runs the <em>same</em> NAT and firewall rules — a mirrored state entry pointing at a NAT rule the backup doesn't have is dead on arrival. It also needs a reliable path between the two routers to carry the sync. Turn it on where stateful continuity actually earns its cost — a VoIP site, a long-transfer workload — and lean on the lockstep-config discipline below, because sync makes config drift fail <em>silently</em> instead of loudly.</p>
+    <p>Conntrack sync adds inter-router traffic proportional to your connection churn, and a synced entry only means something on the backup if that router runs the <em>same</em> NAT and firewall rules — a mirrored state entry pointing at a NAT rule the backup doesn't have is dead on arrival. It also needs a reliable path between the two routers to carry the sync: they talk over <strong>UDP port 8275</strong>, so accept it between their real addresses in the <code>input</code> chain. And connection tracking has to be on. In its default <code>auto</code> mode it stays off until a firewall rule needs it, and <code>/interface vrrp print</code> then warns that connection tracking is inactive. The log says <code>Initial CTSYNC complete</code> when the sync works. Turn it on where stateful continuity actually earns its cost — a VoIP site, a long-transfer workload — and lean on the lockstep-config discipline below, because sync makes config drift fail <em>silently</em> instead of loudly.</p>
   </div>
 
   <div class="takeaways">
@@ -378,7 +384,7 @@
     <ol>
       <li><strong>The default gateway is a single point of failure</strong> until two routers share it. VRRP gives the LAN one virtual IP/MAC that survives a router dying.</li>
       <li><strong>Same VRID, same VIP, different priority</strong> — highest priority is master. Put the shared address only on the VRRP interface.</li>
-      <li><strong>Failover is sub-second and invisible to clients</strong> — they keep the same gateway and never re-ARP.</li>
+      <li><strong>Failover takes 0.5 s after a clean stop and 3 to 4 s after a power cut</strong>. Clients keep the same gateway and never re-ARP.</li>
       <li><strong>Preemption is a choice:</strong> reclaim mastership for predictability, or leave it for one fewer blip on recovery.</li>
       <li><strong>Plain VRRP ignores a dead uplink.</strong> Use netwatch to drop priority when the WAN fails so a live-router/dead-WAN box demotes itself.</li>
       <li><strong>Keep both routers' configs identical.</strong> A backup that can't route what the master did is a false sense of security.</li>

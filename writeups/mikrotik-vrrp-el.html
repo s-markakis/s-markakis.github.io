@@ -171,7 +171,7 @@
   <hr class="title-rule">
 
   <div class="thesis-card">
-    <p>Το first-hop redundancy λύνει μια συγκεκριμένη ευθραυστότητα: το default gateway είναι ένα μόνο IP, άρα είναι single point of failure ανεξάρτητα από πόσους routers έχεις. Το <strong>VRRP</strong> (το ανοιχτό στάνταρ που υλοποιεί και η Cisco, δίπλα στο ιδιόκτητο HSRP της) το διορθώνει με δύο ή περισσότερους routers να μοιράζονται ένα <em>εικονικό IP</em> και εικονικό MAC. Ο ένας είναι <strong>master</strong> και κάνει forward· οι άλλοι είναι <strong>backup</strong> και μένουν σιωπηλοί μέχρι ο master να σταματήσει να στέλνει διαφημίσεις VRRP, οπότε ο backup με την υψηλότερη priority αναλαμβάνει το εικονικό IP σε περίπου ένα δευτερόλεπτο. Οι clients κρατάνε την ίδια διεύθυνση gateway σε όλη τη διάρκεια και ποτέ δεν ξανακάνουν ARP.</p>
+    <p>Το first-hop redundancy λύνει μια συγκεκριμένη ευθραυστότητα: το default gateway είναι ένα μόνο IP, άρα είναι single point of failure ανεξάρτητα από πόσους routers έχεις. Το <strong>VRRP</strong> (το ανοιχτό στάνταρ που υλοποιεί και η Cisco, δίπλα στο ιδιόκτητο HSRP της) το διορθώνει με δύο ή περισσότερους routers να μοιράζονται ένα <em>εικονικό IP</em> και εικονικό MAC. Ο ένας είναι <strong>master</strong> και κάνει forward· οι άλλοι είναι <strong>backup</strong> και μένουν σιωπηλοί μέχρι ο master να σταματήσει να στέλνει διαφημίσεις VRRP, οπότε ο backup με την υψηλότερη priority αναλαμβάνει το εικονικό IP: σε περίπου μισό δευτερόλεπτο αν ο master σταματήσει κανονικά, σε 3 με 4 δευτερόλεπτα αν του κοπεί το ρεύμα. Οι clients κρατάνε την ίδια διεύθυνση gateway σε όλη τη διάρκεια και ποτέ δεν ξανακάνουν ARP.</p>
     <p>Στο RouterOS ένα instance VRRP είναι ένα εικονικό interface στο οποίο προσαρτάς την κοινή διεύθυνση. Οι μηχανισμοί καθρεφτίζουν το <a href="cisco-hsrp-el.html">Cisco IOS: First-Hop Redundancy</a> — η priority εκλέγει τον master, το preemption αποφασίζει αν ένας ανακτημένος router ξαναπαίρνει τον έλεγχο, και το ενδιαφέρον engineering είναι να κάνεις το failover να πυροδοτείται σε νεκρό <em>uplink</em>, όχι μόνο σε νεκρό router.</p>
     <div class="prereqs-label">Προαπαιτουμενα</div>
     <ul class="prereqs-list">
@@ -233,7 +233,8 @@
 <span class="cmt"># Το preemption είναι on by default: ένας router με υψηλότερη priority που επιστρέφει
 # ξαναπαίρνει τον ρόλο master. Απενεργοποίησέ το για να αποφύγεις ένα δεύτερο τίναγμα στην ανάκτηση:</span>
 <span class="pc">&gt;</span> <span class="out">/interface vrrp set vrrp-lan preemption-mode=no</span>
-<span class="cmt"># Τεστ: απενεργοποίησε vrrp στο A και δες το B να γίνεται master μέσα σε ~1s.</span></pre>
+<span class="cmt"># Τεστ 1: απενεργοποίησε το vrrp στο A. Ειδοποιεί πριν φύγει, οπότε το B γίνεται master σε ~0,5s.
+# Τεστ 2: κόψε το ρεύμα στο A. Το B πρέπει πρώτα να χάσει τις διαφημίσεις του: 3-4s.</span></pre>
   </div>
 
   <p class="wb-only">Το mastership διαβάζεται με <code>/interface vrrp print</code> (η σημαία M)· το <em>preemption-mode</em> (ανοιχτό by default — ένας router υψηλότερης προτεραιότητας που επανήλθε ξαναπαίρνει το master) ορίζεται με <code>/interface vrrp set</code>, όχι default στήλη WinBox. Κλείσ' το για να αποφύγεις ένα δεύτερο σύντομο blip όταν ο προτιμώμενος router επανέλθει.</p>
@@ -245,11 +246,16 @@
     <span class="term-label">Terminal — το netwatch ριχνει την priority VRRP οταν το gateway WAN γινεται απροσιτο</span>
     <pre class="term"><span class="cmt"># Κάνε probe έναν off-net στόχο μέσω του WAN· σε αστοχία, κατέβασε τη δική μας priority VRRP
 # κάτω από τον backup ώστε το B να αναλάβει. Επανάφερέ την στην ανάκτηση.</span>
-<span class="pc">&gt;</span> <span class="out">/tool netwatch add host=1.1.1.1 interval=5s \
+<span class="pc">&gt;</span> <span class="out">/tool netwatch add host=1.1.1.1 type=icmp interval=5s startup-delay=0s \
     down-script="/interface vrrp set vrrp-lan priority=50" \
     up-script="/interface vrrp set vrrp-lan priority=200"</span>
 <span class="cmt"># Τώρα μια αστοχία ζωντανός-router/νεκρό-WAN υποβιβάζει τον master και το LAN
 # ακολουθεί το uplink που δουλεύει. Ταιριάζει με failover routing dual-WAN.</span></pre>
+  </div>
+
+  <div class="callout gotcha">
+    <span class="callout-label">⚠ Παγιδα — Τρια Πραγματα που Κρυβει Αυτο το Script</span>
+    <p>Μετρημένα σε δύο εικονικούς routers με 7.24.4 και 7.25.3. <strong>Το netwatch περιμένει πέντε λεπτά μετά από κάθε εκκίνηση</strong>, εκτός αν βάλεις <code>startup-delay=0s</code>: ένας router που ξεκινά με νεκρό WAN θα κρατούσε το gateway όλη αυτή την ώρα. <strong>Η αλλαγή της priority ξεκινά το VRRP από την αρχή σε εκείνον τον router.</strong> Αν ο B λειτουργεί, δεν το καταλαβαίνει κανείς: ο B γίνεται master σε περίπου 0,5 s, και ο A ξαναπαίρνει τον ρόλο περίπου 8 s αφού ανεβάσεις πάλι την priority του. Αν ο B είναι κλειστός, το LAN μένει χωρίς gateway για περίπου 9 s, χωρίς λόγο. Και <strong>το <code>type=simple</code>, που είναι το προεπιλεγμένο, τα παρατά με ένα χαμένο ping</strong>· το <code>type=icmp</code> στέλνει πολλά κάθε φορά, οπότε ένα χαμένο πακέτο δεν μετακινεί το gateway.</p>
   </div>
 
   <figure class="ui-shot">
@@ -304,8 +310,8 @@
 
   <p class="section-num">06</p>
   <h2 class="section-title">Stateful Failover — Κρατα Ζωντανα τα Downloads και τις Κλησεις</h2>
-  <p class="section-thesis"><em>Το απλό VRRP μετακινεί τη διεύθυνση gateway σε ένα δευτερόλεπτο, αλλά κάθε ζωντανή σύνδεση σπάει: ο πίνακας connection-tracking ζει μόνο στον παλιό master. Το RouterOS 7.x μπορεί να τον στείλει στον backup ώστε τα flows να επιβιώσουν της αλλαγής.</em></p>
-  <p>Το failover που χτίσαμε είναι αόρατο στις <em>νέες</em> συνδέσεις και βάναυσο στις υπάρχουσες. Το VRRP παραδίδει το VIP και το virtual MAC στον backup σε ~1s, αλλά ο backup έχει άδειο πίνακα conntrack — κανένα NAT mapping, καμία established-state εγγραφή. Τη στιγμή που αναλαμβάνει, ένα μεγάλο download, ένα session SSH ή μια κλήση SIP φτάνει σε έναν router χωρίς state γι' αυτό και πέφτει· ο client πρέπει να ξαναστήσει. Για web browsing είναι ένα ανοιγόκλεισμα· για VoIP ή μεταφορά πολλών gigabyte είναι το ακουστό "η κλήση έπεσε όταν απέτυχε ο router".</p>
+  <p class="section-thesis"><em>Το απλό VRRP μετακινεί τη διεύθυνση gateway σε λίγα δευτερόλεπτα, αλλά κάθε ζωντανή σύνδεση σπάει: ο πίνακας connection-tracking ζει μόνο στον παλιό master. Το RouterOS 7.x μπορεί να τον στείλει στον backup ώστε τα flows να επιβιώσουν της αλλαγής.</em></p>
+  <p>Το failover που χτίσαμε είναι αόρατο στις <em>νέες</em> συνδέσεις και βάναυσο στις υπάρχουσες. Το VRRP παραδίδει το VIP και το virtual MAC στον backup σε λίγα δευτερόλεπτα, αλλά ο backup έχει άδειο πίνακα conntrack — κανένα NAT mapping, καμία established-state εγγραφή. Τη στιγμή που αναλαμβάνει, ένα μεγάλο download, ένα session SSH ή μια κλήση SIP φτάνει σε έναν router χωρίς state γι' αυτό και πέφτει· ο client πρέπει να ξαναστήσει. Για web browsing είναι ένα ανοιγόκλεισμα· για VoIP ή μεταφορά πολλών gigabyte είναι το ακουστό "η κλήση έπεσε όταν απέτυχε ο router".</p>
   <div class="term-wrap">
     <span class="term-label">Καθρεφτισε τον πινακα connection-tracking στον backup</span>
     <pre class="term"><span class="pc">&gt;</span> <span class="out">/interface vrrp set vrrp-lan sync-connection-tracking=yes</span>
@@ -319,7 +325,7 @@
   <p class="wb-only">Στην καρτέλα <strong>General</strong> του instance VRRP, τσέκαρε το <strong>Sync Connection Tracking</strong>· το <em>Connection Tracking Mode</em> δείχνει <code>passive-active</code>. Βάλ' το και στους δύο routers. Δεν υπάρχει default στήλη γι' αυτό — ζει στο dialog επεξεργασίας του instance, που ένα lab box μπορεί να δείξει αλλά όχι να αποδείξει το sync (χρειάζεται τον ζωντανό peer).</p>
   <div class="callout gotcha">
     <span class="callout-label">⚠ Παγιδα — Το Sync Δεν Ειναι Δωρεαν, και Ειναι Ανουσιο Χωρις Ιδια Rules</span>
-    <p>Το conntrack sync προσθέτει κίνηση μεταξύ routers ανάλογη με το churn των συνδέσεών σου, και μια συγχρονισμένη εγγραφή σημαίνει κάτι στον backup μόνο αν αυτός ο router τρέχει τα <em>ίδια</em> NAT και firewall rules — μια καθρεφτισμένη εγγραφή state που δείχνει σε ένα NAT rule που ο backup δεν έχει είναι νεκρή με την άφιξη. Χρειάζεται επίσης μια αξιόπιστη διαδρομή μεταξύ των δύο routers για να κουβαλήσει το sync. Άναψέ το εκεί που η stateful συνέχεια όντως αξίζει το κόστος της — ένα site VoIP, ένα workload μεγάλων μεταφορών — και στηρίξου στην πειθαρχία lockstep-config παρακάτω, γιατί το sync κάνει το config drift να αποτυγχάνει <em>σιωπηλά</em> αντί για θορυβωδώς.</p>
+    <p>Το conntrack sync προσθέτει κίνηση μεταξύ routers ανάλογη με το churn των συνδέσεών σου, και μια συγχρονισμένη εγγραφή σημαίνει κάτι στον backup μόνο αν αυτός ο router τρέχει τα <em>ίδια</em> NAT και firewall rules — μια καθρεφτισμένη εγγραφή state που δείχνει σε ένα NAT rule που ο backup δεν έχει είναι νεκρή με την άφιξη. Χρειάζεται επίσης μια αξιόπιστη διαδρομή μεταξύ των δύο routers για να κουβαλήσει το sync: μιλάνε στη <strong>θύρα UDP 8275</strong>, οπότε επίτρεψέ την ανάμεσα στις πραγματικές τους διευθύνσεις στο chain <code>input</code>. Και το connection tracking πρέπει να είναι ενεργό. Στην προεπιλεγμένη λειτουργία <code>auto</code> μένει κλειστό μέχρι να το χρειαστεί κάποιος κανόνας firewall, και τότε το <code>/interface vrrp print</code> προειδοποιεί ότι είναι ανενεργό. Όταν το sync δουλεύει, το log γράφει <code>Initial CTSYNC complete</code>. Άναψέ το εκεί που η stateful συνέχεια όντως αξίζει το κόστος της — ένα site VoIP, ένα workload μεγάλων μεταφορών — και στηρίξου στην πειθαρχία lockstep-config παρακάτω, γιατί το sync κάνει το config drift να αποτυγχάνει <em>σιωπηλά</em> αντί για θορυβωδώς.</p>
   </div>
 
   <div class="takeaways">
@@ -327,7 +333,7 @@
     <ol>
       <li><strong>Το default gateway ειναι single point of failure</strong> μέχρι δύο routers να το μοιραστούν. Το VRRP δίνει στο LAN ένα εικονικό IP/MAC που επιβιώνει τον θάνατο ενός router.</li>
       <li><strong>Ίδιο VRID, ίδιο VIP, διαφορετική priority</strong> — η υψηλότερη priority είναι master. Βάλε την κοινή διεύθυνση μόνο στο interface VRRP.</li>
-      <li><strong>Το failover είναι κάτω από ένα δευτερόλεπτο και αόρατο στους clients</strong> — κρατάνε το ίδιο gateway και ποτέ δεν ξανακάνουν ARP.</li>
+      <li><strong>Το failover θέλει 0,5 s μετά από κανονικό σταμάτημα και 3 με 4 s μετά από διακοπή ρεύματος</strong>. Οι clients κρατάνε το ίδιο gateway και ποτέ δεν ξανακάνουν ARP.</li>
       <li><strong>Το preemption είναι επιλογή:</strong> ξαναπάρε τον ρόλο master για προβλεψιμότητα, ή άφησέ το για ένα λιγότερο τίναγμα στην ανάκτηση.</li>
       <li><strong>Το απλό VRRP αγνοεί νεκρό uplink.</strong> Χρησιμοποίησε netwatch για να ρίξεις την priority όταν αποτυγχάνει το WAN ώστε ένα box ζωντανός-router/νεκρό-WAN να υποβιβάζεται μόνο του.</li>
       <li><strong>Κράτα τα configs και των δύο routers πανομοιότυπα.</strong> Ένας backup που δεν μπορεί να κάνει route ό,τι έκανε ο master είναι ψεύτικη αίσθηση ασφάλειας.</li>
