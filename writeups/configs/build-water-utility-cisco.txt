@@ -1,0 +1,2583 @@
+! Build: The Water Utility Network — full Cisco IOS config
+! s-markakis.github.io/writeups/build-water-utility.html  ·  illustrative / lab reference, review before use
+! secrets shown as ******** — replace them.
+
+! ===== OT-CORE1 · step 1 · Two Cores and No Way Out =====
+hostname OT-CORE1
+! routes between the VLANs below and nowhere else: there is no default route
+ip routing
+vtp mode off
+spanning-tree mode rapid-pvst
+spanning-tree vlan 1-4094 priority 4096
+vlan 11
+ name CELL-INTAKE
+vlan 12
+ name CELL-RO
+vlan 13
+ name CELL-POST
+vlan 14
+ name CELL-POWER
+vlan 20
+ name SCADA
+vlan 30
+ name OT-SITE
+vlan 90
+ name OT-MGMT
+vlan 999
+ name DEAD
+interface Vlan1
+ shutdown
+interface range TenGigabitEthernet1/1/7 - 8
+ description core to core, two fibres on two routes
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,20,30,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ channel-group 1 mode active
+interface Port-channel1
+ description OT-CORE2 Port-channel1
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,20,30,90,999
+ switchport mode trunk
+ switchport nonegotiate
+interface Vlan11
+ description CELL-INTAKE
+ ip address 10.1.1.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 11 ip 10.1.1.1
+ standby 11 priority 120
+ standby 11 authentication md5 key-string ********
+ ! no preempt: a core that comes back waits, so a repair is not a second outage
+ no shutdown
+interface Vlan12
+ description CELL-RO
+ ip address 10.1.2.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 12 ip 10.1.2.1
+ standby 12 priority 120
+ standby 12 authentication md5 key-string ********
+ no shutdown
+interface Vlan13
+ description CELL-POST
+ ip address 10.1.3.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 13 ip 10.1.3.1
+ standby 13 priority 120
+ standby 13 authentication md5 key-string ********
+ no shutdown
+interface Vlan14
+ description CELL-POWER
+ ip address 10.1.4.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 14 ip 10.1.4.1
+ standby 14 priority 120
+ standby 14 authentication md5 key-string ********
+ no shutdown
+interface Vlan20
+ description SCADA
+ ip address 10.2.0.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 20 ip 10.2.0.1
+ standby 20 priority 120
+ standby 20 authentication md5 key-string ********
+ no shutdown
+interface Vlan30
+ description OT-SITE
+ ip address 10.3.0.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 30 ip 10.3.0.1
+ standby 30 priority 120
+ standby 30 authentication md5 key-string ********
+ no shutdown
+interface Vlan90
+ description OT-MGMT
+ ip address 10.9.0.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 90 ip 10.9.0.1
+ standby 90 priority 120
+ standby 90 authentication md5 key-string ********
+ no shutdown
+! ===== OT-CORE1 · step 2 · The Ring =====
+! REP sends its topology changes here instead of in VLAN 1
+rep admin vlan 90
+interface TenGigabitEthernet1/1/1
+ description IE-INTAKE GigabitEthernet1/1
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10 edge primary
+ ! resting state: open the ring between membranes and dosing, so half hangs off each core
+ rep block port preferred vlan all
+ ! no "rep preempt delay": after a repair, somebody moves the break back by hand
+ no shutdown
+! ===== OT-CORE1 · step 3 · Ports: One Cell Each =====
+! a tripped port in a pump cabinet comes back by itself after five minutes
+errdisable recovery cause bpduguard
+errdisable recovery interval 300
+interface GigabitEthernet1/0/1
+ description SCADA-A
+ switchport mode access
+ switchport access vlan 20
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/2
+ description operator screen 1
+ switchport mode access
+ switchport access vlan 20
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/9
+ description OT-DC1
+ switchport mode access
+ switchport access vlan 30
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/10
+ description engineering station
+ switchport mode access
+ switchport access vlan 30
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/11
+ description historian
+ switchport mode access
+ switchport access vlan 30
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/12
+ description log server
+ switchport mode access
+ switchport access vlan 30
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/0/3 - 8
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+interface range GigabitEthernet1/0/13 - 24
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+! ===== OT-CORE1 · step 4 · Fences Between Levels =====
+ip access-list extended CELL-INTAKE-IN
+ ! without this line each core stops hearing the other, and both go active
+ permit udp 10.1.1.2 0.0.0.1 host 224.0.0.102 eq 1985
+ ! a PLC answers; it never opens a connection
+ permit tcp 10.1.1.0 0.0.0.255 eq 502 10.2.0.10 0.0.0.1 established
+ permit tcp 10.1.1.0 0.0.0.255 eq 102 host 10.3.0.20 established
+ permit icmp 10.1.1.0 0.0.0.255 host 10.3.0.20 echo-reply
+ permit udp 10.1.1.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ deny ip any any log
+interface Vlan11
+ ip access-group CELL-INTAKE-IN in
+ip access-list extended CELL-RO-IN
+ permit udp 10.1.2.2 0.0.0.1 host 224.0.0.102 eq 1985
+ permit tcp 10.1.2.0 0.0.0.255 eq 502 10.2.0.10 0.0.0.1 established
+ permit tcp 10.1.2.0 0.0.0.255 eq 102 host 10.3.0.20 established
+ permit icmp 10.1.2.0 0.0.0.255 host 10.3.0.20 echo-reply
+ permit udp 10.1.2.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ deny ip any any log
+interface Vlan12
+ ip access-group CELL-RO-IN in
+ip access-list extended CELL-POST-IN
+ permit udp 10.1.3.2 0.0.0.1 host 224.0.0.102 eq 1985
+ permit tcp 10.1.3.0 0.0.0.255 eq 502 10.2.0.10 0.0.0.1 established
+ permit tcp 10.1.3.0 0.0.0.255 eq 102 host 10.3.0.20 established
+ permit icmp 10.1.3.0 0.0.0.255 host 10.3.0.20 echo-reply
+ permit udp 10.1.3.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ deny ip any any log
+interface Vlan13
+ ip access-group CELL-POST-IN in
+ip access-list extended CELL-POWER-IN
+ permit udp 10.1.4.2 0.0.0.1 host 224.0.0.102 eq 1985
+ permit tcp 10.1.4.0 0.0.0.255 eq 502 10.2.0.10 0.0.0.1 established
+ permit tcp 10.1.4.0 0.0.0.255 eq 102 host 10.3.0.20 established
+ permit icmp 10.1.4.0 0.0.0.255 host 10.3.0.20 echo-reply
+ permit udp 10.1.4.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ deny ip any any log
+interface Vlan14
+ ip access-group CELL-POWER-IN in
+ip access-list extended SCADA-IN
+ permit udp 10.2.0.2 0.0.0.1 host 224.0.0.102 eq 1985
+ ! only the two servers speak Modbus: the operator screens go through them
+ permit tcp 10.2.0.10 0.0.0.1 10.1.0.0 0.0.7.255 eq 502
+ ! .2 at any reservoir is its RTU; leads nowhere until step 9
+ permit tcp 10.2.0.10 0.0.0.1 10.6.0.2 0.0.255.0 eq 502
+ ! Windows domain traffic uses too many ports to list, so limit it by server
+ permit ip 10.2.0.0 0.0.0.255 10.3.0.10 0.0.0.1
+ permit tcp 10.2.0.10 0.0.0.1 eq 4840 host 10.3.0.30 established
+ permit tcp 10.2.0.10 0.0.0.1 eq 3389 host 10.3.0.20 established
+ permit tcp 10.2.0.0 0.0.0.255 host 10.3.0.50 eq 6514
+ deny ip any any log
+interface Vlan20
+ ip access-group SCADA-IN in
+ip access-list extended OT-SITE-IN
+ permit udp 10.3.0.2 0.0.0.1 host 224.0.0.102 eq 1985
+ ! engineering: program a PLC, ping it, log in to SCADA and to the switches
+ permit tcp host 10.3.0.20 10.1.0.0 0.0.7.255 eq 102
+ permit icmp host 10.3.0.20 10.1.0.0 0.0.7.255 echo
+ permit tcp host 10.3.0.20 10.2.0.10 0.0.0.1 eq 3389
+ permit tcp host 10.3.0.20 10.9.0.0 0.0.0.255 eq 22
+ ! the firewall of step 6: log in to it, give it time and logins
+ permit tcp host 10.3.0.20 host 10.255.1.6 eq 22
+ permit udp 10.3.0.10 0.0.0.1 eq ntp host 10.255.1.6
+ permit udp 10.3.0.10 0.0.0.1 range 1812 1813 host 10.255.1.6
+ ! domain controllers answer; time goes to cells, sites and switches
+ permit tcp 10.3.0.10 0.0.0.1 10.2.0.0 0.0.0.255 established
+ permit udp 10.3.0.10 0.0.0.1 eq domain 10.2.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 eq ntp 10.2.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 eq 88 10.2.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 eq 389 10.2.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 eq ntp 10.1.0.0 0.0.7.255
+ permit udp 10.3.0.10 0.0.0.1 eq ntp 10.6.0.0 0.0.255.255
+ permit udp 10.3.0.10 0.0.0.1 eq ntp 10.9.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 range 1812 1813 10.9.0.0 0.0.0.255
+ permit tcp host 10.3.0.30 10.2.0.10 0.0.0.1 eq 4840
+ permit tcp host 10.3.0.50 eq 6514 10.2.0.0 0.0.0.255 established
+ ! up to the DMZ, always started from here; leads nowhere until step 7
+ permit tcp host 10.3.0.30 host 10.35.1.10 eq 1433
+ permit tcp 10.3.0.0 0.0.0.255 host 10.35.2.10 eq 443
+ permit tcp host 10.3.0.50 host 10.35.4.10 eq 6514
+ ! the jump host may be answered, once step 10 lets it ask
+ permit tcp host 10.3.0.20 eq 3389 host 10.35.3.10 established
+ deny ip any any log
+interface Vlan30
+ ip access-group OT-SITE-IN in
+ip access-list extended OT-MGMT-IN
+ permit udp 10.9.0.2 0.0.0.1 host 224.0.0.102 eq 1985
+ permit tcp 10.9.0.0 0.0.0.255 eq 22 host 10.3.0.20 established
+ permit udp 10.9.0.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ permit udp 10.9.0.0 0.0.0.255 10.3.0.10 0.0.0.1 range 1812 1813
+ permit udp 10.9.0.0 0.0.0.255 host 10.3.0.50 eq syslog
+ deny ip any any log
+interface Vlan90
+ ip access-group OT-MGMT-IN in
+! ===== OT-CORE1 · step 5 · Services the Plant Owns =====
+! both domain controllers have their own GPS receiver; no clock here comes from the internet
+! no time zone either: plant logs are in UTC, so October has no hour that happens twice
+ntp server 10.3.0.10
+ntp server 10.3.0.11
+ntp source Vlan90
+no ip domain lookup
+! ===== OT-CORE1 · step 6 · The Inner Firewall =====
+vlan 60
+ name TRANSIT-FW
+interface Port-channel1
+ switchport trunk allowed vlan add 60
+interface GigabitEthernet1/0/13
+ description FW-OT GigabitEthernet0/0/0
+ switchport mode access
+ switchport access vlan 60
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface Vlan60
+ description TRANSIT-FW
+ ip address 10.255.1.2 255.255.255.248
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 60 ip 10.255.1.1
+ standby 60 priority 120
+ standby 60 authentication md5 key-string ********
+ no shutdown
+ip access-list extended TRANSIT-FW-IN
+ permit udp 10.255.1.2 0.0.0.1 host 224.0.0.102 eq 1985
+ ! answers to what the plant asked for, and nothing the plant did not ask for
+ permit tcp host 10.35.1.10 eq 1433 host 10.3.0.30 established
+ permit tcp host 10.35.2.10 eq 443 10.3.0.0 0.0.0.255 established
+ permit tcp host 10.35.4.10 eq 6514 host 10.3.0.50 established
+ ! the firewall itself: time, logins, its own log
+ permit tcp host 10.255.1.6 eq 22 host 10.3.0.20 established
+ permit udp host 10.255.1.6 10.3.0.10 0.0.0.1 eq ntp
+ permit udp host 10.255.1.6 10.3.0.10 0.0.0.1 range 1812 1813
+ permit udp host 10.255.1.6 host 10.3.0.50 eq syslog
+ deny ip any any log
+interface Vlan60
+ ip access-group TRANSIT-FW-IN in
+! the DMZ and nothing further: the cores have never heard of the office
+ip route 10.35.0.0 255.255.0.0 10.255.1.6
+! ===== OT-CORE1 · step 9 · Reservoirs over LTE =====
+! numbered, so that they land above the final deny
+ip access-list extended OT-SITE-IN
+ 11 permit tcp host 10.3.0.20 10.6.0.1 0.0.255.0 eq 22
+ 12 permit udp 10.3.0.10 0.0.0.1 range 1812 1813 10.6.0.1 0.0.255.0
+ 13 permit tcp host 10.3.0.20 host 10.255.2.14 eq 22
+ 14 permit udp 10.3.0.10 0.0.0.1 eq ntp host 10.255.2.14
+ 15 permit udp 10.3.0.10 0.0.0.1 range 1812 1813 host 10.255.2.14
+ ! the list of revoked certificates
+ 16 permit tcp 10.3.0.10 0.0.0.1 eq www host 10.255.2.14 established
+ip access-list extended TRANSIT-FW-IN
+ 11 permit tcp 10.6.0.2 0.0.255.0 eq 502 10.2.0.10 0.0.0.1 established
+ 12 permit tcp 10.6.0.1 0.0.255.0 eq 22 host 10.3.0.20 established
+ 13 permit udp 10.6.0.0 0.0.255.255 10.3.0.10 0.0.0.1 eq ntp
+ 14 permit udp 10.6.0.1 0.0.255.0 10.3.0.10 0.0.0.1 range 1812 1813
+ 15 permit udp 10.6.0.1 0.0.255.0 host 10.3.0.50 eq syslog
+ 16 permit tcp host 10.255.2.14 eq 22 host 10.3.0.20 established
+ 17 permit udp host 10.255.2.14 10.3.0.10 0.0.0.1 eq ntp
+ 18 permit udp host 10.255.2.14 10.3.0.10 0.0.0.1 range 1812 1813
+ 19 permit udp host 10.255.2.14 host 10.3.0.50 eq syslog
+ 21 permit tcp host 10.255.2.14 10.3.0.10 0.0.0.1 eq www
+ip route 10.6.0.0 255.255.0.0 10.255.1.6
+ip route 10.255.2.12 255.255.255.252 10.255.1.6
+! ===== OT-CORE1 · step 10 · Vendors, for Two Hours =====
+! closed: a range that ended years ago. To open it, on both cores and in UTC:
+!   no absolute
+!   absolute start 09:00 14 January 2027 end 11:00 14 January 2027
+! always give a start as well: with only an end, a core that lost its clock would stand open
+time-range VENDOR-WINDOW
+ absolute start 00:00 01 January 2020 end 00:01 01 January 2020
+! this list keeps no sessions, so when the window ends a running session ends with it
+ip access-list extended TRANSIT-FW-IN
+ 5 permit tcp host 10.35.3.10 host 10.3.0.20 eq 3389 time-range VENDOR-WINDOW
+! ===== OT-CORE1 · step 11 · Protecting the Boxes =====
+ip domain name plant.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! one machine administers the plant
+ip access-list extended ADMIN
+ permit tcp host 10.3.0.20 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Vlan90
+radius server DC1
+ address ipv4 10.3.0.10 auth-port 1812 acct-port 1813
+ key ********
+radius server DC2
+ address ipv4 10.3.0.11 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== OT-CORE1 · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.3.0.50
+logging source-interface Vlan90
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! mirror the ring port, not the cell VLANs: a VLAN mirror misses packets routed into the
+! VLAN, and every write from SCADA is routed. Each packet for a PLC leaves by one core only
+interface GigabitEthernet1/0/14
+ description Modbus sensor, listens only
+ no shutdown
+monitor session 1 source interface TenGigabitEthernet1/1/1 both
+monitor session 1 destination interface GigabitEthernet1/0/14
+! ===== OT-CORE2 · step 1 · Two Cores and No Way Out =====
+hostname OT-CORE2
+! routes between the VLANs below and nowhere else: there is no default route
+ip routing
+vtp mode off
+spanning-tree mode rapid-pvst
+spanning-tree vlan 1-4094 priority 8192
+vlan 11
+ name CELL-INTAKE
+vlan 12
+ name CELL-RO
+vlan 13
+ name CELL-POST
+vlan 14
+ name CELL-POWER
+vlan 20
+ name SCADA
+vlan 30
+ name OT-SITE
+vlan 90
+ name OT-MGMT
+vlan 999
+ name DEAD
+interface Vlan1
+ shutdown
+interface range TenGigabitEthernet1/1/7 - 8
+ description core to core, two fibres on two routes
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,20,30,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ channel-group 1 mode active
+interface Port-channel1
+ description OT-CORE1 Port-channel1
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,20,30,90,999
+ switchport mode trunk
+ switchport nonegotiate
+interface Vlan11
+ description CELL-INTAKE
+ ip address 10.1.1.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 11 ip 10.1.1.1
+ standby 11 priority 110
+ standby 11 authentication md5 key-string ********
+ ! no preempt: a core that comes back waits, so a repair is not a second outage
+ no shutdown
+interface Vlan12
+ description CELL-RO
+ ip address 10.1.2.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 12 ip 10.1.2.1
+ standby 12 priority 110
+ standby 12 authentication md5 key-string ********
+ no shutdown
+interface Vlan13
+ description CELL-POST
+ ip address 10.1.3.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 13 ip 10.1.3.1
+ standby 13 priority 110
+ standby 13 authentication md5 key-string ********
+ no shutdown
+interface Vlan14
+ description CELL-POWER
+ ip address 10.1.4.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 14 ip 10.1.4.1
+ standby 14 priority 110
+ standby 14 authentication md5 key-string ********
+ no shutdown
+interface Vlan20
+ description SCADA
+ ip address 10.2.0.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 20 ip 10.2.0.1
+ standby 20 priority 110
+ standby 20 authentication md5 key-string ********
+ no shutdown
+interface Vlan30
+ description OT-SITE
+ ip address 10.3.0.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 30 ip 10.3.0.1
+ standby 30 priority 110
+ standby 30 authentication md5 key-string ********
+ no shutdown
+interface Vlan90
+ description OT-MGMT
+ ip address 10.9.0.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 90 ip 10.9.0.1
+ standby 90 priority 110
+ standby 90 authentication md5 key-string ********
+ no shutdown
+! ===== OT-CORE2 · step 2 · The Ring =====
+! REP sends its topology changes here instead of in VLAN 1
+rep admin vlan 90
+interface TenGigabitEthernet1/1/1
+ description IE-POWER GigabitEthernet1/2
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10 edge
+ no shutdown
+! ===== OT-CORE2 · step 3 · Ports: One Cell Each =====
+! a tripped port in a pump cabinet comes back by itself after five minutes
+errdisable recovery cause bpduguard
+errdisable recovery interval 300
+interface GigabitEthernet1/0/1
+ description SCADA-B
+ switchport mode access
+ switchport access vlan 20
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/2
+ description operator screen 2
+ switchport mode access
+ switchport access vlan 20
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/9
+ description OT-DC2
+ switchport mode access
+ switchport access vlan 30
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/0/3 - 8
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+interface range GigabitEthernet1/0/10 - 24
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+! ===== OT-CORE2 · step 4 · Fences Between Levels =====
+ip access-list extended CELL-INTAKE-IN
+ ! without this line each core stops hearing the other, and both go active
+ permit udp 10.1.1.2 0.0.0.1 host 224.0.0.102 eq 1985
+ ! a PLC answers; it never opens a connection
+ permit tcp 10.1.1.0 0.0.0.255 eq 502 10.2.0.10 0.0.0.1 established
+ permit tcp 10.1.1.0 0.0.0.255 eq 102 host 10.3.0.20 established
+ permit icmp 10.1.1.0 0.0.0.255 host 10.3.0.20 echo-reply
+ permit udp 10.1.1.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ deny ip any any log
+interface Vlan11
+ ip access-group CELL-INTAKE-IN in
+ip access-list extended CELL-RO-IN
+ permit udp 10.1.2.2 0.0.0.1 host 224.0.0.102 eq 1985
+ permit tcp 10.1.2.0 0.0.0.255 eq 502 10.2.0.10 0.0.0.1 established
+ permit tcp 10.1.2.0 0.0.0.255 eq 102 host 10.3.0.20 established
+ permit icmp 10.1.2.0 0.0.0.255 host 10.3.0.20 echo-reply
+ permit udp 10.1.2.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ deny ip any any log
+interface Vlan12
+ ip access-group CELL-RO-IN in
+ip access-list extended CELL-POST-IN
+ permit udp 10.1.3.2 0.0.0.1 host 224.0.0.102 eq 1985
+ permit tcp 10.1.3.0 0.0.0.255 eq 502 10.2.0.10 0.0.0.1 established
+ permit tcp 10.1.3.0 0.0.0.255 eq 102 host 10.3.0.20 established
+ permit icmp 10.1.3.0 0.0.0.255 host 10.3.0.20 echo-reply
+ permit udp 10.1.3.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ deny ip any any log
+interface Vlan13
+ ip access-group CELL-POST-IN in
+ip access-list extended CELL-POWER-IN
+ permit udp 10.1.4.2 0.0.0.1 host 224.0.0.102 eq 1985
+ permit tcp 10.1.4.0 0.0.0.255 eq 502 10.2.0.10 0.0.0.1 established
+ permit tcp 10.1.4.0 0.0.0.255 eq 102 host 10.3.0.20 established
+ permit icmp 10.1.4.0 0.0.0.255 host 10.3.0.20 echo-reply
+ permit udp 10.1.4.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ deny ip any any log
+interface Vlan14
+ ip access-group CELL-POWER-IN in
+ip access-list extended SCADA-IN
+ permit udp 10.2.0.2 0.0.0.1 host 224.0.0.102 eq 1985
+ ! only the two servers speak Modbus: the operator screens go through them
+ permit tcp 10.2.0.10 0.0.0.1 10.1.0.0 0.0.7.255 eq 502
+ ! .2 at any reservoir is its RTU; leads nowhere until step 9
+ permit tcp 10.2.0.10 0.0.0.1 10.6.0.2 0.0.255.0 eq 502
+ ! Windows domain traffic uses too many ports to list, so limit it by server
+ permit ip 10.2.0.0 0.0.0.255 10.3.0.10 0.0.0.1
+ permit tcp 10.2.0.10 0.0.0.1 eq 4840 host 10.3.0.30 established
+ permit tcp 10.2.0.10 0.0.0.1 eq 3389 host 10.3.0.20 established
+ permit tcp 10.2.0.0 0.0.0.255 host 10.3.0.50 eq 6514
+ deny ip any any log
+interface Vlan20
+ ip access-group SCADA-IN in
+ip access-list extended OT-SITE-IN
+ permit udp 10.3.0.2 0.0.0.1 host 224.0.0.102 eq 1985
+ ! engineering: program a PLC, ping it, log in to SCADA and to the switches
+ permit tcp host 10.3.0.20 10.1.0.0 0.0.7.255 eq 102
+ permit icmp host 10.3.0.20 10.1.0.0 0.0.7.255 echo
+ permit tcp host 10.3.0.20 10.2.0.10 0.0.0.1 eq 3389
+ permit tcp host 10.3.0.20 10.9.0.0 0.0.0.255 eq 22
+ ! the firewall of step 6: log in to it, give it time and logins
+ permit tcp host 10.3.0.20 host 10.255.1.6 eq 22
+ permit udp 10.3.0.10 0.0.0.1 eq ntp host 10.255.1.6
+ permit udp 10.3.0.10 0.0.0.1 range 1812 1813 host 10.255.1.6
+ ! domain controllers answer; time goes to cells, sites and switches
+ permit tcp 10.3.0.10 0.0.0.1 10.2.0.0 0.0.0.255 established
+ permit udp 10.3.0.10 0.0.0.1 eq domain 10.2.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 eq ntp 10.2.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 eq 88 10.2.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 eq 389 10.2.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 eq ntp 10.1.0.0 0.0.7.255
+ permit udp 10.3.0.10 0.0.0.1 eq ntp 10.6.0.0 0.0.255.255
+ permit udp 10.3.0.10 0.0.0.1 eq ntp 10.9.0.0 0.0.0.255
+ permit udp 10.3.0.10 0.0.0.1 range 1812 1813 10.9.0.0 0.0.0.255
+ permit tcp host 10.3.0.30 10.2.0.10 0.0.0.1 eq 4840
+ permit tcp host 10.3.0.50 eq 6514 10.2.0.0 0.0.0.255 established
+ ! up to the DMZ, always started from here; leads nowhere until step 7
+ permit tcp host 10.3.0.30 host 10.35.1.10 eq 1433
+ permit tcp 10.3.0.0 0.0.0.255 host 10.35.2.10 eq 443
+ permit tcp host 10.3.0.50 host 10.35.4.10 eq 6514
+ ! the jump host may be answered, once step 10 lets it ask
+ permit tcp host 10.3.0.20 eq 3389 host 10.35.3.10 established
+ deny ip any any log
+interface Vlan30
+ ip access-group OT-SITE-IN in
+ip access-list extended OT-MGMT-IN
+ permit udp 10.9.0.2 0.0.0.1 host 224.0.0.102 eq 1985
+ permit tcp 10.9.0.0 0.0.0.255 eq 22 host 10.3.0.20 established
+ permit udp 10.9.0.0 0.0.0.255 10.3.0.10 0.0.0.1 eq ntp
+ permit udp 10.9.0.0 0.0.0.255 10.3.0.10 0.0.0.1 range 1812 1813
+ permit udp 10.9.0.0 0.0.0.255 host 10.3.0.50 eq syslog
+ deny ip any any log
+interface Vlan90
+ ip access-group OT-MGMT-IN in
+! ===== OT-CORE2 · step 5 · Services the Plant Owns =====
+! both domain controllers have their own GPS receiver; no clock here comes from the internet
+! no time zone either: plant logs are in UTC, so October has no hour that happens twice
+ntp server 10.3.0.10
+ntp server 10.3.0.11
+ntp source Vlan90
+no ip domain lookup
+! ===== OT-CORE2 · step 6 · The Inner Firewall =====
+vlan 60
+ name TRANSIT-FW
+interface Port-channel1
+ switchport trunk allowed vlan add 60
+interface Vlan60
+ description TRANSIT-FW
+ ip address 10.255.1.3 255.255.255.248
+ no ip redirects
+ no ip proxy-arp
+ standby version 2
+ standby 60 ip 10.255.1.1
+ standby 60 priority 110
+ standby 60 authentication md5 key-string ********
+ no shutdown
+ip access-list extended TRANSIT-FW-IN
+ permit udp 10.255.1.2 0.0.0.1 host 224.0.0.102 eq 1985
+ ! answers to what the plant asked for, and nothing the plant did not ask for
+ permit tcp host 10.35.1.10 eq 1433 host 10.3.0.30 established
+ permit tcp host 10.35.2.10 eq 443 10.3.0.0 0.0.0.255 established
+ permit tcp host 10.35.4.10 eq 6514 host 10.3.0.50 established
+ ! the firewall itself: time, logins, its own log
+ permit tcp host 10.255.1.6 eq 22 host 10.3.0.20 established
+ permit udp host 10.255.1.6 10.3.0.10 0.0.0.1 eq ntp
+ permit udp host 10.255.1.6 10.3.0.10 0.0.0.1 range 1812 1813
+ permit udp host 10.255.1.6 host 10.3.0.50 eq syslog
+ deny ip any any log
+interface Vlan60
+ ip access-group TRANSIT-FW-IN in
+! the DMZ and nothing further: the cores have never heard of the office
+ip route 10.35.0.0 255.255.0.0 10.255.1.6
+! ===== OT-CORE2 · step 9 · Reservoirs over LTE =====
+! numbered, so that they land above the final deny
+ip access-list extended OT-SITE-IN
+ 11 permit tcp host 10.3.0.20 10.6.0.1 0.0.255.0 eq 22
+ 12 permit udp 10.3.0.10 0.0.0.1 range 1812 1813 10.6.0.1 0.0.255.0
+ 13 permit tcp host 10.3.0.20 host 10.255.2.14 eq 22
+ 14 permit udp 10.3.0.10 0.0.0.1 eq ntp host 10.255.2.14
+ 15 permit udp 10.3.0.10 0.0.0.1 range 1812 1813 host 10.255.2.14
+ ! the list of revoked certificates
+ 16 permit tcp 10.3.0.10 0.0.0.1 eq www host 10.255.2.14 established
+ip access-list extended TRANSIT-FW-IN
+ 11 permit tcp 10.6.0.2 0.0.255.0 eq 502 10.2.0.10 0.0.0.1 established
+ 12 permit tcp 10.6.0.1 0.0.255.0 eq 22 host 10.3.0.20 established
+ 13 permit udp 10.6.0.0 0.0.255.255 10.3.0.10 0.0.0.1 eq ntp
+ 14 permit udp 10.6.0.1 0.0.255.0 10.3.0.10 0.0.0.1 range 1812 1813
+ 15 permit udp 10.6.0.1 0.0.255.0 host 10.3.0.50 eq syslog
+ 16 permit tcp host 10.255.2.14 eq 22 host 10.3.0.20 established
+ 17 permit udp host 10.255.2.14 10.3.0.10 0.0.0.1 eq ntp
+ 18 permit udp host 10.255.2.14 10.3.0.10 0.0.0.1 range 1812 1813
+ 19 permit udp host 10.255.2.14 host 10.3.0.50 eq syslog
+ 21 permit tcp host 10.255.2.14 10.3.0.10 0.0.0.1 eq www
+ip route 10.6.0.0 255.255.0.0 10.255.1.6
+ip route 10.255.2.12 255.255.255.252 10.255.1.6
+! ===== OT-CORE2 · step 10 · Vendors, for Two Hours =====
+! closed: a range that ended years ago. To open it, on both cores and in UTC:
+!   no absolute
+!   absolute start 09:00 14 January 2027 end 11:00 14 January 2027
+! always give a start as well: with only an end, a core that lost its clock would stand open
+time-range VENDOR-WINDOW
+ absolute start 00:00 01 January 2020 end 00:01 01 January 2020
+! this list keeps no sessions, so when the window ends a running session ends with it
+ip access-list extended TRANSIT-FW-IN
+ 5 permit tcp host 10.35.3.10 host 10.3.0.20 eq 3389 time-range VENDOR-WINDOW
+! ===== OT-CORE2 · step 11 · Protecting the Boxes =====
+ip domain name plant.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! one machine administers the plant
+ip access-list extended ADMIN
+ permit tcp host 10.3.0.20 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Vlan90
+radius server DC1
+ address ipv4 10.3.0.10 auth-port 1812 acct-port 1813
+ key ********
+radius server DC2
+ address ipv4 10.3.0.11 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== OT-CORE2 · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.3.0.50
+logging source-interface Vlan90
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! mirror the ring port, not the cell VLANs: a VLAN mirror misses packets routed into the
+! VLAN, and every write from SCADA is routed. Each packet for a PLC leaves by one core only
+interface GigabitEthernet1/0/10
+ description Modbus sensor, listens only
+ no shutdown
+monitor session 1 source interface TenGigabitEthernet1/1/1 both
+monitor session 1 destination interface GigabitEthernet1/0/10
+! ===== IE-INTAKE · step 2 · The Ring =====
+hostname IE-INTAKE
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 11
+ name CELL-INTAKE
+vlan 12
+ name CELL-RO
+vlan 13
+ name CELL-POST
+vlan 14
+ name CELL-POWER
+vlan 90
+ name OT-MGMT
+vlan 999
+ name DEAD
+! REP sends its topology changes here instead of in VLAN 1
+rep admin vlan 90
+interface Vlan1
+ no ip address
+ shutdown
+interface Vlan90
+ description management only; this switch does not route
+ ip address 10.9.0.11 255.255.255.0
+ no shutdown
+ip default-gateway 10.9.0.1
+! a REP port blocks every VLAN until its neighbour answers: configure the ring on site
+interface GigabitEthernet1/1
+ description OT-CORE1 TenGigabitEthernet1/1/1
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10
+ no shutdown
+interface GigabitEthernet1/2
+ description IE-RO GigabitEthernet1/1
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10
+ no shutdown
+! ===== IE-INTAKE · step 3 · Ports: One Cell Each =====
+! a tripped port in a pump cabinet comes back by itself after five minutes
+errdisable recovery cause bpduguard
+errdisable recovery interval 300
+interface GigabitEthernet1/3
+ description CELL-INTAKE PLC
+ switchport mode access
+ switchport access vlan 11
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/4 - 6
+ description CELL-INTAKE remote I/O, drives, panel
+ switchport mode access
+ switchport access vlan 11
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/7 - 10
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+! ===== IE-INTAKE · step 5 · Services the Plant Owns =====
+! both domain controllers have their own GPS receiver; no clock here comes from the internet
+! no time zone either: plant logs are in UTC, so October has no hour that happens twice
+ntp server 10.3.0.10
+ntp server 10.3.0.11
+ntp source Vlan90
+no ip domain lookup
+! ===== IE-INTAKE · step 6 · The Inner Firewall =====
+! nothing changes on the Cisco version of this switch in this step
+! ===== IE-INTAKE · step 11 · Protecting the Boxes =====
+ip domain name plant.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! one machine administers the plant
+ip access-list extended ADMIN
+ permit tcp host 10.3.0.20 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Vlan90
+radius server DC1
+ address ipv4 10.3.0.10 auth-port 1812 acct-port 1813
+ key ********
+radius server DC2
+ address ipv4 10.3.0.11 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== IE-INTAKE · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.3.0.50
+logging source-interface Vlan90
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! ===== IE-RO · step 2 · The Ring =====
+hostname IE-RO
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 11
+ name CELL-INTAKE
+vlan 12
+ name CELL-RO
+vlan 13
+ name CELL-POST
+vlan 14
+ name CELL-POWER
+vlan 90
+ name OT-MGMT
+vlan 999
+ name DEAD
+! REP sends its topology changes here instead of in VLAN 1
+rep admin vlan 90
+interface Vlan1
+ no ip address
+ shutdown
+interface Vlan90
+ description management only; this switch does not route
+ ip address 10.9.0.12 255.255.255.0
+ no shutdown
+ip default-gateway 10.9.0.1
+! a REP port blocks every VLAN until its neighbour answers: configure the ring on site
+interface GigabitEthernet1/1
+ description IE-INTAKE GigabitEthernet1/2
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10
+ no shutdown
+interface GigabitEthernet1/2
+ description IE-POST GigabitEthernet1/1
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10
+ no shutdown
+! ===== IE-RO · step 3 · Ports: One Cell Each =====
+! a tripped port in a pump cabinet comes back by itself after five minutes
+errdisable recovery cause bpduguard
+errdisable recovery interval 300
+interface GigabitEthernet1/3
+ description CELL-RO PLC
+ switchport mode access
+ switchport access vlan 12
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/4 - 6
+ description CELL-RO remote I/O, drives, panel
+ switchport mode access
+ switchport access vlan 12
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/7 - 10
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+! ===== IE-RO · step 5 · Services the Plant Owns =====
+! both domain controllers have their own GPS receiver; no clock here comes from the internet
+! no time zone either: plant logs are in UTC, so October has no hour that happens twice
+ntp server 10.3.0.10
+ntp server 10.3.0.11
+ntp source Vlan90
+no ip domain lookup
+! ===== IE-RO · step 6 · The Inner Firewall =====
+! nothing changes on the Cisco version of this switch in this step
+! ===== IE-RO · step 11 · Protecting the Boxes =====
+ip domain name plant.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! one machine administers the plant
+ip access-list extended ADMIN
+ permit tcp host 10.3.0.20 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Vlan90
+radius server DC1
+ address ipv4 10.3.0.10 auth-port 1812 acct-port 1813
+ key ********
+radius server DC2
+ address ipv4 10.3.0.11 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== IE-RO · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.3.0.50
+logging source-interface Vlan90
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! ===== IE-POST · step 2 · The Ring =====
+hostname IE-POST
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 11
+ name CELL-INTAKE
+vlan 12
+ name CELL-RO
+vlan 13
+ name CELL-POST
+vlan 14
+ name CELL-POWER
+vlan 90
+ name OT-MGMT
+vlan 999
+ name DEAD
+! REP sends its topology changes here instead of in VLAN 1
+rep admin vlan 90
+interface Vlan1
+ no ip address
+ shutdown
+interface Vlan90
+ description management only; this switch does not route
+ ip address 10.9.0.13 255.255.255.0
+ no shutdown
+ip default-gateway 10.9.0.1
+! a REP port blocks every VLAN until its neighbour answers: configure the ring on site
+interface GigabitEthernet1/1
+ description IE-RO GigabitEthernet1/2
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10 preferred
+ no shutdown
+interface GigabitEthernet1/2
+ description IE-POWER GigabitEthernet1/1
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10
+ no shutdown
+! ===== IE-POST · step 3 · Ports: One Cell Each =====
+! a tripped port in a pump cabinet comes back by itself after five minutes
+errdisable recovery cause bpduguard
+errdisable recovery interval 300
+interface GigabitEthernet1/3
+ description CELL-POST PLC
+ switchport mode access
+ switchport access vlan 13
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/4 - 6
+ description CELL-POST remote I/O, drives, panel
+ switchport mode access
+ switchport access vlan 13
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/7 - 10
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+! ===== IE-POST · step 5 · Services the Plant Owns =====
+! both domain controllers have their own GPS receiver; no clock here comes from the internet
+! no time zone either: plant logs are in UTC, so October has no hour that happens twice
+ntp server 10.3.0.10
+ntp server 10.3.0.11
+ntp source Vlan90
+no ip domain lookup
+! ===== IE-POST · step 6 · The Inner Firewall =====
+! nothing changes on the Cisco version of this switch in this step
+! ===== IE-POST · step 11 · Protecting the Boxes =====
+ip domain name plant.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! one machine administers the plant
+ip access-list extended ADMIN
+ permit tcp host 10.3.0.20 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Vlan90
+radius server DC1
+ address ipv4 10.3.0.10 auth-port 1812 acct-port 1813
+ key ********
+radius server DC2
+ address ipv4 10.3.0.11 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== IE-POST · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.3.0.50
+logging source-interface Vlan90
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! ===== IE-POWER · step 2 · The Ring =====
+hostname IE-POWER
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 11
+ name CELL-INTAKE
+vlan 12
+ name CELL-RO
+vlan 13
+ name CELL-POST
+vlan 14
+ name CELL-POWER
+vlan 90
+ name OT-MGMT
+vlan 999
+ name DEAD
+! REP sends its topology changes here instead of in VLAN 1
+rep admin vlan 90
+interface Vlan1
+ no ip address
+ shutdown
+interface Vlan90
+ description management only; this switch does not route
+ ip address 10.9.0.14 255.255.255.0
+ no shutdown
+ip default-gateway 10.9.0.1
+! a REP port blocks every VLAN until its neighbour answers: configure the ring on site
+interface GigabitEthernet1/1
+ description IE-POST GigabitEthernet1/2
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10
+ no shutdown
+interface GigabitEthernet1/2
+ description OT-CORE2 TenGigabitEthernet1/1/1
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 11-14,90,999
+ switchport mode trunk
+ switchport nonegotiate
+ rep segment 10
+ no shutdown
+! ===== IE-POWER · step 3 · Ports: One Cell Each =====
+! a tripped port in a pump cabinet comes back by itself after five minutes
+errdisable recovery cause bpduguard
+errdisable recovery interval 300
+interface GigabitEthernet1/3
+ description CELL-POWER PLC
+ switchport mode access
+ switchport access vlan 14
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/4 - 6
+ description CELL-POWER remote I/O, drives, panel
+ switchport mode access
+ switchport access vlan 14
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/7 - 10
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+! ===== IE-POWER · step 5 · Services the Plant Owns =====
+! both domain controllers have their own GPS receiver; no clock here comes from the internet
+! no time zone either: plant logs are in UTC, so October has no hour that happens twice
+ntp server 10.3.0.10
+ntp server 10.3.0.11
+ntp source Vlan90
+no ip domain lookup
+! ===== IE-POWER · step 6 · The Inner Firewall =====
+! nothing changes on the Cisco version of this switch in this step
+! ===== IE-POWER · step 11 · Protecting the Boxes =====
+ip domain name plant.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! one machine administers the plant
+ip access-list extended ADMIN
+ permit tcp host 10.3.0.20 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Vlan90
+radius server DC1
+ address ipv4 10.3.0.10 auth-port 1812 acct-port 1813
+ key ********
+radius server DC2
+ address ipv4 10.3.0.11 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== IE-POWER · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.3.0.50
+logging source-interface Vlan90
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! ===== FW-OT · step 6 · The Inner Firewall =====
+hostname FW-OT
+zone security PLANT
+zone security DMZ
+ip access-list extended PLANT-UP
+ permit tcp host 10.3.0.30 host 10.35.1.10 eq 1433
+ permit tcp 10.3.0.0 0.0.0.255 host 10.35.2.10 eq 443
+ permit tcp host 10.3.0.50 host 10.35.4.10 eq 6514
+class-map type inspect match-any PLANT-UP
+ match access-group name PLANT-UP
+policy-map type inspect PLANT-DMZ
+ class type inspect PLANT-UP
+  inspect
+ class class-default
+  drop log
+zone-pair security PLANT-DMZ source PLANT destination DMZ
+ service-policy type inspect PLANT-DMZ
+! nothing in the DMZ may start a connection down; written out so that the refusal is logged
+policy-map type inspect DMZ-PLANT
+ class class-default
+  drop log
+zone-pair security DMZ-PLANT source DMZ destination PLANT
+ service-policy type inspect DMZ-PLANT
+ip access-list extended TO-FW
+ permit tcp host 10.3.0.20 host 10.255.1.6 eq 22
+ permit udp 10.3.0.10 0.0.0.1 eq ntp host 10.255.1.6
+ permit udp 10.3.0.10 0.0.0.1 range 1812 1813 host 10.255.1.6
+class-map type inspect match-any TO-FW
+ match access-group name TO-FW
+policy-map type inspect PLANT-self
+ class type inspect TO-FW
+  pass
+ class class-default
+  drop log
+zone-pair security PLANT-self source PLANT destination self
+ service-policy type inspect PLANT-self
+policy-map type inspect DMZ-self
+ class class-default
+  drop log
+zone-pair security DMZ-self source DMZ destination self
+ service-policy type inspect DMZ-self
+interface GigabitEthernet0/0/0
+ description OT-CORE1 GigabitEthernet1/0/13
+ ip address 10.255.1.6 255.255.255.248
+ no ip redirects
+ no ip proxy-arp
+ zone-member security PLANT
+ ip verify unicast source reachable-via rx
+ no shutdown
+interface GigabitEthernet0/0/1
+ description DMZ-SW GigabitEthernet1/0/23
+ ip address 10.255.2.1 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ zone-member security DMZ
+ ip verify unicast source reachable-via rx
+ no shutdown
+! no route to the PLC cells: this box does not know they exist. No default route either
+ip route 10.3.0.0 255.255.255.0 10.255.1.1
+ip route 10.35.0.0 255.255.0.0 10.255.2.2
+ntp server 10.3.0.10
+ntp server 10.3.0.11
+ntp source GigabitEthernet0/0/0
+no ip domain lookup
+! ===== FW-OT · step 9 · Reservoirs over LTE =====
+zone security SITES
+ip access-list extended POLL
+ permit tcp 10.2.0.10 0.0.0.1 10.6.0.2 0.0.255.0 eq 502
+ permit tcp host 10.3.0.20 10.6.0.1 0.0.255.0 eq 22
+ permit tcp host 10.3.0.20 host 10.255.2.14 eq 22
+class-map type inspect match-any POLL
+ match access-group name POLL
+policy-map type inspect PLANT-SITES
+ class type inspect POLL
+  inspect
+ class class-default
+  drop log
+zone-pair security PLANT-SITES source PLANT destination SITES
+ service-policy type inspect PLANT-SITES
+! sites ask for time and logins and send logs; TEL-HUB also fetches the revocation list
+ip access-list extended SITES-UP
+ permit udp 10.6.0.0 0.0.255.255 10.3.0.10 0.0.0.1 eq ntp
+ permit udp 10.6.0.1 0.0.255.0 10.3.0.10 0.0.0.1 range 1812 1813
+ permit udp 10.6.0.1 0.0.255.0 host 10.3.0.50 eq syslog
+ permit udp host 10.255.2.14 10.3.0.10 0.0.0.1 eq ntp
+ permit udp host 10.255.2.14 10.3.0.10 0.0.0.1 range 1812 1813
+ permit udp host 10.255.2.14 host 10.3.0.50 eq syslog
+ permit tcp host 10.255.2.14 10.3.0.10 0.0.0.1 eq www
+class-map type inspect match-any SITES-UP
+ match access-group name SITES-UP
+policy-map type inspect SITES-PLANT
+ class type inspect SITES-UP
+  inspect
+ class class-default
+  drop log
+zone-pair security SITES-PLANT source SITES destination PLANT
+ service-policy type inspect SITES-PLANT
+policy-map type inspect SITES-DMZ
+ class class-default
+  drop log
+zone-pair security SITES-DMZ source SITES destination DMZ
+ service-policy type inspect SITES-DMZ
+policy-map type inspect DMZ-SITES
+ class class-default
+  drop log
+zone-pair security DMZ-SITES source DMZ destination SITES
+ service-policy type inspect DMZ-SITES
+policy-map type inspect SITES-self
+ class class-default
+  drop log
+zone-pair security SITES-self source SITES destination self
+ service-policy type inspect SITES-self
+interface GigabitEthernet0/0/2
+ description TEL-HUB GigabitEthernet0/0/0
+ ip address 10.255.2.13 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ zone-member security SITES
+ ip verify unicast source reachable-via rx
+ no shutdown
+ip route 10.2.0.0 255.255.255.0 10.255.1.1
+ip route 10.6.0.0 255.255.0.0 10.255.2.14
+! ===== FW-OT · step 10 · Vendors, for Two Hours =====
+! always allowed here; the cores decide when
+ip access-list extended JUMP-DOWN
+ permit tcp host 10.35.3.10 host 10.3.0.20 eq 3389
+class-map type inspect match-any JUMP-DOWN
+ match access-group name JUMP-DOWN
+policy-map type inspect DMZ-PLANT
+ class type inspect JUMP-DOWN
+  inspect
+! ===== FW-OT · step 11 · Protecting the Boxes =====
+ip domain name plant.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! one machine administers the plant
+ip access-list extended ADMIN
+ permit tcp host 10.3.0.20 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface GigabitEthernet0/0/0
+radius server DC1
+ address ipv4 10.3.0.10 auth-port 1812 acct-port 1813
+ key ********
+radius server DC2
+ address ipv4 10.3.0.11 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== FW-OT · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.3.0.50
+logging source-interface GigabitEthernet0/0/0
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! ===== DMZ-SW · step 7 · The DMZ =====
+hostname DMZ-SW
+ip routing
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 351
+ name DMZ-HISTORIAN
+vlan 352
+ name DMZ-PATCH
+vlan 353
+ name DMZ-JUMP
+vlan 354
+ name DMZ-LOGS
+vlan 999
+ name DEAD
+interface Vlan1
+ shutdown
+! a tripped port in a pump cabinet comes back by itself after five minutes
+errdisable recovery cause bpduguard
+errdisable recovery interval 300
+interface GigabitEthernet1/0/1
+ description DMZ-HISTORIAN
+ switchport mode access
+ switchport access vlan 351
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/2
+ description DMZ-PATCH
+ switchport mode access
+ switchport access vlan 352
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/3
+ description DMZ-JUMP
+ switchport mode access
+ switchport access vlan 353
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface GigabitEthernet1/0/4
+ description DMZ-LOGS
+ switchport mode access
+ switchport access vlan 354
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/0/5 - 22
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+! every machine has its own VLAN and list: taking one does not give you the next
+ip access-list extended DMZ-HISTORIAN-IN
+ permit tcp host 10.35.1.10 eq 1433 host 10.3.0.30 established
+ permit tcp host 10.35.1.10 eq 1433 host 10.4.1.20 established
+ permit tcp host 10.35.1.10 eq 443 10.4.0.0 0.0.1.255 established
+ permit udp host 10.35.1.10 host 10.255.2.6 eq ntp
+ deny ip any any log
+interface Vlan351
+ description DMZ-HISTORIAN
+ ip address 10.35.1.1 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip access-group DMZ-HISTORIAN-IN in
+ no shutdown
+ip access-list extended DMZ-PATCH-IN
+ permit tcp host 10.35.2.10 eq 443 10.3.0.0 0.0.0.255 established
+ ! updates from the internet, but no private address on the way
+ permit udp host 10.35.2.10 host 9.9.9.9 eq domain
+ deny tcp host 10.35.2.10 10.0.0.0 0.255.255.255 log
+ permit tcp host 10.35.2.10 any eq 443
+ permit udp host 10.35.2.10 host 10.255.2.6 eq ntp
+ deny ip any any log
+interface Vlan352
+ description DMZ-PATCH
+ ip address 10.35.2.1 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip access-group DMZ-PATCH-IN in
+ no shutdown
+ip access-list extended DMZ-JUMP-IN
+ ! answers vendors; its way down is added in step 10
+ permit tcp host 10.35.3.10 eq 443 10.5.0.0 0.0.0.255 established
+ permit udp host 10.35.3.10 host 10.255.2.6 eq ntp
+ deny ip any any log
+interface Vlan353
+ description DMZ-JUMP
+ ip address 10.35.3.1 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip access-group DMZ-JUMP-IN in
+ no shutdown
+ip access-list extended DMZ-LOGS-IN
+ permit tcp host 10.35.4.10 eq 6514 host 10.3.0.50 established
+ permit udp host 10.35.4.10 host 10.255.2.6 eq ntp
+ deny ip any any log
+interface Vlan354
+ description DMZ-LOGS
+ ip address 10.35.4.1 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip access-group DMZ-LOGS-IN in
+ no shutdown
+! an "answer" from port 443 must come from the internet, not from an office machine
+ip access-list extended EDGE-IN
+ permit tcp host 10.4.1.20 host 10.35.1.10 eq 1433
+ permit tcp 10.4.0.0 0.0.1.255 host 10.35.1.10 eq 443
+ permit tcp 10.5.0.0 0.0.0.255 host 10.35.3.10 eq 443
+ deny tcp 10.0.0.0 0.255.255.255 host 10.35.2.10 log
+ permit tcp any eq 443 host 10.35.2.10 established
+ permit udp host 9.9.9.9 eq domain host 10.35.2.10
+ permit udp host 10.255.2.6 eq ntp 10.35.0.0 0.0.255.255
+ ! this switch: time, and a login from the server VLAN
+ permit udp host 10.255.2.6 eq ntp host 10.255.2.5
+ permit tcp 10.4.1.0 0.0.0.255 host 10.255.2.5 eq 22
+ deny ip any any log
+interface GigabitEthernet1/0/23
+ description FW-OT GigabitEthernet0/0/1
+ no switchport
+ ip address 10.255.2.2 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ no shutdown
+interface GigabitEthernet1/0/24
+ description EDGE GigabitEthernet0/0/2
+ no switchport
+ ip address 10.255.2.5 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip access-group EDGE-IN in
+ no shutdown
+! only the site-operations VLAN talks to the DMZ, so only that prefix has a way back
+ip route 10.3.0.0 255.255.255.0 10.255.2.1
+ip route 0.0.0.0 0.0.0.0 10.255.2.6
+ntp server 10.255.2.6
+ntp source GigabitEthernet1/0/24
+no ip domain lookup
+! ===== DMZ-SW · step 10 · Vendors, for Two Hours =====
+ip access-list extended DMZ-JUMP-IN
+ 5 permit tcp host 10.35.3.10 host 10.3.0.20 eq 3389
+! ===== DMZ-SW · step 11 · Protecting the Boxes =====
+ip domain name utility.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! office staff run this one, plant staff run the plant
+ip access-list extended ADMIN
+ permit tcp 10.4.1.0 0.0.0.255 any eq 22
+ deny ip any any log
+! no RADIUS here: the DMZ may not open a connection to the office, not even for this
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+aaa authentication login default local
+aaa authorization exec default local
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== DMZ-SW · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.35.4.10
+logging source-interface Vlan354
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+ip access-list extended EDGE-IN
+ 5 permit udp host 10.255.2.6 host 10.35.4.10 eq syslog
+ 6 permit udp host 10.255.2.10 host 10.35.4.10 eq syslog
+! ===== EDGE · step 8 · The Office and the Outer Firewall =====
+hostname EDGE
+zone security OFFICE
+zone security DMZ
+zone security INET
+! the office reads a copy; it never sees where the copy came from
+ip access-list extended OFFICE-TO-COPY
+ permit tcp host 10.4.1.20 host 10.35.1.10 eq 1433
+ permit tcp 10.4.0.0 0.0.1.255 host 10.35.1.10 eq 443
+ permit tcp 10.4.1.0 0.0.0.255 host 10.255.2.5 eq 22
+class-map type inspect match-any OFFICE-TO-COPY
+ match access-group name OFFICE-TO-COPY
+policy-map type inspect OFFICE-DMZ
+ class type inspect OFFICE-TO-COPY
+  inspect
+ class class-default
+  drop log
+zone-pair security OFFICE-DMZ source OFFICE destination DMZ
+ service-policy type inspect OFFICE-DMZ
+ip access-list extended OFFICE-WEB
+ permit tcp 10.4.0.0 0.0.1.255 any eq www
+ permit tcp 10.4.0.0 0.0.1.255 any eq 443
+ permit tcp 10.4.0.0 0.0.1.255 any eq 587
+ permit tcp 10.4.0.0 0.0.1.255 any eq 993
+ permit udp host 10.4.1.10 any eq domain
+ permit tcp host 10.4.1.10 any eq domain
+class-map type inspect match-any OFFICE-WEB
+ match access-group name OFFICE-WEB
+policy-map type inspect OFFICE-INET
+ class type inspect OFFICE-WEB
+  inspect
+ class class-default
+  drop log
+zone-pair security OFFICE-INET source OFFICE destination INET
+ service-policy type inspect OFFICE-INET
+ip access-list extended PATCH-WEB
+ permit tcp host 10.35.2.10 any eq 443
+ permit udp host 10.35.2.10 host 9.9.9.9 eq domain
+class-map type inspect match-any PATCH-WEB
+ match access-group name PATCH-WEB
+policy-map type inspect DMZ-INET
+ class type inspect PATCH-WEB
+  inspect
+ class class-default
+  drop log
+zone-pair security DMZ-INET source DMZ destination INET
+ service-policy type inspect DMZ-INET
+policy-map type inspect DMZ-OFFICE
+ class class-default
+  drop log
+zone-pair security DMZ-OFFICE source DMZ destination OFFICE
+ service-policy type inspect DMZ-OFFICE
+policy-map type inspect INET-OFFICE
+ class class-default
+  drop log
+zone-pair security INET-OFFICE source INET destination OFFICE
+ service-policy type inspect INET-OFFICE
+policy-map type inspect INET-DMZ
+ class class-default
+  drop log
+zone-pair security INET-DMZ source INET destination DMZ
+ service-policy type inspect INET-DMZ
+! the box itself
+ip access-list extended LAN-TO-EDGE
+ permit tcp 10.4.1.0 0.0.0.255 host 10.255.2.9 eq 22
+ permit udp 10.4.1.0 0.0.0.255 host 10.255.2.9 eq ntp
+ permit udp host 10.255.2.10 host 10.255.2.9 eq ntp
+ permit udp host 10.4.1.10 range 1812 1813 host 10.255.2.9
+class-map type inspect match-any LAN-TO-EDGE
+ match access-group name LAN-TO-EDGE
+policy-map type inspect OFFICE-self
+ class type inspect LAN-TO-EDGE
+  pass
+ class class-default
+  drop log
+zone-pair security OFFICE-self source OFFICE destination self
+ service-policy type inspect OFFICE-self
+ip access-list extended DMZ-TO-EDGE
+ permit udp 10.35.0.0 0.0.255.255 host 10.255.2.6 eq ntp
+ permit udp host 10.255.2.5 host 10.255.2.6 eq ntp
+class-map type inspect match-any DMZ-TO-EDGE
+ match access-group name DMZ-TO-EDGE
+policy-map type inspect DMZ-self
+ class type inspect DMZ-TO-EDGE
+  pass
+ class class-default
+  drop log
+zone-pair security DMZ-self source DMZ destination self
+ service-policy type inspect DMZ-self
+! EDGE asks for the time; inspecting that lets the answer back in, and only the answer
+ip access-list extended EDGE-ASKS
+ permit udp any any eq ntp
+class-map type inspect match-any EDGE-ASKS
+ match access-group name EDGE-ASKS
+policy-map type inspect self-INET
+ class type inspect EDGE-ASKS
+  inspect
+ class class-default
+  drop log
+zone-pair security self-INET source self destination INET
+ service-policy type inspect self-INET
+policy-map type inspect INET-self
+ class class-default
+  drop log
+zone-pair security INET-self source INET destination self
+ service-policy type inspect INET-self
+interface GigabitEthernet0/0/0
+ description internet provider
+ ip address 198.51.100.2 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ zone-member security INET
+ ip nat outside
+ no shutdown
+interface GigabitEthernet0/0/1
+ description OFF-SW GigabitEthernet1/0/24
+ ip address 10.255.2.9 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ zone-member security OFFICE
+ ip nat inside
+ ip verify unicast source reachable-via rx
+ no shutdown
+interface GigabitEthernet0/0/2
+ description DMZ-SW GigabitEthernet1/0/24
+ ip address 10.255.2.6 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ zone-member security DMZ
+ ip nat inside
+ ip verify unicast source reachable-via rx
+ no shutdown
+ip access-list extended NAT
+ permit ip 10.4.0.0 0.0.1.255 any
+ permit ip host 10.35.2.10 any
+ip nat inside source list NAT interface GigabitEthernet0/0/0 overload
+ip route 0.0.0.0 0.0.0.0 198.51.100.1
+ip route 10.4.0.0 255.255.254.0 10.255.2.10
+ip route 10.35.0.0 255.255.0.0 10.255.2.5
+! every other private address, the plant included, ends here
+ip route 10.0.0.0 255.0.0.0 Null0
+ip route 172.16.0.0 255.240.0.0 Null0
+ip route 192.168.0.0 255.255.0.0 Null0
+ntp server 162.159.200.1
+ntp server 162.159.200.123
+ntp source GigabitEthernet0/0/0
+no ip domain lookup
+! ===== EDGE · step 10 · Vendors, for Two Hours =====
+aaa new-model
+ip radius source-interface GigabitEthernet0/0/1
+radius server DC1
+ address ipv4 10.4.1.10 auth-port 1812 acct-port 1813
+ key ********
+! one named account per person, with a second factor on the RADIUS side; no local fallback
+aaa authentication login VENDORS group radius
+aaa authorization network VENDORS local
+ip local pool VENDORS 10.5.0.2 10.5.0.30
+! the only route the vendor's laptop receives
+ip access-list standard VENDOR-ROUTE
+ permit host 10.35.3.10
+crypto ikev2 authorization policy VENDORS
+ pool VENDORS
+ route set access-list VENDOR-ROUTE
+crypto key generate rsa modulus 3072 label VENDOR-VPN
+crypto pki trustpoint VENDOR-VPN
+ enrollment terminal pem
+ fqdn vpn.utility.example
+ subject-name cn = vpn.utility.example
+ rsakeypair VENDOR-VPN
+ revocation-check crl
+crypto ikev2 proposal VENDORS
+ encryption aes-gcm-256
+ prf sha384
+ group 20 19
+crypto ikev2 policy VENDORS
+ proposal VENDORS
+crypto ikev2 profile VENDORS
+ match identity remote any
+ identity local dn
+ authentication remote eap query-identity
+ authentication local rsa-sig
+ pki trustpoint VENDOR-VPN
+ aaa authentication eap VENDORS
+ aaa authorization group eap list VENDORS VENDORS
+ virtual-template 1
+crypto ipsec transform-set VENDORS esp-gcm 256
+ mode tunnel
+crypto ipsec profile VENDORS
+ set transform-set VENDORS
+ set ikev2-profile VENDORS
+zone security VENDOR
+ip access-list extended VENDOR-UP
+ permit tcp 10.5.0.0 0.0.0.255 host 10.35.3.10 eq 443
+class-map type inspect match-any VENDOR-UP
+ match access-group name VENDOR-UP
+policy-map type inspect VENDOR-DMZ
+ class type inspect VENDOR-UP
+  inspect
+ class class-default
+  drop log
+zone-pair security VENDOR-DMZ source VENDOR destination DMZ
+ service-policy type inspect VENDOR-DMZ
+policy-map type inspect VENDOR-OFFICE
+ class class-default
+  drop log
+zone-pair security VENDOR-OFFICE source VENDOR destination OFFICE
+ service-policy type inspect VENDOR-OFFICE
+policy-map type inspect VENDOR-INET
+ class class-default
+  drop log
+zone-pair security VENDOR-INET source VENDOR destination INET
+ service-policy type inspect VENDOR-INET
+policy-map type inspect VENDOR-self
+ class class-default
+  drop log
+zone-pair security VENDOR-self source VENDOR destination self
+ service-policy type inspect VENDOR-self
+interface Loopback5
+ description gateway of the vendor pool
+ ip address 10.5.0.1 255.255.255.0
+interface Virtual-Template1 type tunnel
+ description one copy per connected vendor
+ ip unnumbered Loopback5
+ no ip redirects
+ no ip proxy-arp
+ zone-member security VENDOR
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/0
+ tunnel mode ipsec ipv4
+ tunnel protection ipsec profile VENDORS
+ip access-list extended VPN-IN
+ permit udp any host 198.51.100.2 eq isakmp
+ permit udp any host 198.51.100.2 eq non500-isakmp
+ permit esp any host 198.51.100.2
+class-map type inspect match-any VPN-IN
+ match access-group name VPN-IN
+policy-map type inspect INET-self
+ class type inspect VPN-IN
+  pass
+ip access-list extended VPN-OUT
+ permit udp host 198.51.100.2 eq isakmp any
+ permit udp host 198.51.100.2 eq non500-isakmp any
+ permit esp host 198.51.100.2 any
+class-map type inspect match-any VPN-OUT
+ match access-group name VPN-OUT
+policy-map type inspect self-INET
+ class type inspect VPN-OUT
+  pass
+! ===== EDGE · step 11 · Protecting the Boxes =====
+ip domain name utility.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! office staff run this one, plant staff run the plant
+ip access-list extended ADMIN
+ permit tcp 10.4.1.0 0.0.0.255 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== EDGE · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.35.4.10
+logging source-interface GigabitEthernet0/0/2
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+ip access-list extended OFFICE-TO-COPY
+ permit udp host 10.255.2.10 host 10.35.4.10 eq syslog
+! ===== OFF-SW · step 8 · The Office and the Outer Firewall =====
+hostname OFF-SW
+ip routing
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 40
+ name OFFICE
+vlan 41
+ name OFFICE-SRV
+vlan 999
+ name DEAD
+interface Vlan1
+ shutdown
+! a tripped port in a pump cabinet comes back by itself after five minutes
+errdisable recovery cause bpduguard
+errdisable recovery interval 300
+interface range GigabitEthernet1/0/1 - 16
+ description OFFICE
+ switchport mode access
+ switchport access vlan 40
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/0/17 - 20
+ description OFFICE-SRV
+ switchport mode access
+ switchport access vlan 41
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ storm-control action trap
+ no shutdown
+interface range GigabitEthernet1/0/21 - 23
+ description unused
+ switchport mode access
+ switchport access vlan 999
+ switchport nonegotiate
+ spanning-tree bpduguard enable
+ shutdown
+! a desk that starts answering DHCP is ignored
+ip dhcp snooping
+ip dhcp snooping vlan 40
+no ip dhcp snooping information option
+interface Vlan40
+ description OFFICE
+ ip address 10.4.0.1 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip helper-address 10.4.1.10
+ no shutdown
+interface Vlan41
+ description OFFICE-SRV
+ ip address 10.4.1.1 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ no shutdown
+interface GigabitEthernet1/0/24
+ description EDGE GigabitEthernet0/0/1
+ no switchport
+ ip address 10.255.2.10 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ no shutdown
+ip route 0.0.0.0 0.0.0.0 10.255.2.9
+ntp server 10.255.2.9
+ntp source GigabitEthernet1/0/24
+no ip domain lookup
+! ===== OFF-SW · step 11 · Protecting the Boxes =====
+ip domain name utility.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! office staff run this one, plant staff run the plant
+ip access-list extended ADMIN
+ permit tcp 10.4.1.0 0.0.0.255 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface GigabitEthernet1/0/24
+radius server DC1
+ address ipv4 10.4.1.10 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== OFF-SW · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.35.4.10
+logging source-interface GigabitEthernet1/0/24
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! ===== TEL-HUB · step 9 · Reservoirs over LTE =====
+hostname TEL-HUB
+! the LTE side has its own routing table, so the plant side never holds a default route
+vrf definition WAN
+ address-family ipv4
+ exit-address-family
+crypto key generate rsa modulus 3072 label PLANT
+crypto pki trustpoint PLANT-CA
+ enrollment terminal pem
+ subject-name cn = tel-hub.plant.example
+ rsakeypair PLANT
+ ! no list, no tunnel: a revoked router stays out even if the CA is unreachable
+ revocation-check crl
+ source interface GigabitEthernet0/0/0
+crypto ikev2 proposal PLANT
+ encryption aes-gcm-256
+ prf sha384
+ group 20
+crypto ikev2 policy PLANT
+ match fvrf WAN
+ proposal PLANT
+! certificates are large; split them here, because LTE networks like to drop IP fragments
+crypto ikev2 fragmentation mtu 1200
+crypto ipsec transform-set GCM esp-gcm 256
+ mode tunnel
+crypto pki certificate map SITE-01 10
+ subject-name co cn = r01.sites.plant.example
+crypto ikev2 profile SITE-01
+ match fvrf WAN
+ match certificate SITE-01
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile SITE-01
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile SITE-01
+crypto pki certificate map SITE-02 10
+ subject-name co cn = r02.sites.plant.example
+crypto ikev2 profile SITE-02
+ match fvrf WAN
+ match certificate SITE-02
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile SITE-02
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile SITE-02
+crypto pki certificate map SITE-03 10
+ subject-name co cn = r03.sites.plant.example
+crypto ikev2 profile SITE-03
+ match fvrf WAN
+ match certificate SITE-03
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile SITE-03
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile SITE-03
+crypto pki certificate map SITE-04 10
+ subject-name co cn = r04.sites.plant.example
+crypto ikev2 profile SITE-04
+ match fvrf WAN
+ match certificate SITE-04
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile SITE-04
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile SITE-04
+crypto pki certificate map SITE-05 10
+ subject-name co cn = r05.sites.plant.example
+crypto ikev2 profile SITE-05
+ match fvrf WAN
+ match certificate SITE-05
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile SITE-05
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile SITE-05
+crypto pki certificate map SITE-06 10
+ subject-name co cn = r06.sites.plant.example
+crypto ikev2 profile SITE-06
+ match fvrf WAN
+ match certificate SITE-06
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile SITE-06
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile SITE-06
+crypto pki certificate map SITE-07 10
+ subject-name co cn = r07.sites.plant.example
+crypto ikev2 profile SITE-07
+ match fvrf WAN
+ match certificate SITE-07
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile SITE-07
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile SITE-07
+crypto pki certificate map SITE-08 10
+ subject-name co cn = r08.sites.plant.example
+crypto ikev2 profile SITE-08
+ match fvrf WAN
+ match certificate SITE-08
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile SITE-08
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile SITE-08
+crypto pki certificate map SITE-09 10
+ subject-name co cn = r09.sites.plant.example
+crypto ikev2 profile SITE-09
+ match fvrf WAN
+ match certificate SITE-09
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile SITE-09
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile SITE-09
+ip access-list extended FROM-SITES
+ permit tcp 10.6.0.2 0.0.255.0 eq 502 10.2.0.10 0.0.0.1 established
+ permit tcp 10.6.0.1 0.0.255.0 eq 22 host 10.3.0.20 established
+ permit udp 10.6.0.0 0.0.255.255 10.3.0.10 0.0.0.1 eq ntp
+ permit udp 10.6.0.1 0.0.255.0 10.3.0.10 0.0.0.1 range 1812 1813
+ permit udp 10.6.0.1 0.0.255.0 host 10.3.0.50 eq syslog
+ deny ip any any log
+ip access-list extended FROM-APN
+ permit udp 100.64.6.0 0.0.0.255 host 100.64.0.10 eq isakmp
+ permit esp 100.64.6.0 0.0.0.255 host 100.64.0.10
+ deny ip any any log
+interface GigabitEthernet0/0/0
+ description FW-OT GigabitEthernet0/0/2
+ ip address 10.255.2.14 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip verify unicast source reachable-via rx
+ no shutdown
+interface GigabitEthernet0/0/1
+ description private APN of the mobile operator
+ vrf forwarding WAN
+ ip address 100.64.0.10 255.255.255.248
+ no ip redirects
+ no ip proxy-arp
+ ip access-group FROM-APN in
+ no shutdown
+! the source check ties each tunnel to one site: router 1 cannot send as reservoir 2
+interface Tunnel1
+ description reservoir or borehole 1
+ ip address 10.255.3.2 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip access-group FROM-SITES in
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/1
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.6.1
+ tunnel vrf WAN
+ tunnel protection ipsec profile SITE-01
+interface Tunnel2
+ description reservoir or borehole 2
+ ip address 10.255.3.4 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip access-group FROM-SITES in
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/1
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.6.2
+ tunnel vrf WAN
+ tunnel protection ipsec profile SITE-02
+interface Tunnel3
+ description reservoir or borehole 3
+ ip address 10.255.3.6 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip access-group FROM-SITES in
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/1
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.6.3
+ tunnel vrf WAN
+ tunnel protection ipsec profile SITE-03
+interface Tunnel4
+ description reservoir or borehole 4
+ ip address 10.255.3.8 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip access-group FROM-SITES in
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/1
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.6.4
+ tunnel vrf WAN
+ tunnel protection ipsec profile SITE-04
+interface Tunnel5
+ description reservoir or borehole 5
+ ip address 10.255.3.10 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip access-group FROM-SITES in
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/1
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.6.5
+ tunnel vrf WAN
+ tunnel protection ipsec profile SITE-05
+interface Tunnel6
+ description reservoir or borehole 6
+ ip address 10.255.3.12 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip access-group FROM-SITES in
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/1
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.6.6
+ tunnel vrf WAN
+ tunnel protection ipsec profile SITE-06
+interface Tunnel7
+ description reservoir or borehole 7
+ ip address 10.255.3.14 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip access-group FROM-SITES in
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/1
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.6.7
+ tunnel vrf WAN
+ tunnel protection ipsec profile SITE-07
+interface Tunnel8
+ description reservoir or borehole 8
+ ip address 10.255.3.16 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip access-group FROM-SITES in
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/1
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.6.8
+ tunnel vrf WAN
+ tunnel protection ipsec profile SITE-08
+interface Tunnel9
+ description reservoir or borehole 9
+ ip address 10.255.3.18 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip access-group FROM-SITES in
+ ip verify unicast source reachable-via rx
+ tunnel source GigabitEthernet0/0/1
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.6.9
+ tunnel vrf WAN
+ tunnel protection ipsec profile SITE-09
+ip route vrf WAN 0.0.0.0 0.0.0.0 100.64.0.9
+ip route 10.2.0.0 255.255.255.0 10.255.2.13
+ip route 10.3.0.0 255.255.255.0 10.255.2.13
+ip route 10.6.1.0 255.255.255.248 10.255.3.3
+ip route 10.6.2.0 255.255.255.248 10.255.3.5
+ip route 10.6.3.0 255.255.255.248 10.255.3.7
+ip route 10.6.4.0 255.255.255.248 10.255.3.9
+ip route 10.6.5.0 255.255.255.248 10.255.3.11
+ip route 10.6.6.0 255.255.255.248 10.255.3.13
+ip route 10.6.7.0 255.255.255.248 10.255.3.15
+ip route 10.6.8.0 255.255.255.248 10.255.3.17
+ip route 10.6.9.0 255.255.255.248 10.255.3.19
+ntp server 10.3.0.10
+ntp server 10.3.0.11
+ntp source GigabitEthernet0/0/0
+no ip domain lookup
+! ===== TEL-HUB · step 11 · Protecting the Boxes =====
+ip domain name plant.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! one machine administers the plant
+ip access-list extended ADMIN
+ permit tcp host 10.3.0.20 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface GigabitEthernet0/0/0
+radius server DC1
+ address ipv4 10.3.0.10 auth-port 1812 acct-port 1813
+ key ********
+radius server DC2
+ address ipv4 10.3.0.11 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== TEL-HUB · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.3.0.50
+logging source-interface GigabitEthernet0/0/0
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
+! ===== RTU-R01 · step 9 · Reservoirs over LTE =====
+hostname RTU-R01
+! site 1; for site n change r01, 10.6.1, 10.255.3.2/3 and the SIM
+! the LTE side has its own routing table, so the plant side never holds a default route
+vrf definition WAN
+ address-family ipv4
+ exit-address-family
+crypto key generate rsa modulus 3072 label PLANT
+crypto pki trustpoint PLANT-CA
+ enrollment terminal pem
+ subject-name cn = r01.sites.plant.example
+ rsakeypair PLANT
+ ! it cannot fetch the list before the tunnel is up; the hub does the checking
+ revocation-check none
+crypto ikev2 proposal PLANT
+ encryption aes-gcm-256
+ prf sha384
+ group 20
+crypto ikev2 policy PLANT
+ match fvrf WAN
+ proposal PLANT
+! certificates are large; split them here, because LTE networks like to drop IP fragments
+crypto ikev2 fragmentation mtu 1200
+crypto ipsec transform-set GCM esp-gcm 256
+ mode tunnel
+crypto pki certificate map HUB 10
+ subject-name co cn = tel-hub.plant.example
+crypto ikev2 profile HUB
+ match fvrf WAN
+ match certificate HUB
+ identity local dn
+ authentication remote rsa-sig
+ authentication local rsa-sig
+ pki trustpoint PLANT-CA
+ dpd 30 5 periodic
+crypto ipsec profile HUB
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile HUB
+vlan 6
+ name RTU
+interface Vlan1
+ no ip address
+ shutdown
+ip access-list extended RTU-IN
+ permit tcp 10.6.0.2 0.0.255.0 eq 502 10.2.0.10 0.0.0.1 established
+ permit udp 10.6.0.2 0.0.255.0 10.3.0.10 0.0.0.1 eq ntp
+ deny ip any any log
+interface Vlan6
+ description RTU
+ ip address 10.6.1.1 255.255.255.248
+ no ip redirects
+ no ip proxy-arp
+ ip access-group RTU-IN in
+ no shutdown
+interface FastEthernet0/0/1
+ description RTU
+ switchport mode access
+ switchport access vlan 6
+ no shutdown
+interface range FastEthernet0/0/2 - 4
+ description unused
+ shutdown
+interface GigabitEthernet0/0/0
+ description unused
+ no ip address
+ shutdown
+ip access-list extended FROM-HUB
+ permit udp host 100.64.0.10 any eq isakmp
+ permit esp host 100.64.0.10 any
+ deny ip any any log
+controller Cellular 0/1/0
+ lte sim data-profile 1 attach-profile 1 slot 0
+ ! time from GPS: the tunnel needs a clock first, and the plant clocks are behind the tunnel
+ lte gps mode standalone
+ lte gps nmea
+interface Cellular0/1/0
+ description private APN; the operator gives each SIM a fixed address
+ vrf forwarding WAN
+ ip address negotiated
+ no ip redirects
+ no ip proxy-arp
+ ip access-group FROM-HUB in
+ dialer in-band
+ dialer idle-timeout 0
+ dialer-group 1
+dialer-list 1 protocol ip permit
+interface Tunnel1
+ description TEL-HUB
+ ip address 10.255.3.3 255.255.255.254
+ no ip redirects
+ no ip proxy-arp
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source Cellular0/1/0
+ tunnel mode ipsec ipv4
+ tunnel destination 100.64.0.10
+ tunnel vrf WAN
+ tunnel protection ipsec profile HUB
+ip route vrf WAN 0.0.0.0 0.0.0.0 Cellular0/1/0
+ip route 10.2.0.0 255.255.255.0 10.255.3.2
+ip route 10.3.0.0 255.255.255.0 10.255.3.2
+ntp refclock gps interface Cellular0/1/0
+ntp server 10.3.0.10
+ntp server 10.3.0.11
+ntp source Vlan6
+no ip domain lookup
+! ===== RTU-R01 · step 11 · Protecting the Boxes =====
+ip domain name plant.example
+crypto key generate rsa modulus 3072
+ip ssh version 2
+! one machine administers the plant
+ip access-list extended ADMIN
+ permit tcp host 10.3.0.20 any eq 22
+ deny ip any any log
+! central accounts first; the local one works only when no server answers
+username breakglass privilege 15 algorithm-type scrypt secret ********
+aaa new-model
+ip radius source-interface Vlan6
+radius server DC1
+ address ipv4 10.3.0.10 auth-port 1812 acct-port 1813
+ key ********
+radius server DC2
+ address ipv4 10.3.0.11 auth-port 1812 acct-port 1813
+ key ********
+aaa authentication login default group radius local
+aaa authorization exec default group radius local if-authenticated
+line vty 0 15
+ access-class ADMIN in
+ transport input ssh
+ exec-timeout 10 0
+line con 0
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+no ip source-route
+login on-failure log
+login on-success log
+! ===== RTU-R01 · step 12 · Evidence =====
+service timestamps log datetime msec show-timezone
+logging host 10.3.0.50
+logging source-interface Vlan6
+logging trap informational
+! who changed what, line by line, without the passwords
+archive
+ log config
+  logging enable
+  hidekeys
+  notify syslog contenttype plaintext
