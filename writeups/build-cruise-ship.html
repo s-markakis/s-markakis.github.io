@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}  .xp{font:inherit;color:inherit;letter-spacing:inherit;text-align:inherit;background:none;border:0;border-bottom:1.5px dotted var(--accent);border-radius:0;padding:0;margin:0;cursor:pointer;}
+  .xp::after{content:"?" / "";display:inline-block;width:1.25em;height:1.25em;margin-left:.3em;border-radius:50%;background:var(--accent);color:#fff;font:700 .62em/1.25em var(--font-body);text-align:center;vertical-align:.35em;}
+  .xp-q{display:inline-block;width:1.25em;height:1.25em;border-radius:50%;background:var(--accent);color:#fff;font:700 .72em/1.25em var(--font-body);text-align:center;vertical-align:.12em;}
+  .xp:hover,.xp:focus-visible,.xp[aria-expanded="true"]{background:var(--code-bg);}
+  .xp:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+  .xp-box{width:min(27rem,calc(100vw - 2rem));max-height:75vh;overflow:auto;background:var(--card);color:var(--body);border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:8px;padding:1rem 1.2rem 1.1rem;box-shadow:0 12px 40px rgba(0,0,0,.28);}
+  .xp-box p{margin:0 0 .6rem;font-size:.9rem;line-height:1.6;color:var(--mid);}
+  .xp-box p.xp-t{font-family:var(--font-disp);font-weight:700;font-size:1.1rem;letter-spacing:.03em;color:var(--head);margin-right:2rem;}
+  .xp-box p.xp-h{margin:0;padding:.55rem .8rem;border-left:3px solid var(--defender);background:var(--code-bg);color:var(--mid);}
+  .xp-x{position:absolute;top:.55rem;right:.6rem;width:2rem;height:2rem;border:0;border-radius:50%;background:none;color:var(--body);font-size:1.3rem;line-height:1;cursor:pointer;}
+  .xp-x:hover,.xp-x:focus-visible{background:var(--code-bg);color:var(--head);}
+  @supports (position-area:bottom){@media (min-width:601px){.xp-box{inset:auto;margin:.5rem 0;position-area:bottom span-right;position-try-fallbacks:flip-inline,flip-block,flip-block flip-inline;}}}
+  @media (max-width:600px){.xp-box{inset:auto 0 0 0;margin:0;width:100%;max-width:100%;border-radius:14px 14px 0 0;padding-bottom:calc(1.2rem + env(safe-area-inset-bottom));}.xp-box::backdrop{background:rgba(0,0,0,.35);}}
+  @media print{.xp{border:0;}.xp::after{display:none;}}
+</style>
+<title>Build: The Cruise Ship Network — S. Markakis</title>
+<meta name="description" content="A cruise ship network in 10 steps on MikroTik RouterOS: two cores in two fire zones, four internet carriers that take over from each other, one WireGuard identity that moves with the ship, a separate bridge network, a door for the engine maker that shuts by itself, and shares for a full line.">
+<meta property="og:title" content="Build: The Cruise Ship Network — S. Markakis">
+<meta property="og:description" content="A cruise ship network in 10 steps on MikroTik RouterOS: two cores in two fire zones, four internet carriers that take over from each other, one WireGuard identity that moves with the ship, a separate bridge network, a door for the engine maker that shuts by itself, and shares for a full line.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/build-cruise-ship.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/build-cruise-ship.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/build-cruise-ship.png">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/build-cruise-ship.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .lf-box{fill:var(--bg);stroke:var(--rule);stroke-width:1.5;}
+  .lf-boxa{fill:var(--bg);stroke:var(--accent);stroke-width:1.8;}
+  .lf-boxd{fill:var(--bg);stroke:var(--defender);stroke-width:1.6;}
+  .lf-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:12.5px;fill:var(--mid);letter-spacing:.02em;}
+  .lf-sm{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:10.5px;fill:var(--mid);}
+  .lf-cap{font-family:var(--font-body),sans-serif;font-size:9.5px;fill:var(--body);}
+  .lf-mono{font-family:var(--font-mono),monospace;font-size:9px;fill:var(--body);}
+  .lf-c{text-anchor:middle;}
+  .lf-e{text-anchor:end;}
+  .lf-link{stroke:var(--body);stroke-width:1.4;fill:none;opacity:.7;}
+  .lf-trunk{stroke:var(--defender);stroke-width:2.6;fill:none;}
+  .lf-dash{stroke:var(--body);stroke-width:1.4;fill:none;stroke-dasharray:5,4;opacity:.8;}
+  .lf-pkt{fill:var(--accent);}
+  .lf-ok{fill:var(--defender);}
+  .lf-no{fill:var(--accent);}
+  .lf-acc{fill:var(--accent);}
+  .lf-def{fill:var(--defender);}
+  .lf-gold{fill:var(--gotcha);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  @media (max-width:600px){.cheat td:first-child{white-space:normal;word-break:normal;}.cheat th,.cheat td{padding:.4rem .5rem;}}
+  :root{--v10:#b0453a;--v20:#3a7ca5;--v30:#4f8f4c;--v40:#8a5bb5;--v45:#2f8f8f;--v50:#d9822b;--v60:#c08020;--v99:#6f7f8f;}
+  .lft-port{font-family:var(--font-mono),monospace;font-size:8px;fill:var(--body);paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round;}
+  .lft-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:10.5px;fill:var(--mid);}
+  .lft-chip{font-family:var(--font-mono),monospace;font-size:8px;fill:var(--body);}
+  .lft-badge{font-family:var(--font-disp),sans-serif;font-weight:800;font-size:10px;fill:#fff;}
+  .lft-c{text-anchor:middle;}
+  .lft-e{text-anchor:end;}
+  .lft-led{fill:#3fa34d;}
+  .lft-ring{fill:none;stroke:var(--accent);stroke-width:1.6;transform-box:fill-box;transform-origin:center;animation:lftPulse 2.4s ease-out infinite;}
+  .lft-draw{stroke-dasharray:100;animation:lftDraw 6s ease-out infinite;}
+  .lft-blink{animation:lftBlink 2s ease-in-out infinite;}
+  @keyframes lftPulse{0%{transform:scale(.75);opacity:.9;}100%{transform:scale(1.35);opacity:0;}}
+  @keyframes lftDraw{0%{stroke-dashoffset:100;}35%,100%{stroke-dashoffset:0;}}
+  @keyframes lftBlink{0%,100%{opacity:1;}50%{opacity:.35;}}
+  @media (prefers-reduced-motion:reduce){.lft-ring{animation:none;opacity:.6;}.lft-draw{animation:none;stroke-dasharray:none;}.lft-blink{animation:none;}}
+
+  .bx-svg svg .bx-ghost{opacity:.12;}
+  .bx-svg .bx-ring{display:none;}
+  .bx-svg .bx-new .bx-ring{display:block;}
+  .bx-svg .bx-new use{color:var(--accent)!important;}
+  .bx-svg .bx-new .bx-line{stroke:var(--accent)!important;stroke-dasharray:100;animation:lftDraw 6s ease-out infinite;}
+  .bx-svg .bx-new .bx-blink{stroke:var(--accent)!important;animation:lftBlink 2s ease-in-out infinite;}
+  .bx-svg .bx-ghost .bx-led{display:none;}
+  .bx-svg .bx-cfg{cursor:pointer;}
+  .bx-svg .bx-sel{fill:none;stroke:var(--defender);stroke-width:2;stroke-dasharray:3,3;opacity:0;}
+  .bx-svg .bx-cfg:hover .bx-sel,.bx-svg .bx-cfg:focus .bx-sel{opacity:.6;}
+  .bx-svg .bx-cfg.bx-on .bx-sel{opacity:1;}
+  .bx-svg .bx-cfg:focus{outline:none;}
+  .bx-ctl{display:flex;align-items:center;gap:.5rem;margin:.6rem 0;}
+  .bx-ctl input[type=range]{flex:1;accent-color:var(--accent);}
+  .bx-b{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;background:var(--card);color:var(--mid);border:1px solid var(--rule);border-radius:4px;padding:.35em .8em;cursor:pointer;}
+  .bx-b:hover{border-color:var(--accent);color:var(--accent);}
+  .bx-title{font-family:var(--font-disp);font-weight:700;font-size:1rem;letter-spacing:.04em;text-transform:uppercase;color:var(--head);margin:.4rem 0 .5rem;}
+  .bx-devs{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.6rem;}
+  .bx-devs button{font-family:var(--font-mono);font-size:.75rem;background:var(--card);color:var(--mid);border:1px solid var(--rule);border-radius:999px;padding:.2em .8em;cursor:pointer;}
+  .bx-devs button.on{border-color:var(--accent);color:var(--accent);}
+  .bx-devs button:disabled{opacity:.35;cursor:default;}
+  pre.bx-cfg{max-height:420px;overflow:auto;}
+  pre.bx-cfg .bx-hdr{color:var(--body);font-style:italic;}
+  pre.bx-cfg .bx-add{display:block;background:rgba(198,61,31,.12);border-left:3px solid var(--accent);margin-left:-1.2rem;padding-left:calc(1.2rem - 3px);}
+  .bx-legend{font-size:.8rem;color:var(--body);margin-top:-.6rem;}
+  .bx-add-key{background:rgba(198,61,31,.15);border-left:3px solid var(--accent);padding:0 .4em;}
+  .bx-jump{font-size:.85rem;margin:.2rem 0 1.2rem;}
+  .bx-jump a{font-weight:600;}
+  .bx-jump span{color:var(--body);}
+  details.cfg summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;background:var(--rule);}
+  details.cfg summary::-webkit-details-marker{display:none;}
+  details.cfg summary .term-label{background:none;border:none;}
+  details.cfg .cfg-meta{font-family:var(--font-mono);font-size:.72rem;color:var(--body);padding:.3rem .9rem;}
+  details.cfg[open] .cfg-meta{color:var(--accent);}
+  .vt-bar{display:flex;gap:0;border-bottom:1px solid var(--rule);background:var(--card);}
+  .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;background:none;border:none;border-bottom:2px solid transparent;color:var(--body);padding:.4rem .9rem;cursor:pointer;}
+  .vt-btn.on{color:var(--accent);border-bottom-color:var(--accent);}
+  table.trace td:first-child{white-space:normal;}
+  table.trace td{font-size:.8rem;}
+  table.trace a{white-space:nowrap;}
+  @media (prefers-reduced-motion:reduce){.bx-svg .bx-new .bx-line,.bx-svg .bx-new .bx-blink{animation:none;stroke-dasharray:none;}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Build: The Cruise Ship Network",
+  "description": "A cruise ship network in 10 steps on MikroTik RouterOS: two cores in two fire zones, four internet carriers that take over from each other, one WireGuard identity that moves with the ship, a separate bridge network, a door for the engine maker that shuts by itself, and shares for a full line.",
+  "datePublished": "2026-12-28",
+  "dateModified": "2026-12-28",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/build-cruise-ship.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/build-cruise-ship.png",
+  "keywords": [
+    "mikrotik",
+    "build",
+    "routing",
+    "security",
+    "architecture"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#build-cruise-ship"
+  },
+  "timeRequired": "PT35M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Back to blog</a>
+
+<div class="wrap">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="lfi-router" viewBox="-23 -16 46 32"><path d="M-20 -6 V6 A20 7 0 0 0 20 6 V-6" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><ellipse cx="0" cy="-6" rx="20" ry="7" style="fill:currentColor;fill-opacity:.22;stroke:currentColor;stroke-width:1.6;"/><path d="M-11 -9 L-3 -6 M11 -3 L3 -6 M-6 -2 L-1 -5 M6 -10 L1 -7" style="stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-l3" viewBox="-19 -19 38 38"><rect x="-17" y="-17" width="34" height="34" rx="4" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><rect x="-17" y="-17" width="34" height="34" rx="4" style="fill:currentColor;fill-opacity:.16;"/><path d="M-10 -10 L-3 -3 M10 10 L3 3 M10 -10 L3 -3 M-10 10 L-3 3 M-10 -10 h4 M-10 -10 v4 M10 10 h-4 M10 10 v-4 M10 -10 h-4 M10 -10 v4 M-10 10 h4 M-10 10 v-4" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-l2" viewBox="-25 -11 50 22"><rect x="-23" y="-9" width="46" height="18" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><rect x="-23" y="-9" width="46" height="18" rx="3" style="fill:currentColor;fill-opacity:.16;"/><path d="M-12 -3 H12 M8 -6 L12 -3 L8 0 M12 3 H-12 M-8 0 L-12 3 L-8 6" style="stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round;"/></symbol>
+<symbol id="lfi-pc" viewBox="-14 -14 28 28"><rect x="-12" y="-12" width="24" height="16" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-9" y="-9" width="18" height="10" style="fill:currentColor;fill-opacity:.22;"/><path d="M-2 4 V8 M2 4 V8 M-7 10 H7" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-laptop" viewBox="-16 -12 32 24"><rect x="-11" y="-11" width="22" height="14" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-8" y="-8" width="16" height="8" style="fill:currentColor;fill-opacity:.22;"/><path d="M-15 5 H15 L12 9 H-12 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/></symbol>
+<symbol id="lfi-phone" viewBox="-11 -11 22 22"><path d="M-9 -2 H9 L8 9 H-8 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;"/><path d="M-9 -6 Q0 -11 9 -6 L8 -3 H-8 Z" style="fill:currentColor;fill-opacity:.35;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;"/><path d="M-4 2 h2 M1 2 h2 M-4 5 h2 M1 5 h2" style="stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-printer" viewBox="-15 -13 30 26"><rect x="-8" y="-11" width="16" height="8" style="fill:var(--card);stroke:currentColor;stroke-width:1.4;"/><rect x="-13" y="-4" width="26" height="12" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-13" y="-4" width="26" height="12" rx="2" style="fill:currentColor;fill-opacity:.18;"/><rect x="-7" y="4" width="14" height="6" style="fill:var(--card);stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-server" viewBox="-11 -16 22 32"><rect x="-9" y="-15" width="18" height="30" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-9" y="-15" width="18" height="30" rx="2" style="fill:currentColor;fill-opacity:.18;"/><path d="M-5 -9 H5 M-5 -5 H5 M-5 -1 H5" style="stroke:currentColor;stroke-width:1.4;"/><circle cx="0" cy="9" r="1.8" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-ap" viewBox="-17 -13 34 26"><path d="M-6 -2 A8 8 0 0 1 6 -2 M-10 -6 A13 13 0 0 1 10 -6" style="stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;"/><rect x="-15" y="2" width="30" height="9" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-15" y="2" width="30" height="9" rx="3" style="fill:currentColor;fill-opacity:.2;"/></symbol>
+<symbol id="lfi-camera" viewBox="-14 -11 28 22"><rect x="-12" y="-7" width="19" height="10" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><path d="M7 -5 L12 -8 V4 L7 1 Z" style="fill:currentColor;fill-opacity:.35;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;"/><path d="M-4 3 V9 M-8 9 H0" style="stroke:currentColor;stroke-width:1.5;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-modem" viewBox="-17 -9 34 18"><rect x="-15" y="-6" width="30" height="12" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><circle cx="-8" cy="0" r="1.6" style="fill:#3fa34d;"/><circle cx="-3" cy="0" r="1.6" style="fill:#3fa34d;"/><circle cx="2" cy="0" r="1.6" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-cloud" viewBox="-52 -24 104 48"><path d="M-36 18 C-52 18 -52 -4 -36 -4 C-36 -20 -12 -24 -4 -12 C4 -26 30 -22 30 -6 C48 -8 50 18 34 18 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><path d="M-36 18 C-52 18 -52 -4 -36 -4 C-36 -20 -12 -24 -4 -12 C4 -26 30 -22 30 -6 C48 -8 50 18 34 18 Z" style="fill:currentColor;fill-opacity:.12;"/></symbol>
+<symbol id="lfi-pinpad" viewBox="-10 -14 20 28"><rect x="-8" y="-12" width="16" height="24" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-5" y="-9" width="10" height="6" style="fill:currentColor;fill-opacity:.3;"/><path d="M-4 0 h2 M1 0 h2 M-4 3 h2 M1 3 h2 M-4 6 h2 M1 6 h2" style="stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-console" viewBox="-16 -10 32 20"><path d="M-12 -6 H12 Q16 -6 15 0 L13 6 Q11 9 8 6 L5 3 H-5 L-8 6 Q-11 9 -13 6 L-15 0 Q-16 -6 -12 -6 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><path d="M-9 -2 h5 M-6.5 -4.5 v5" style="stroke:currentColor;stroke-width:1.4;"/><circle cx="6" cy="-3" r="1.4" style="fill:currentColor;"/><circle cx="9" cy="-1" r="1.4" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-tablet" viewBox="-12 -15 24 30"><rect x="-10" y="-13" width="20" height="26" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-7" y="-10" width="14" height="18" style="fill:currentColor;fill-opacity:.22;"/><circle cx="0" cy="10.5" r="1.2" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-display" viewBox="-19 -14 38 28"><rect x="-17" y="-12" width="34" height="20" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-14" y="-9" width="28" height="14" style="fill:currentColor;fill-opacity:.25;"/><path d="M-5 12 H5 M0 8 V12" style="stroke:currentColor;stroke-width:1.6;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-iot" viewBox="-12 -12 24 24"><rect x="-8" y="-8" width="16" height="16" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-4" y="-4" width="8" height="8" style="fill:currentColor;fill-opacity:.35;"/><path d="M-4 -11 v3 M0 -11 v3 M4 -11 v3 M-4 8 v3 M0 8 v3 M4 8 v3 M-11 -4 h3 M-11 0 h3 M-11 4 h3 M8 -4 h3 M8 0 h3 M8 4 h3" style="stroke:currentColor;stroke-width:1.2;"/></symbol>
+<symbol id="lfi-scanner" viewBox="-12 -14 24 28"><path d="M-6 -12 H8 L9 -2 L4 -1 L3 12 H-3 L-4 -1 H-7 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><rect x="-3" y="-9" width="9" height="5" style="fill:currentColor;fill-opacity:.3;"/><path d="M9 -10 L14 -12 M9 -7 L14 -7" style="stroke:var(--accent);stroke-width:1.2;"/></symbol>
+<symbol id="lfi-pos" viewBox="-16 -15 32 30"><rect x="-8" y="-13" width="16" height="12" rx="1.5" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-6" y="-11" width="12" height="7" style="fill:currentColor;fill-opacity:.25;"/><path d="M0 -1 V3" style="stroke:currentColor;stroke-width:1.6;"/><rect x="-14" y="3" width="28" height="9" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><path d="M-8 7.5 H8" style="stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-lte" viewBox="-14 -16 28 32"><path d="M0 -6 L-7 14 M0 -6 L7 14 M-4 6 H4" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/><circle cx="0" cy="-7" r="2.4" style="fill:currentColor;"/><path d="M-6 -12 A8 8 0 0 0 -6 -2 M6 -12 A8 8 0 0 1 6 -2" style="stroke:currentColor;stroke-width:1.4;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-speaker" viewBox="-12 -12 24 24"><path d="M-8 -4 H-3 L4 -10 V10 L-3 4 H-8 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><path d="M7 -5 A7 7 0 0 1 7 5" style="stroke:currentColor;stroke-width:1.4;fill:none;"/></symbol>
+<symbol id="lfi-scale" viewBox="-15 -12 30 24"><rect x="-13" y="-4" width="26" height="12" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><path d="M-11 -8 H11" style="stroke:currentColor;stroke-width:2;stroke-linecap:round;"/><rect x="2" y="-1" width="8" height="5" style="fill:currentColor;fill-opacity:.3;"/></symbol>
+<symbol id="lfi-dish" viewBox="-14 -14 28 28"><ellipse cx="-1" cy="-3" rx="10" ry="6" transform="rotate(-25)" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><ellipse cx="-1" cy="-3" rx="10" ry="6" transform="rotate(-25)" style="fill:currentColor;fill-opacity:.2;"/><path d="M0 2 V12 M-5 12 H5" style="stroke:currentColor;stroke-width:1.6;stroke-linecap:round;"/></symbol><symbol id="lfi-radar" viewBox="-14 -14 28 28"><path d="M-11 -6 H11 L9 -2 H-9 Z" style="fill:currentColor;fill-opacity:.3;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;"/><path d="M0 -2 V8 M-6 12 L0 8 L6 12" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/></symbol><symbol id="lfi-ship" viewBox="-18 -12 36 24"><path d="M-16 2 H16 L11 9 H-11 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><rect x="-8" y="-6" width="14" height="8" style="fill:currentColor;fill-opacity:.25;stroke:currentColor;stroke-width:1.3;"/><path d="M-2 -6 V-10" style="stroke:currentColor;stroke-width:1.5;"/></symbol><symbol id="lfi-fuel" viewBox="-12 -14 24 28"><rect x="-8" y="-11" width="12" height="22" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-5" y="-8" width="6" height="5" style="fill:currentColor;fill-opacity:.3;"/><path d="M4 -6 H8 V6 Q8 9 5 9" style="stroke:currentColor;stroke-width:1.4;fill:none;"/></symbol></defs></svg>
+  <p class="post-meta"><span>Build Series</span> &nbsp;·&nbsp; MikroTik RouterOS &nbsp;·&nbsp; December 2026</p>
+  <h1 class="post-title">Build: The<br>Cruise Ship Network</h1>
+  <p class="post-subtitle">Five thousand people, and the internet changes six times a day: a cable in port, 5G along the coast, low satellites at sea, and one slow high satellite when nothing else answers. A fire may take half of the network, and dinner still has to be paid for. And on the bridge, nobody should notice any of it.</p>
+  <div class="tags">
+    <span class="tag">Build Series</span>
+    <span class="tag">MikroTik RouterOS</span>
+    <span class="tag">Failover</span>
+    <span class="tag">VRRP</span>
+    <span class="tag">WireGuard</span>
+    <span class="tag">OT Segmentation</span>
+    <span class="tag">QoS</span>
+  </div>
+  <hr class="title-rule">
+
+  <div style="margin-bottom:2rem;">
+<div class="bx" id="bx">
+<div class="diagram-wrap bx-svg">
+<svg viewBox="0 0 760 632" role="img" aria-label="Interactive topology of the cruise ship: use the step slider to build it up, select a device to see its configuration">
+<g class="bx-el" data-step="1"><rect x="20" y="184" width="340" height="104" rx="12" style="fill:var(--accent);fill-opacity:.05;stroke:var(--accent);stroke-width:1.3;stroke-dasharray:6,5;"/><text class="lft-name" x="32" y="200" style="fill:var(--accent);">FORWARD FIRE ZONE</text></g>
+<g class="bx-el" data-step="1"><rect x="400" y="184" width="340" height="104" rx="12" style="fill:var(--v45);fill-opacity:.05;stroke:var(--v45);stroke-width:1.3;stroke-dasharray:6,5;"/><text class="lft-name" x="412" y="200" style="fill:var(--v45);">AFTER FIRE ZONE</text></g>
+<g class="bx-el" data-step="7"><rect x="150" y="446" width="460" height="154" rx="12" style="fill:var(--gotcha);fill-opacity:.05;stroke:var(--gotcha);stroke-width:1.3;stroke-dasharray:6,5;"/><text class="lft-name" x="162" y="462" style="fill:var(--gotcha);">THE BRIDGE AND THE ENGINE</text></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="110" y1="128" x2="380" y2="66" style="stroke:var(--body);stroke-width:1.3;"/><circle class="lft-led bx-led" cx="155.9" cy="117.5" r="2.2"/><circle class="lft-led bx-led" cx="334.1" cy="76.5" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="250" y1="128" x2="380" y2="66" style="stroke:var(--body);stroke-width:1.3;"/><circle class="lft-led bx-led" cx="272.1" cy="117.5" r="2.2"/><circle class="lft-led bx-led" cx="357.9" cy="76.5" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="510" y1="128" x2="380" y2="66" style="stroke:var(--body);stroke-width:1.3;"/><circle class="lft-led bx-led" cx="487.9" cy="117.5" r="2.2"/><circle class="lft-led bx-led" cx="402.1" cy="76.5" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="650" y1="128" x2="380" y2="66" style="stroke:var(--body);stroke-width:1.3;"/><circle class="lft-led bx-led" cx="604.1" cy="117.5" r="2.2"/><circle class="lft-led bx-led" cx="425.9" cy="76.5" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="190" y1="236" x2="110" y2="128" style="stroke:var(--body);stroke-width:1.6;"/><circle class="lft-led bx-led" cx="176.4" cy="217.6" r="2.2"/><circle class="lft-led bx-led" cx="123.6" cy="146.4" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="190" y1="236" x2="250" y2="128" style="stroke:var(--body);stroke-width:1.6;"/><circle class="lft-led bx-led" cx="200.2" cy="217.6" r="2.2"/><circle class="lft-led bx-led" cx="239.8" cy="146.4" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="570" y1="236" x2="510" y2="128" style="stroke:var(--body);stroke-width:1.6;"/><circle class="lft-led bx-led" cx="559.8" cy="217.6" r="2.2"/><circle class="lft-led bx-led" cx="520.2" cy="146.4" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="570" y1="236" x2="650" y2="128" style="stroke:var(--body);stroke-width:1.6;"/><circle class="lft-led bx-led" cx="583.6" cy="217.6" r="2.2"/><circle class="lft-led bx-led" cx="636.4" cy="146.4" r="2.2"/></g>
+<g class="bx-el" data-step="6"><line class="bx-line" pathLength="100" x1="380" y1="60" x2="590" y2="52" style="stroke:var(--defender);stroke-width:1.6;"/><circle class="lft-led bx-led" cx="415.7" cy="58.6" r="2.2"/><circle class="lft-led bx-led" cx="554.3" cy="53.4" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="190" y1="236" x2="380" y2="312" style="stroke:var(--body);stroke-width:2.4;"/><circle class="lft-led bx-led" cx="222.3" cy="248.9" r="2.2"/><circle class="lft-led bx-led" cx="347.7" cy="299.1" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="570" y1="236" x2="380" y2="312" style="stroke:var(--body);stroke-width:2.4;"/><circle class="lft-led bx-led" cx="537.7" cy="248.9" r="2.2"/><circle class="lft-led bx-led" cx="412.3" cy="299.1" r="2.2"/></g>
+<g class="bx-el" data-step="1"><path d="M380 312 V346 M62 346 H698" style="fill:none;stroke:var(--body);stroke-width:1.6;"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="62" y1="346" x2="62" y2="366" style="stroke:var(--body);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="62.0" cy="349.4" r="2.2"/><circle class="lft-led bx-led" cx="62.0" cy="362.6" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="168" y1="346" x2="168" y2="366" style="stroke:var(--body);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="168.0" cy="349.4" r="2.2"/><circle class="lft-led bx-led" cx="168.0" cy="362.6" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="274" y1="346" x2="274" y2="366" style="stroke:var(--body);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="274.0" cy="349.4" r="2.2"/><circle class="lft-led bx-led" cx="274.0" cy="362.6" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="380" y1="346" x2="380" y2="366" style="stroke:var(--body);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="380.0" cy="349.4" r="2.2"/><circle class="lft-led bx-led" cx="380.0" cy="362.6" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="486" y1="346" x2="486" y2="366" style="stroke:var(--body);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="486.0" cy="349.4" r="2.2"/><circle class="lft-led bx-led" cx="486.0" cy="362.6" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="592" y1="346" x2="592" y2="366" style="stroke:var(--body);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="592.0" cy="349.4" r="2.2"/><circle class="lft-led bx-led" cx="592.0" cy="362.6" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="698" y1="346" x2="698" y2="366" style="stroke:var(--body);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="698.0" cy="349.4" r="2.2"/><circle class="lft-led bx-led" cx="698.0" cy="362.6" r="2.2"/></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="62" cy="386" r="20.0"/><use href="#lfi-phone" x="51.0" y="375.0" width="22" height="22" style="color:var(--v99);"/><text class="lft-name lft-c" x="62" y="410.0">GUESTS</text><text class="lft-chip lft-c" x="62" y="420.0" style="fill:var(--body);">internet only</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="168" cy="386" r="20.0"/><use href="#lfi-phone" x="157.0" y="375.0" width="22" height="22" style="color:var(--v45);"/><text class="lft-name lft-c" x="168" y="410.0">CREW</text><text class="lft-chip lft-c" x="168" y="420.0" style="fill:var(--body);">internet only</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="274" cy="386" r="25.0"/><use href="#lfi-pos" x="258.0" y="371.0" width="32" height="30" style="color:var(--defender);"/><text class="lft-name lft-c" x="274" y="414.0">TILLS</text><text class="lft-chip lft-c" x="274" y="424.0" style="fill:var(--body);">bars, shops</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="380" cy="386" r="25.0"/><use href="#lfi-server" x="369.0" y="370.0" width="22" height="32" style="color:var(--accent);"/><text class="lft-name lft-c" x="380" y="415.0">SERVERS</text><text class="lft-chip lft-c" x="380" y="425.0" style="fill:var(--body);">accounts, lists</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="486" cy="386" r="28.0"/><use href="#lfi-display" x="467.0" y="372.0" width="38" height="28" style="color:var(--defender);"/><text class="lft-name lft-c" x="486" y="413.0">MUSTER</text><text class="lft-chip lft-c" x="486" y="423.0" style="fill:var(--body);">lifeboat lists</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="592" cy="386" r="23.0"/><use href="#lfi-camera" x="578.0" y="375.0" width="28" height="22" style="color:var(--v45);"/><text class="lft-name lft-c" x="592" y="410.0">CAMS</text><text class="lft-chip lft-c" x="592" y="420.0" style="fill:var(--body);">to the recorder</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="698" cy="386" r="25.0"/><use href="#lfi-laptop" x="682.0" y="374.0" width="32" height="24" style="color:var(--mid);"/><text class="lft-name lft-c" x="698" y="411.0">IT</text><text class="lft-chip lft-c" x="698" y="421.0" style="fill:var(--body);">both cores</text></g>
+<g class="bx-el" data-step="7"><path d="M433 346 V486 H400" style="fill:none;stroke:var(--gotcha);stroke-width:2;"/></g>
+<g class="bx-el" data-step="7"><line class="bx-line" pathLength="100" x1="380" y1="486" x2="240" y2="546" style="stroke:var(--body);stroke-width:1.4;"/><circle class="lft-led bx-led" cx="356.2" cy="496.2" r="2.2"/><circle class="lft-led bx-led" cx="263.8" cy="535.8" r="2.2"/></g>
+<g class="bx-el" data-step="7"><line class="bx-line" pathLength="100" x1="380" y1="486" x2="520" y2="546" style="stroke:var(--body);stroke-width:1.4;"/><circle class="lft-led bx-led" cx="403.8" cy="496.2" r="2.2"/><circle class="lft-led bx-led" cx="496.2" cy="535.8" r="2.2"/></g>
+<g class="bx-el" data-step="7"><line class="bx-line" pathLength="100" x1="380" y1="486" x2="380" y2="546" style="stroke:var(--body);stroke-width:1.4;"/><circle class="lft-led bx-led" cx="380.0" cy="496.2" r="2.2"/><circle class="lft-led bx-led" cx="380.0" cy="535.8" r="2.2"/></g>
+<g class="bx-el bx-dev" data-step="7"><circle class="bx-ring lft-ring" cx="240" cy="554" r="21.0"/><use href="#lfi-iot" x="228.0" y="542.0" width="24" height="24" style="color:var(--gotcha);"/><text class="lft-name lft-c" x="240" y="579.0">SENSORS</text><text class="lft-chip lft-c" x="240" y="589.0" style="fill:var(--body);">position, one way</text></g>
+<g class="bx-el bx-dev" data-step="7"><circle class="bx-ring lft-ring" cx="520" cy="554" r="28.0"/><use href="#lfi-display" x="501.0" y="540.0" width="38" height="28" style="color:var(--gotcha);"/><text class="lft-name lft-c" x="520" y="581.0">HELM</text><text class="lft-chip lft-c" x="520" y="591.0" style="fill:var(--body);">charts, consoles</text></g>
+<g class="bx-el bx-dev" data-step="8"><circle class="bx-ring lft-ring" cx="380" cy="554" r="21.0"/><use href="#lfi-iot" x="368.0" y="542.0" width="24" height="24" style="color:var(--accent);"/><text class="lft-name lft-c" x="380" y="579.0">ENGINE</text><text class="lft-chip lft-c" x="380" y="589.0" style="fill:var(--body);">behind the door</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="380" cy="58" r="50"/><use href="#lfi-cloud" x="328" y="34" width="104" height="48" style="color:var(--defender);"/><text class="lft-name lft-c" x="380" y="64" style="fill:var(--defender);">Internet</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="6" data-dev="hq" tabindex="0" role="button" aria-label="Show the configuration of OFFICE"><circle class="bx-ring lft-ring" cx="620" cy="52" r="32.0"/><circle class="bx-sel" cx="620" cy="52" r="28.0"/><use href="#lfi-router" x="597.0" y="36.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name " x="652" y="50">OFFICE</text><text class="lft-chip " x="652" y="60" style="fill:var(--body);">ashore</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="110" cy="128" r="34.0"/><use href="#lfi-l2" x="85.0" y="117.0" width="50" height="22" style="color:var(--mid);"/><text class="lft-name lft-e" x="84" y="126">PORT CABLE</text><text class="lft-chip lft-e" x="84" y="136" style="fill:var(--body);">in harbour</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="250" cy="128" r="23.0"/><use href="#lfi-dish" x="236.0" y="114.0" width="28" height="28" style="color:var(--mid);"/><text class="lft-name lft-e" x="224" y="126">LEO</text><text class="lft-chip lft-e" x="224" y="136" style="fill:var(--body);">low satellites</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="510" cy="128" r="26.0"/><use href="#lfi-ap" x="493.0" y="115.0" width="34" height="26" style="color:var(--mid);"/><text class="lft-name " x="536" y="126">5G</text><text class="lft-chip " x="536" y="136" style="fill:var(--body);">along the coast</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="650" cy="128" r="23.0"/><use href="#lfi-dish" x="636.0" y="114.0" width="28" height="28" style="color:var(--mid);"/><text class="lft-name " x="676" y="126">GEO</text><text class="lft-chip " x="676" y="136" style="fill:var(--body);">always there</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="fwd" tabindex="0" role="button" aria-label="Show the configuration of CORE-FWD"><circle class="bx-ring lft-ring" cx="190" cy="236" r="32.0"/><circle class="bx-sel" cx="190" cy="236" r="28.0"/><use href="#lfi-router" x="167.0" y="220.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-e" x="156" y="234">CORE-FWD</text><text class="lft-chip lft-e" x="156" y="244" style="fill:var(--body);">port and LEO</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="aft" tabindex="0" role="button" aria-label="Show the configuration of CORE-AFT"><circle class="bx-ring lft-ring" cx="570" cy="236" r="32.0"/><circle class="bx-sel" cx="570" cy="236" r="28.0"/><use href="#lfi-router" x="547.0" y="220.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name " x="604" y="234">CORE-AFT</text><text class="lft-chip " x="604" y="244" style="fill:var(--body);">5G and GEO</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="380" cy="312" r="34.0"/><use href="#lfi-l2" x="355.0" y="301.0" width="50" height="22" style="color:var(--mid);"/><text class="lft-name " x="416" y="316">the ship's switches</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="7" data-dev="brg" tabindex="0" role="button" aria-label="Show the configuration of BRIDGE"><circle class="bx-ring lft-ring" cx="380" cy="486" r="32.0"/><circle class="bx-sel" cx="380" cy="486" r="28.0"/><use href="#lfi-router" x="357.0" y="470.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-e" x="348" y="484">BRIDGE</text><text class="lft-chip lft-e" x="348" y="494" style="fill:var(--body);">no default route</text></g>
+<text id="bx-steplabel" class="lft-name" x="20" y="20" style="fill:var(--accent);">FULL NETWORK</text>
+<text id="bx-adds" class="lft-chip" x="20" y="34">all 10 steps built</text>
+<text class="lft-chip" x="20" y="624">Drag the slider to build the network step by step. Devices with a config are clickable.</text>
+</svg>
+</div>
+<div class="bx-ctl"><button type="button" class="bx-b" data-bx="prev" aria-label="Previous step">◀</button><input type="range" id="bx-range" min="1" max="10" value="10" aria-label="Build step"><button type="button" class="bx-b" data-bx="next" aria-label="Next step">▶</button><button type="button" class="bx-b bx-all" data-bx="all">Full network</button></div>
+<div class="bx-panel"><p class="bx-title" id="bx-title">Full network · all steps built</p><div class="bx-devs" id="bx-devs"></div><div class="term-wrap"><span class="term-label" id="bx-cfglabel">Select a device to see its configuration</span><pre class="term bx-cfg" id="bx-cfg"></pre></div><p class="bx-legend"><span class="bx-add-key">highlighted</span> = lines added in the selected step · earlier steps shown plain · later steps hidden</p></div>
+<script type="application/json" id="bx-data" data-full="1">{"steps": [{"n": 1, "title": "Nine Networks, Twice", "adds": "the same zones in both cores"}, {"n": 2, "title": "One Gateway out of Two", "adds": "either core can burn"}, {"n": 3, "title": "Who May Talk to Whom", "adds": "tills, tablets and cameras reach one server"}, {"n": 4, "title": "Four Ways off the Ship", "adds": "port cable, 5G, low and high satellites"}, {"n": 5, "title": "The Lookout", "adds": "the core with the best carrier leads"}, {"n": 6, "title": "One Ship, One Key", "adds": "the office finds the ship anywhere"}, {"n": 7, "title": "The Bridge", "adds": "its own router, and one cable"}, {"n": 8, "title": "The Engine Maker's Door", "adds": "open for two hours, then shut"}, {"n": 9, "title": "Everybody's Share", "adds": "guests can't slow down the ship"}, {"n": 10, "title": "The Drill", "adds": "cut every cable, burn every zone"}], "devices": {"fwd": "CORE-FWD", "aft": "CORE-AFT", "brg": "BRIDGE", "hq": "OFFICE"}, "configs": {"fwd": [{"step": 1, "title": "Nine Networks, Twice", "label": "CORE-FWD", "text": "/system identity set name=CORE-FWD\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip service set ssh address=10.90.99.0/24\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/interface bridge add name=ship protocol-mode=none \\\n    comment=\"without it a virtual router never hears its shared address\"\n/interface bridge port add bridge=ship interface=lan\n/interface vlan\nadd name=GUESTS vlan-id=10 interface=ship comment=\"phones and televisions\"\nadd name=CREW vlan-id=20 interface=ship comment=\"crew phones\"\nadd name=TILLS vlan-id=30 interface=ship comment=\"bars and shops\"\nadd name=MUSTER vlan-id=40 interface=ship comment=\"lifeboat station tablets\"\nadd name=CAMS vlan-id=50 interface=ship comment=\"cameras\"\nadd name=SERVERS vlan-id=60 interface=ship comment=\"accounts, muster list, recorder\"\nadd name=BRIDGE vlan-id=70 interface=ship comment=\"the bridge router, and nothing else\"\nadd name=IT vlan-id=99 interface=ship comment=\"the ship's IT office\"\n/ip address\nadd address=10.100.0.2/19 interface=GUESTS\nadd address=10.90.20.2/24 interface=CREW\nadd address=10.90.30.2/24 interface=TILLS\nadd address=10.90.40.2/24 interface=MUSTER\nadd address=10.90.50.2/24 interface=CAMS\nadd address=10.90.60.2/24 interface=SERVERS\nadd address=10.90.70.2/24 interface=BRIDGE\nadd address=10.90.99.2/24 interface=IT", "mikrotik": "/system identity set name=CORE-FWD\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip service set ssh address=10.90.99.0/24\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/interface bridge add name=ship protocol-mode=none \\\n    comment=\"without it a virtual router never hears its shared address\"\n/interface bridge port add bridge=ship interface=lan\n/interface vlan\nadd name=GUESTS vlan-id=10 interface=ship comment=\"phones and televisions\"\nadd name=CREW vlan-id=20 interface=ship comment=\"crew phones\"\nadd name=TILLS vlan-id=30 interface=ship comment=\"bars and shops\"\nadd name=MUSTER vlan-id=40 interface=ship comment=\"lifeboat station tablets\"\nadd name=CAMS vlan-id=50 interface=ship comment=\"cameras\"\nadd name=SERVERS vlan-id=60 interface=ship comment=\"accounts, muster list, recorder\"\nadd name=BRIDGE vlan-id=70 interface=ship comment=\"the bridge router, and nothing else\"\nadd name=IT vlan-id=99 interface=ship comment=\"the ship's IT office\"\n/ip address\nadd address=10.100.0.2/19 interface=GUESTS\nadd address=10.90.20.2/24 interface=CREW\nadd address=10.90.30.2/24 interface=TILLS\nadd address=10.90.40.2/24 interface=MUSTER\nadd address=10.90.50.2/24 interface=CAMS\nadd address=10.90.60.2/24 interface=SERVERS\nadd address=10.90.70.2/24 interface=BRIDGE\nadd address=10.90.99.2/24 interface=IT"}, {"step": 2, "title": "One Gateway out of Two", "label": "CORE-FWD", "text": "/interface vrrp\nadd name=vr-GUESTS interface=GUESTS vrid=10 version=3 priority=100\nadd name=vr-CREW interface=CREW vrid=20 version=3 priority=100\nadd name=vr-TILLS interface=TILLS vrid=30 version=3 priority=100\nadd name=vr-MUSTER interface=MUSTER vrid=40 version=3 priority=100\nadd name=vr-CAMS interface=CAMS vrid=50 version=3 priority=100\nadd name=vr-SERVERS interface=SERVERS vrid=60 version=3 priority=100\nadd name=vr-BRIDGE interface=BRIDGE vrid=70 version=3 priority=100\nadd name=vr-IT interface=IT vrid=99 version=3 priority=100\n/ip address\nadd address=10.100.0.1/32 interface=vr-GUESTS\nadd address=10.90.20.1/32 interface=vr-CREW\nadd address=10.90.30.1/32 interface=vr-TILLS\nadd address=10.90.40.1/32 interface=vr-MUSTER\nadd address=10.90.50.1/32 interface=vr-CAMS\nadd address=10.90.60.1/32 interface=vr-SERVERS\nadd address=10.90.70.1/32 interface=vr-BRIDGE\nadd address=10.90.99.1/32 interface=vr-IT\n/interface list\nadd name=guests\nadd name=crew\nadd name=tills\nadd name=muster\nadd name=cams\nadd name=servers\nadd name=bridge\nadd name=it\n/interface list member\nadd list=guests interface=GUESTS\nadd list=guests interface=vr-GUESTS\nadd list=crew interface=CREW\nadd list=crew interface=vr-CREW\nadd list=tills interface=TILLS\nadd list=tills interface=vr-TILLS\nadd list=muster interface=MUSTER\nadd list=muster interface=vr-MUSTER\nadd list=cams interface=CAMS\nadd list=cams interface=vr-CAMS\nadd list=servers interface=SERVERS\nadd list=servers interface=vr-SERVERS\nadd list=bridge interface=BRIDGE\nadd list=bridge interface=vr-BRIDGE\nadd list=it interface=IT\nadd list=it interface=vr-IT\n/ip pool\nadd name=guests ranges=10.100.1.0-10.100.15.255\nadd name=crew ranges=10.90.20.100-10.90.20.170\n/ip dhcp-server\nadd name=guests interface=GUESTS address-pool=guests lease-time=2h\nadd name=crew interface=CREW address-pool=crew lease-time=1d\n/ip dhcp-server network\nadd address=10.100.0.0/19 gateway=10.100.0.1 dns-server=10.100.0.1\nadd address=10.90.20.0/24 gateway=10.90.20.1 dns-server=10.90.20.1", "mikrotik": "/interface vrrp\nadd name=vr-GUESTS interface=GUESTS vrid=10 version=3 priority=100\nadd name=vr-CREW interface=CREW vrid=20 version=3 priority=100\nadd name=vr-TILLS interface=TILLS vrid=30 version=3 priority=100\nadd name=vr-MUSTER interface=MUSTER vrid=40 version=3 priority=100\nadd name=vr-CAMS interface=CAMS vrid=50 version=3 priority=100\nadd name=vr-SERVERS interface=SERVERS vrid=60 version=3 priority=100\nadd name=vr-BRIDGE interface=BRIDGE vrid=70 version=3 priority=100\nadd name=vr-IT interface=IT vrid=99 version=3 priority=100\n/ip address\nadd address=10.100.0.1/32 interface=vr-GUESTS\nadd address=10.90.20.1/32 interface=vr-CREW\nadd address=10.90.30.1/32 interface=vr-TILLS\nadd address=10.90.40.1/32 interface=vr-MUSTER\nadd address=10.90.50.1/32 interface=vr-CAMS\nadd address=10.90.60.1/32 interface=vr-SERVERS\nadd address=10.90.70.1/32 interface=vr-BRIDGE\nadd address=10.90.99.1/32 interface=vr-IT\n/interface list\nadd name=guests\nadd name=crew\nadd name=tills\nadd name=muster\nadd name=cams\nadd name=servers\nadd name=bridge\nadd name=it\n/interface list member\nadd list=guests interface=GUESTS\nadd list=guests interface=vr-GUESTS\nadd list=crew interface=CREW\nadd list=crew interface=vr-CREW\nadd list=tills interface=TILLS\nadd list=tills interface=vr-TILLS\nadd list=muster interface=MUSTER\nadd list=muster interface=vr-MUSTER\nadd list=cams interface=CAMS\nadd list=cams interface=vr-CAMS\nadd list=servers interface=SERVERS\nadd list=servers interface=vr-SERVERS\nadd list=bridge interface=BRIDGE\nadd list=bridge interface=vr-BRIDGE\nadd list=it interface=IT\nadd list=it interface=vr-IT\n/ip pool\nadd name=guests ranges=10.100.1.0-10.100.15.255\nadd name=crew ranges=10.90.20.100-10.90.20.170\n/ip dhcp-server\nadd name=guests interface=GUESTS address-pool=guests lease-time=2h\nadd name=crew interface=CREW address-pool=crew lease-time=1d\n/ip dhcp-server network\nadd address=10.100.0.0/19 gateway=10.100.0.1 dns-server=10.100.0.1\nadd address=10.90.20.0/24 gateway=10.90.20.1 dns-server=10.90.20.1"}, {"step": 3, "title": "Who May Talk to Whom", "label": "CORE-FWD", "text": "/ip firewall address-list\nadd list=other-core address=10.100.0.3\nadd list=other-core address=10.90.20.3\nadd list=other-core address=10.90.30.3\nadd list=other-core address=10.90.40.3\nadd list=other-core address=10.90.50.3\nadd list=other-core address=10.90.60.3\nadd list=other-core address=10.90.70.3\nadd list=other-core address=10.90.99.3\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=drop connection-state=invalid\nadd chain=input action=accept protocol=vrrp src-address-list=other-core\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface-list=it\nadd chain=input action=accept protocol=icmp in-interface-list=it\nadd chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=guests\nadd chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=crew\nadd chain=input action=drop comment=\"everything else to the router\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=accept in-interface-list=tills dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=443\nadd chain=forward action=accept in-interface-list=muster dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=8443\nadd chain=forward action=accept in-interface-list=cams dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=554\nadd chain=forward action=drop comment=\"everything else between zones\"", "mikrotik": "/ip firewall address-list\nadd list=other-core address=10.100.0.3\nadd list=other-core address=10.90.20.3\nadd list=other-core address=10.90.30.3\nadd list=other-core address=10.90.40.3\nadd list=other-core address=10.90.50.3\nadd list=other-core address=10.90.60.3\nadd list=other-core address=10.90.70.3\nadd list=other-core address=10.90.99.3\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=drop connection-state=invalid\nadd chain=input action=accept protocol=vrrp src-address-list=other-core\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface-list=it\nadd chain=input action=accept protocol=icmp in-interface-list=it\nadd chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=guests\nadd chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=crew\nadd chain=input action=drop comment=\"everything else to the router\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=accept in-interface-list=tills dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=443\nadd chain=forward action=accept in-interface-list=muster dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=8443\nadd chain=forward action=accept in-interface-list=cams dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=554\nadd chain=forward action=drop comment=\"everything else between zones\""}, {"step": 4, "title": "Four Ways off the Ship", "label": "CORE-FWD", "text": "/interface list add name=INTERNET\n/interface list member\nadd list=INTERNET interface=port\nadd list=INTERNET interface=leo\n/ip route\nadd comment=\"probe port\" dst-address=1.1.1.1/32 gateway=port scope=10 disabled=yes\nadd comment=port dst-address=0.0.0.0/0 gateway=1.1.1.1 distance=1 target-scope=11 \\\n    check-gateway=ping\nadd comment=\"probe leo\" dst-address=8.8.8.8/32 gateway=leo scope=10 disabled=yes\nadd comment=leo dst-address=0.0.0.0/0 gateway=8.8.8.8 distance=3 target-scope=11 \\\n    check-gateway=ping\n/ip dhcp-client\nadd interface=port add-default-route=no use-peer-dns=no use-peer-ntp=no script={\n  :if ($bound = 1) do={\n    /ip route set [find comment=\"probe port\"] disabled=no gateway=($\"gateway-address\" . \\\n    \"%port\")\n  }\n}\nadd interface=leo add-default-route=no use-peer-dns=no use-peer-ntp=no script={\n  :if ($bound = 1) do={\n    /ip route set [find comment=\"probe leo\"] disabled=no gateway=($\"gateway-address\" . \\\n    \"%leo\")\n  }\n}\n/ip route\nadd dst-address=10.0.0.0/8 blackhole distance=250 \\\n    comment=\"what has no road inside doesn't try the internet\"\nadd dst-address=172.16.0.0/12 blackhole distance=250\nadd dst-address=192.168.0.0/16 blackhole distance=250\n/ip dns set servers=149.112.112.112,1.0.0.1 allow-remote-requests=yes\n/ip firewall nat add chain=srcnat out-interface-list=INTERNET action=masquerade\n/ip firewall filter\nadd chain=forward action=accept in-interface-list=guests out-interface-list=INTERNET \\\n    comment=\"guests online\" \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept in-interface-list=crew out-interface-list=INTERNET \\\n    comment=\"crew online\" \\\n    place-before=[find comment=\"everything else between zones\"]", "mikrotik": "/interface list add name=INTERNET\n/interface list member\nadd list=INTERNET interface=port\nadd list=INTERNET interface=leo\n/ip route\nadd comment=\"probe port\" dst-address=1.1.1.1/32 gateway=port scope=10 disabled=yes\nadd comment=port dst-address=0.0.0.0/0 gateway=1.1.1.1 distance=1 target-scope=11 \\\n    check-gateway=ping\nadd comment=\"probe leo\" dst-address=8.8.8.8/32 gateway=leo scope=10 disabled=yes\nadd comment=leo dst-address=0.0.0.0/0 gateway=8.8.8.8 distance=3 target-scope=11 \\\n    check-gateway=ping\n/ip dhcp-client\nadd interface=port add-default-route=no use-peer-dns=no use-peer-ntp=no script={\n  :if ($bound = 1) do={\n    /ip route set [find comment=\"probe port\"] disabled=no gateway=($\"gateway-address\" . \\\n    \"%port\")\n  }\n}\nadd interface=leo add-default-route=no use-peer-dns=no use-peer-ntp=no script={\n  :if ($bound = 1) do={\n    /ip route set [find comment=\"probe leo\"] disabled=no gateway=($\"gateway-address\" . \\\n    \"%leo\")\n  }\n}\n/ip route\nadd dst-address=10.0.0.0/8 blackhole distance=250 \\\n    comment=\"what has no road inside doesn't try the internet\"\nadd dst-address=172.16.0.0/12 blackhole distance=250\nadd dst-address=192.168.0.0/16 blackhole distance=250\n/ip dns set servers=149.112.112.112,1.0.0.1 allow-remote-requests=yes\n/ip firewall nat add chain=srcnat out-interface-list=INTERNET action=masquerade\n/ip firewall filter\nadd chain=forward action=accept in-interface-list=guests out-interface-list=INTERNET \\\n    comment=\"guests online\" \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept in-interface-list=crew out-interface-list=INTERNET \\\n    comment=\"crew online\" \\\n    place-before=[find comment=\"everything else between zones\"]"}, {"step": 5, "title": "The Lookout", "label": "CORE-FWD", "text": "/system script add name=lookout policy=read,write,policy,test source={\n  :global good\n  :if ([:typeof $good] = \"nothing\") do={ :set good 0 }\n  :local now [/interface vrrp get vr-SERVERS priority]\n  :local p 100\n  :if ([:len [/ip route find comment=leo active]] > 0) do={ :set p 120 }\n  :if ([:len [/ip route find comment=port active]] > 0) do={ :set p 140 }\n  # worse: at once. better: only after it has stayed better for 30 seconds, and only to\n  # get the lead. A new number restarts VRRP, and for 8 seconds there may be no gateway\n  :if ($p > $now) do={ :set good ($good + 1) } else={ :set good 0 }\n  :if (($p < $now) or (($good >= 3) and ![/interface vrrp get vr-SERVERS master])) do={\n    /interface vrrp set [find] priority=$p\n    :set good 0\n    :log warning (\"lookout: priority \" . $now . \" is now \" . $p)\n  }\n}\n/system scheduler add name=lookout interval=10s on-event=\"/system script run lookout\" \\\n    policy=read,write,policy,test", "mikrotik": "/system script add name=lookout policy=read,write,policy,test source={\n  :global good\n  :if ([:typeof $good] = \"nothing\") do={ :set good 0 }\n  :local now [/interface vrrp get vr-SERVERS priority]\n  :local p 100\n  :if ([:len [/ip route find comment=leo active]] > 0) do={ :set p 120 }\n  :if ([:len [/ip route find comment=port active]] > 0) do={ :set p 140 }\n  # worse: at once. better: only after it has stayed better for 30 seconds, and only to\n  # get the lead. A new number restarts VRRP, and for 8 seconds there may be no gateway\n  :if ($p > $now) do={ :set good ($good + 1) } else={ :set good 0 }\n  :if (($p < $now) or (($good >= 3) and ![/interface vrrp get vr-SERVERS master])) do={\n    /interface vrrp set [find] priority=$p\n    :set good 0\n    :log warning (\"lookout: priority \" . $now . \" is now \" . $p)\n  }\n}\n/system scheduler add name=lookout interval=10s on-event=\"/system script run lookout\" \\\n    policy=read,write,policy,test"}, {"step": 6, "title": "One Ship, One Key", "label": "CORE-FWD", "text": "/interface wireguard add name=shore private-key=\"<ship-private>\" listen-port=51820 \\\n    mtu=1420 disabled=yes\n/ip address add address=10.90.254.1/30 interface=shore\n/ip route add dst-address=10.1.0.0/16 gateway=shore\n/ip route add dst-address=10.91.0.0/16 gateway=10.90.70.10\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=shore public-key=\"<office-pub>\" \\\n    endpoint-address=192.0.2.2 endpoint-port=51820 \\\n    allowed-address=10.1.0.0/16,10.90.254.2/32 \\\n    persistent-keepalive=10s\n/interface vrrp set vr-SERVERS on-master=\"/interface wireguard enable shore\" \\\n    on-backup=\"/interface wireguard disable shore\"\n/interface wireguard set shore disabled=(![/interface vrrp get vr-SERVERS master])\n/ip firewall filter\nadd chain=forward action=accept src-address=10.90.60.10 dst-address=10.1.10.0/24 \\\n    in-interface-list=servers \\\n    out-interface=shore protocol=tcp dst-port=443 \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept src-address=10.1.10.0/24 dst-address=10.90.60.10 \\\n    in-interface=shore \\\n    protocol=tcp dst-port=443 place-before=[find comment=\"everything else between zones\"]\n/tool netwatch add host=10.90.254.2 interval=10s \\\n    comment=\"is the office still there? no answer: WireGuard makes a new key\"\n/system ntp client set enabled=yes servers=192.0.2.1,10.90.60.3\n/system ntp server set enabled=yes use-local-clock=yes local-clock-stratum=10\n/ip firewall filter add chain=input action=accept protocol=udp dst-port=123 \\\n    src-address=10.90.60.3 \\\n    place-before=[find comment=\"everything else to the router\"]", "mikrotik": "/interface wireguard add name=shore private-key=\"<ship-private>\" listen-port=51820 \\\n    mtu=1420 disabled=yes\n/ip address add address=10.90.254.1/30 interface=shore\n/ip route add dst-address=10.1.0.0/16 gateway=shore\n/ip route add dst-address=10.91.0.0/16 gateway=10.90.70.10\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=shore public-key=\"<office-pub>\" \\\n    endpoint-address=192.0.2.2 endpoint-port=51820 \\\n    allowed-address=10.1.0.0/16,10.90.254.2/32 \\\n    persistent-keepalive=10s\n/interface vrrp set vr-SERVERS on-master=\"/interface wireguard enable shore\" \\\n    on-backup=\"/interface wireguard disable shore\"\n/interface wireguard set shore disabled=(![/interface vrrp get vr-SERVERS master])\n/ip firewall filter\nadd chain=forward action=accept src-address=10.90.60.10 dst-address=10.1.10.0/24 \\\n    in-interface-list=servers \\\n    out-interface=shore protocol=tcp dst-port=443 \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept src-address=10.1.10.0/24 dst-address=10.90.60.10 \\\n    in-interface=shore \\\n    protocol=tcp dst-port=443 place-before=[find comment=\"everything else between zones\"]\n/tool netwatch add host=10.90.254.2 interval=10s \\\n    comment=\"is the office still there? no answer: WireGuard makes a new key\"\n/system ntp client set enabled=yes servers=192.0.2.1,10.90.60.3\n/system ntp server set enabled=yes use-local-clock=yes local-clock-stratum=10\n/ip firewall filter add chain=input action=accept protocol=udp dst-port=123 \\\n    src-address=10.90.60.3 \\\n    place-before=[find comment=\"everything else to the router\"]"}, {"step": 7, "title": "The Bridge", "label": "CORE-FWD", "text": "/ip firewall filter\nadd chain=forward action=accept src-address=10.91.10.0/24 dst-address=10.90.60.10 \\\n    in-interface-list=bridge \\\n    protocol=udp dst-port=10110 comment=\"the position, one way\" \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept src-address=10.91.20.20 dst-address=10.90.60.10 \\\n    in-interface-list=bridge \\\n    protocol=tcp dst-port=443 comment=\"charts\" \\\n    place-before=[find comment=\"everything else between zones\"]", "mikrotik": "/ip firewall filter\nadd chain=forward action=accept src-address=10.91.10.0/24 dst-address=10.90.60.10 \\\n    in-interface-list=bridge \\\n    protocol=udp dst-port=10110 comment=\"the position, one way\" \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept src-address=10.91.20.20 dst-address=10.90.60.10 \\\n    in-interface-list=bridge \\\n    protocol=tcp dst-port=443 comment=\"charts\" \\\n    place-before=[find comment=\"everything else between zones\"]"}, {"step": 8, "title": "The Engine Maker's Door", "label": "CORE-FWD", "text": "/ip firewall filter add chain=forward action=accept src-address=10.1.30.20 \\\n    dst-address=10.91.30.20 in-interface=shore \\\n    out-interface-list=bridge protocol=tcp dst-port=502 \\\n    comment=\"the engine maker, as far as the bridge's door\" \\\n    place-before=[find comment=\"everything else between zones\"]", "mikrotik": "/ip firewall filter add chain=forward action=accept src-address=10.1.30.20 \\\n    dst-address=10.91.30.20 in-interface=shore \\\n    out-interface-list=bridge protocol=tcp dst-port=502 \\\n    comment=\"the engine maker, as far as the bridge's door\" \\\n    place-before=[find comment=\"everything else between zones\"]"}, {"step": 9, "title": "Everybody's Share", "label": "CORE-FWD", "text": "/ip firewall mangle\nadd chain=output action=mark-packet new-packet-mark=ship passthrough=no \\\n    out-interface-list=INTERNET \\\n    protocol=udp dst-port=51820\nadd chain=forward action=mark-packet new-packet-mark=ship passthrough=no in-interface=shore\nadd chain=forward action=mark-packet new-packet-mark=crew-up passthrough=no \\\n    in-interface-list=crew \\\n    out-interface-list=INTERNET\nadd chain=forward action=mark-packet new-packet-mark=guests-up passthrough=no \\\n    in-interface-list=guests \\\n    out-interface-list=INTERNET\nadd chain=forward action=mark-packet new-packet-mark=crew-down passthrough=no \\\n    in-interface-list=INTERNET \\\n    out-interface-list=crew\nadd chain=forward action=mark-packet new-packet-mark=guests-down passthrough=no \\\n    in-interface-list=INTERNET \\\n    out-interface-list=guests\n/queue type\nadd name=fair-up kind=pcq pcq-classifier=src-address\nadd name=fair-down kind=pcq pcq-classifier=dst-address\n/queue tree\nadd name=down parent=lan max-limit=9M\nadd name=down-ship parent=down packet-mark=ship priority=1 limit-at=1M max-limit=900M\nadd name=down-crew parent=down packet-mark=crew-down priority=5 queue=fair-down\nadd name=down-guests parent=down packet-mark=guests-down priority=8 queue=fair-down\nadd name=up-port parent=port max-limit=900M\nadd name=up-port-ship parent=up-port packet-mark=ship priority=1 limit-at=1M max-limit=900M\nadd name=up-port-crew parent=up-port packet-mark=crew-up priority=5 queue=fair-up\nadd name=up-port-guests parent=up-port packet-mark=guests-up priority=8 queue=fair-up\nadd name=up-leo parent=leo max-limit=18M\nadd name=up-leo-ship parent=up-leo packet-mark=ship priority=1 limit-at=1M max-limit=18M\nadd name=up-leo-crew parent=up-leo packet-mark=crew-up priority=5 queue=fair-up\nadd name=up-leo-guests parent=up-leo packet-mark=guests-up priority=8 queue=fair-up\n/system script add name=share policy=read,write,policy,test source={\n  # the line we divide is as wide as the carrier behind it\n  :if (([:len [/ip route find comment=port active]] > 0) and \\\n    ([/queue tree get down max-limit] != 900000000)) do={ /queue tree set down \\\n    max-limit=900M }\n  :if (([:len [/ip route find comment=leo active]] > 0) and \\\n    ([/queue tree get down max-limit] != 150000000)) do={ /queue tree set down \\\n    max-limit=150M }\n}\n/system scheduler add name=share interval=10s on-event=\"/system script run share\" \\\n    policy=read,write,policy,test", "mikrotik": "/ip firewall mangle\nadd chain=output action=mark-packet new-packet-mark=ship passthrough=no \\\n    out-interface-list=INTERNET \\\n    protocol=udp dst-port=51820\nadd chain=forward action=mark-packet new-packet-mark=ship passthrough=no in-interface=shore\nadd chain=forward action=mark-packet new-packet-mark=crew-up passthrough=no \\\n    in-interface-list=crew \\\n    out-interface-list=INTERNET\nadd chain=forward action=mark-packet new-packet-mark=guests-up passthrough=no \\\n    in-interface-list=guests \\\n    out-interface-list=INTERNET\nadd chain=forward action=mark-packet new-packet-mark=crew-down passthrough=no \\\n    in-interface-list=INTERNET \\\n    out-interface-list=crew\nadd chain=forward action=mark-packet new-packet-mark=guests-down passthrough=no \\\n    in-interface-list=INTERNET \\\n    out-interface-list=guests\n/queue type\nadd name=fair-up kind=pcq pcq-classifier=src-address\nadd name=fair-down kind=pcq pcq-classifier=dst-address\n/queue tree\nadd name=down parent=lan max-limit=9M\nadd name=down-ship parent=down packet-mark=ship priority=1 limit-at=1M max-limit=900M\nadd name=down-crew parent=down packet-mark=crew-down priority=5 queue=fair-down\nadd name=down-guests parent=down packet-mark=guests-down priority=8 queue=fair-down\nadd name=up-port parent=port max-limit=900M\nadd name=up-port-ship parent=up-port packet-mark=ship priority=1 limit-at=1M max-limit=900M\nadd name=up-port-crew parent=up-port packet-mark=crew-up priority=5 queue=fair-up\nadd name=up-port-guests parent=up-port packet-mark=guests-up priority=8 queue=fair-up\nadd name=up-leo parent=leo max-limit=18M\nadd name=up-leo-ship parent=up-leo packet-mark=ship priority=1 limit-at=1M max-limit=18M\nadd name=up-leo-crew parent=up-leo packet-mark=crew-up priority=5 queue=fair-up\nadd name=up-leo-guests parent=up-leo packet-mark=guests-up priority=8 queue=fair-up\n/system script add name=share policy=read,write,policy,test source={\n  # the line we divide is as wide as the carrier behind it\n  :if (([:len [/ip route find comment=port active]] > 0) and \\\n    ([/queue tree get down max-limit] != 900000000)) do={ /queue tree set down \\\n    max-limit=900M }\n  :if (([:len [/ip route find comment=leo active]] > 0) and \\\n    ([/queue tree get down max-limit] != 150000000)) do={ /queue tree set down \\\n    max-limit=150M }\n}\n/system scheduler add name=share interval=10s on-event=\"/system script run share\" \\\n    policy=read,write,policy,test"}], "aft": [{"step": 1, "title": "Nine Networks, Twice", "label": "CORE-AFT", "text": "/system identity set name=CORE-AFT\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip service set ssh address=10.90.99.0/24\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/interface bridge add name=ship protocol-mode=none \\\n    comment=\"without it a virtual router never hears its shared address\"\n/interface bridge port add bridge=ship interface=lan\n/interface vlan\nadd name=GUESTS vlan-id=10 interface=ship comment=\"phones and televisions\"\nadd name=CREW vlan-id=20 interface=ship comment=\"crew phones\"\nadd name=TILLS vlan-id=30 interface=ship comment=\"bars and shops\"\nadd name=MUSTER vlan-id=40 interface=ship comment=\"lifeboat station tablets\"\nadd name=CAMS vlan-id=50 interface=ship comment=\"cameras\"\nadd name=SERVERS vlan-id=60 interface=ship comment=\"accounts, muster list, recorder\"\nadd name=BRIDGE vlan-id=70 interface=ship comment=\"the bridge router, and nothing else\"\nadd name=IT vlan-id=99 interface=ship comment=\"the ship's IT office\"\n/ip address\nadd address=10.100.0.3/19 interface=GUESTS\nadd address=10.90.20.3/24 interface=CREW\nadd address=10.90.30.3/24 interface=TILLS\nadd address=10.90.40.3/24 interface=MUSTER\nadd address=10.90.50.3/24 interface=CAMS\nadd address=10.90.60.3/24 interface=SERVERS\nadd address=10.90.70.3/24 interface=BRIDGE\nadd address=10.90.99.3/24 interface=IT", "mikrotik": "/system identity set name=CORE-AFT\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip service set ssh address=10.90.99.0/24\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/interface bridge add name=ship protocol-mode=none \\\n    comment=\"without it a virtual router never hears its shared address\"\n/interface bridge port add bridge=ship interface=lan\n/interface vlan\nadd name=GUESTS vlan-id=10 interface=ship comment=\"phones and televisions\"\nadd name=CREW vlan-id=20 interface=ship comment=\"crew phones\"\nadd name=TILLS vlan-id=30 interface=ship comment=\"bars and shops\"\nadd name=MUSTER vlan-id=40 interface=ship comment=\"lifeboat station tablets\"\nadd name=CAMS vlan-id=50 interface=ship comment=\"cameras\"\nadd name=SERVERS vlan-id=60 interface=ship comment=\"accounts, muster list, recorder\"\nadd name=BRIDGE vlan-id=70 interface=ship comment=\"the bridge router, and nothing else\"\nadd name=IT vlan-id=99 interface=ship comment=\"the ship's IT office\"\n/ip address\nadd address=10.100.0.3/19 interface=GUESTS\nadd address=10.90.20.3/24 interface=CREW\nadd address=10.90.30.3/24 interface=TILLS\nadd address=10.90.40.3/24 interface=MUSTER\nadd address=10.90.50.3/24 interface=CAMS\nadd address=10.90.60.3/24 interface=SERVERS\nadd address=10.90.70.3/24 interface=BRIDGE\nadd address=10.90.99.3/24 interface=IT"}, {"step": 2, "title": "One Gateway out of Two", "label": "CORE-AFT", "text": "/interface vrrp\nadd name=vr-GUESTS interface=GUESTS vrid=10 version=3 priority=100\nadd name=vr-CREW interface=CREW vrid=20 version=3 priority=100\nadd name=vr-TILLS interface=TILLS vrid=30 version=3 priority=100\nadd name=vr-MUSTER interface=MUSTER vrid=40 version=3 priority=100\nadd name=vr-CAMS interface=CAMS vrid=50 version=3 priority=100\nadd name=vr-SERVERS interface=SERVERS vrid=60 version=3 priority=100\nadd name=vr-BRIDGE interface=BRIDGE vrid=70 version=3 priority=100\nadd name=vr-IT interface=IT vrid=99 version=3 priority=100\n/ip address\nadd address=10.100.0.1/32 interface=vr-GUESTS\nadd address=10.90.20.1/32 interface=vr-CREW\nadd address=10.90.30.1/32 interface=vr-TILLS\nadd address=10.90.40.1/32 interface=vr-MUSTER\nadd address=10.90.50.1/32 interface=vr-CAMS\nadd address=10.90.60.1/32 interface=vr-SERVERS\nadd address=10.90.70.1/32 interface=vr-BRIDGE\nadd address=10.90.99.1/32 interface=vr-IT\n/interface list\nadd name=guests\nadd name=crew\nadd name=tills\nadd name=muster\nadd name=cams\nadd name=servers\nadd name=bridge\nadd name=it\n/interface list member\nadd list=guests interface=GUESTS\nadd list=guests interface=vr-GUESTS\nadd list=crew interface=CREW\nadd list=crew interface=vr-CREW\nadd list=tills interface=TILLS\nadd list=tills interface=vr-TILLS\nadd list=muster interface=MUSTER\nadd list=muster interface=vr-MUSTER\nadd list=cams interface=CAMS\nadd list=cams interface=vr-CAMS\nadd list=servers interface=SERVERS\nadd list=servers interface=vr-SERVERS\nadd list=bridge interface=BRIDGE\nadd list=bridge interface=vr-BRIDGE\nadd list=it interface=IT\nadd list=it interface=vr-IT\n/ip pool\nadd name=guests ranges=10.100.16.0-10.100.31.250\nadd name=crew ranges=10.90.20.171-10.90.20.250\n/ip dhcp-server\nadd name=guests interface=GUESTS address-pool=guests lease-time=2h\nadd name=crew interface=CREW address-pool=crew lease-time=1d\n/ip dhcp-server network\nadd address=10.100.0.0/19 gateway=10.100.0.1 dns-server=10.100.0.1\nadd address=10.90.20.0/24 gateway=10.90.20.1 dns-server=10.90.20.1", "mikrotik": "/interface vrrp\nadd name=vr-GUESTS interface=GUESTS vrid=10 version=3 priority=100\nadd name=vr-CREW interface=CREW vrid=20 version=3 priority=100\nadd name=vr-TILLS interface=TILLS vrid=30 version=3 priority=100\nadd name=vr-MUSTER interface=MUSTER vrid=40 version=3 priority=100\nadd name=vr-CAMS interface=CAMS vrid=50 version=3 priority=100\nadd name=vr-SERVERS interface=SERVERS vrid=60 version=3 priority=100\nadd name=vr-BRIDGE interface=BRIDGE vrid=70 version=3 priority=100\nadd name=vr-IT interface=IT vrid=99 version=3 priority=100\n/ip address\nadd address=10.100.0.1/32 interface=vr-GUESTS\nadd address=10.90.20.1/32 interface=vr-CREW\nadd address=10.90.30.1/32 interface=vr-TILLS\nadd address=10.90.40.1/32 interface=vr-MUSTER\nadd address=10.90.50.1/32 interface=vr-CAMS\nadd address=10.90.60.1/32 interface=vr-SERVERS\nadd address=10.90.70.1/32 interface=vr-BRIDGE\nadd address=10.90.99.1/32 interface=vr-IT\n/interface list\nadd name=guests\nadd name=crew\nadd name=tills\nadd name=muster\nadd name=cams\nadd name=servers\nadd name=bridge\nadd name=it\n/interface list member\nadd list=guests interface=GUESTS\nadd list=guests interface=vr-GUESTS\nadd list=crew interface=CREW\nadd list=crew interface=vr-CREW\nadd list=tills interface=TILLS\nadd list=tills interface=vr-TILLS\nadd list=muster interface=MUSTER\nadd list=muster interface=vr-MUSTER\nadd list=cams interface=CAMS\nadd list=cams interface=vr-CAMS\nadd list=servers interface=SERVERS\nadd list=servers interface=vr-SERVERS\nadd list=bridge interface=BRIDGE\nadd list=bridge interface=vr-BRIDGE\nadd list=it interface=IT\nadd list=it interface=vr-IT\n/ip pool\nadd name=guests ranges=10.100.16.0-10.100.31.250\nadd name=crew ranges=10.90.20.171-10.90.20.250\n/ip dhcp-server\nadd name=guests interface=GUESTS address-pool=guests lease-time=2h\nadd name=crew interface=CREW address-pool=crew lease-time=1d\n/ip dhcp-server network\nadd address=10.100.0.0/19 gateway=10.100.0.1 dns-server=10.100.0.1\nadd address=10.90.20.0/24 gateway=10.90.20.1 dns-server=10.90.20.1"}, {"step": 3, "title": "Who May Talk to Whom", "label": "CORE-AFT", "text": "/ip firewall address-list\nadd list=other-core address=10.100.0.2\nadd list=other-core address=10.90.20.2\nadd list=other-core address=10.90.30.2\nadd list=other-core address=10.90.40.2\nadd list=other-core address=10.90.50.2\nadd list=other-core address=10.90.60.2\nadd list=other-core address=10.90.70.2\nadd list=other-core address=10.90.99.2\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=drop connection-state=invalid\nadd chain=input action=accept protocol=vrrp src-address-list=other-core\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface-list=it\nadd chain=input action=accept protocol=icmp in-interface-list=it\nadd chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=guests\nadd chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=crew\nadd chain=input action=drop comment=\"everything else to the router\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=accept in-interface-list=tills dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=443\nadd chain=forward action=accept in-interface-list=muster dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=8443\nadd chain=forward action=accept in-interface-list=cams dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=554\nadd chain=forward action=drop comment=\"everything else between zones\"", "mikrotik": "/ip firewall address-list\nadd list=other-core address=10.100.0.2\nadd list=other-core address=10.90.20.2\nadd list=other-core address=10.90.30.2\nadd list=other-core address=10.90.40.2\nadd list=other-core address=10.90.50.2\nadd list=other-core address=10.90.60.2\nadd list=other-core address=10.90.70.2\nadd list=other-core address=10.90.99.2\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=drop connection-state=invalid\nadd chain=input action=accept protocol=vrrp src-address-list=other-core\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface-list=it\nadd chain=input action=accept protocol=icmp in-interface-list=it\nadd chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=guests\nadd chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=crew\nadd chain=input action=drop comment=\"everything else to the router\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=accept in-interface-list=tills dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=443\nadd chain=forward action=accept in-interface-list=muster dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=8443\nadd chain=forward action=accept in-interface-list=cams dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=554\nadd chain=forward action=drop comment=\"everything else between zones\""}, {"step": 4, "title": "Four Ways off the Ship", "label": "CORE-AFT", "text": "/interface list add name=INTERNET\n/interface list member\nadd list=INTERNET interface=cell\nadd list=INTERNET interface=geo\n/ip route\nadd comment=\"probe cell\" dst-address=9.9.9.9/32 gateway=cell scope=10 disabled=yes\nadd comment=cell dst-address=0.0.0.0/0 gateway=9.9.9.9 distance=2 target-scope=11 \\\n    check-gateway=ping\nadd comment=\"probe geo\" dst-address=208.67.222.222/32 gateway=geo scope=10 disabled=yes\nadd comment=geo dst-address=0.0.0.0/0 gateway=208.67.222.222 distance=4 target-scope=11 \\\n    check-gateway=ping\n/ip dhcp-client\nadd interface=cell add-default-route=no use-peer-dns=no use-peer-ntp=no script={\n  :if ($bound = 1) do={\n    /ip route set [find comment=\"probe cell\"] disabled=no gateway=($\"gateway-address\" . \\\n    \"%cell\")\n  }\n}\nadd interface=geo add-default-route=no use-peer-dns=no use-peer-ntp=no script={\n  :if ($bound = 1) do={\n    /ip route set [find comment=\"probe geo\"] disabled=no gateway=($\"gateway-address\" . \\\n    \"%geo\")\n  }\n}\n/ip route\nadd dst-address=10.0.0.0/8 blackhole distance=250 \\\n    comment=\"what has no road inside doesn't try the internet\"\nadd dst-address=172.16.0.0/12 blackhole distance=250\nadd dst-address=192.168.0.0/16 blackhole distance=250\n/ip dns set servers=149.112.112.112,1.0.0.1 allow-remote-requests=yes\n/ip firewall nat add chain=srcnat out-interface-list=INTERNET action=masquerade\n/ip firewall filter\nadd chain=forward action=accept in-interface-list=guests out-interface-list=INTERNET \\\n    comment=\"guests online\" \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept in-interface-list=crew out-interface-list=INTERNET \\\n    comment=\"crew online\" \\\n    place-before=[find comment=\"everything else between zones\"]", "mikrotik": "/interface list add name=INTERNET\n/interface list member\nadd list=INTERNET interface=cell\nadd list=INTERNET interface=geo\n/ip route\nadd comment=\"probe cell\" dst-address=9.9.9.9/32 gateway=cell scope=10 disabled=yes\nadd comment=cell dst-address=0.0.0.0/0 gateway=9.9.9.9 distance=2 target-scope=11 \\\n    check-gateway=ping\nadd comment=\"probe geo\" dst-address=208.67.222.222/32 gateway=geo scope=10 disabled=yes\nadd comment=geo dst-address=0.0.0.0/0 gateway=208.67.222.222 distance=4 target-scope=11 \\\n    check-gateway=ping\n/ip dhcp-client\nadd interface=cell add-default-route=no use-peer-dns=no use-peer-ntp=no script={\n  :if ($bound = 1) do={\n    /ip route set [find comment=\"probe cell\"] disabled=no gateway=($\"gateway-address\" . \\\n    \"%cell\")\n  }\n}\nadd interface=geo add-default-route=no use-peer-dns=no use-peer-ntp=no script={\n  :if ($bound = 1) do={\n    /ip route set [find comment=\"probe geo\"] disabled=no gateway=($\"gateway-address\" . \\\n    \"%geo\")\n  }\n}\n/ip route\nadd dst-address=10.0.0.0/8 blackhole distance=250 \\\n    comment=\"what has no road inside doesn't try the internet\"\nadd dst-address=172.16.0.0/12 blackhole distance=250\nadd dst-address=192.168.0.0/16 blackhole distance=250\n/ip dns set servers=149.112.112.112,1.0.0.1 allow-remote-requests=yes\n/ip firewall nat add chain=srcnat out-interface-list=INTERNET action=masquerade\n/ip firewall filter\nadd chain=forward action=accept in-interface-list=guests out-interface-list=INTERNET \\\n    comment=\"guests online\" \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept in-interface-list=crew out-interface-list=INTERNET \\\n    comment=\"crew online\" \\\n    place-before=[find comment=\"everything else between zones\"]"}, {"step": 5, "title": "The Lookout", "label": "CORE-AFT", "text": "/system script add name=lookout policy=read,write,policy,test source={\n  :global good\n  :if ([:typeof $good] = \"nothing\") do={ :set good 0 }\n  :local now [/interface vrrp get vr-SERVERS priority]\n  :local p 100\n  :if ([:len [/ip route find comment=geo active]] > 0) do={ :set p 110 }\n  :if ([:len [/ip route find comment=cell active]] > 0) do={ :set p 130 }\n  # worse: at once. better: only after it has stayed better for 30 seconds, and only to\n  # get the lead. A new number restarts VRRP, and for 8 seconds there may be no gateway\n  :if ($p > $now) do={ :set good ($good + 1) } else={ :set good 0 }\n  :if (($p < $now) or (($good >= 3) and ![/interface vrrp get vr-SERVERS master])) do={\n    /interface vrrp set [find] priority=$p\n    :set good 0\n    :log warning (\"lookout: priority \" . $now . \" is now \" . $p)\n  }\n}\n/system scheduler add name=lookout interval=10s on-event=\"/system script run lookout\" \\\n    policy=read,write,policy,test", "mikrotik": "/system script add name=lookout policy=read,write,policy,test source={\n  :global good\n  :if ([:typeof $good] = \"nothing\") do={ :set good 0 }\n  :local now [/interface vrrp get vr-SERVERS priority]\n  :local p 100\n  :if ([:len [/ip route find comment=geo active]] > 0) do={ :set p 110 }\n  :if ([:len [/ip route find comment=cell active]] > 0) do={ :set p 130 }\n  # worse: at once. better: only after it has stayed better for 30 seconds, and only to\n  # get the lead. A new number restarts VRRP, and for 8 seconds there may be no gateway\n  :if ($p > $now) do={ :set good ($good + 1) } else={ :set good 0 }\n  :if (($p < $now) or (($good >= 3) and ![/interface vrrp get vr-SERVERS master])) do={\n    /interface vrrp set [find] priority=$p\n    :set good 0\n    :log warning (\"lookout: priority \" . $now . \" is now \" . $p)\n  }\n}\n/system scheduler add name=lookout interval=10s on-event=\"/system script run lookout\" \\\n    policy=read,write,policy,test"}, {"step": 6, "title": "One Ship, One Key", "label": "CORE-AFT", "text": "/interface wireguard add name=shore private-key=\"<ship-private>\" listen-port=51820 \\\n    mtu=1420 disabled=yes\n/ip address add address=10.90.254.1/30 interface=shore\n/ip route add dst-address=10.1.0.0/16 gateway=shore\n/ip route add dst-address=10.91.0.0/16 gateway=10.90.70.10\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=shore public-key=\"<office-pub>\" \\\n    endpoint-address=192.0.2.2 endpoint-port=51820 \\\n    allowed-address=10.1.0.0/16,10.90.254.2/32 \\\n    persistent-keepalive=10s\n/interface vrrp set vr-SERVERS on-master=\"/interface wireguard enable shore\" \\\n    on-backup=\"/interface wireguard disable shore\"\n/interface wireguard set shore disabled=(![/interface vrrp get vr-SERVERS master])\n/ip firewall filter\nadd chain=forward action=accept src-address=10.90.60.10 dst-address=10.1.10.0/24 \\\n    in-interface-list=servers \\\n    out-interface=shore protocol=tcp dst-port=443 \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept src-address=10.1.10.0/24 dst-address=10.90.60.10 \\\n    in-interface=shore \\\n    protocol=tcp dst-port=443 place-before=[find comment=\"everything else between zones\"]\n/tool netwatch add host=10.90.254.2 interval=10s \\\n    comment=\"is the office still there? no answer: WireGuard makes a new key\"\n/system ntp client set enabled=yes servers=192.0.2.1,10.90.60.2\n/system ntp server set enabled=yes use-local-clock=yes local-clock-stratum=10\n/ip firewall filter add chain=input action=accept protocol=udp dst-port=123 \\\n    src-address=10.90.60.2 \\\n    place-before=[find comment=\"everything else to the router\"]", "mikrotik": "/interface wireguard add name=shore private-key=\"<ship-private>\" listen-port=51820 \\\n    mtu=1420 disabled=yes\n/ip address add address=10.90.254.1/30 interface=shore\n/ip route add dst-address=10.1.0.0/16 gateway=shore\n/ip route add dst-address=10.91.0.0/16 gateway=10.90.70.10\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=shore public-key=\"<office-pub>\" \\\n    endpoint-address=192.0.2.2 endpoint-port=51820 \\\n    allowed-address=10.1.0.0/16,10.90.254.2/32 \\\n    persistent-keepalive=10s\n/interface vrrp set vr-SERVERS on-master=\"/interface wireguard enable shore\" \\\n    on-backup=\"/interface wireguard disable shore\"\n/interface wireguard set shore disabled=(![/interface vrrp get vr-SERVERS master])\n/ip firewall filter\nadd chain=forward action=accept src-address=10.90.60.10 dst-address=10.1.10.0/24 \\\n    in-interface-list=servers \\\n    out-interface=shore protocol=tcp dst-port=443 \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept src-address=10.1.10.0/24 dst-address=10.90.60.10 \\\n    in-interface=shore \\\n    protocol=tcp dst-port=443 place-before=[find comment=\"everything else between zones\"]\n/tool netwatch add host=10.90.254.2 interval=10s \\\n    comment=\"is the office still there? no answer: WireGuard makes a new key\"\n/system ntp client set enabled=yes servers=192.0.2.1,10.90.60.2\n/system ntp server set enabled=yes use-local-clock=yes local-clock-stratum=10\n/ip firewall filter add chain=input action=accept protocol=udp dst-port=123 \\\n    src-address=10.90.60.2 \\\n    place-before=[find comment=\"everything else to the router\"]"}, {"step": 7, "title": "The Bridge", "label": "CORE-AFT", "text": "/ip firewall filter\nadd chain=forward action=accept src-address=10.91.10.0/24 dst-address=10.90.60.10 \\\n    in-interface-list=bridge \\\n    protocol=udp dst-port=10110 comment=\"the position, one way\" \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept src-address=10.91.20.20 dst-address=10.90.60.10 \\\n    in-interface-list=bridge \\\n    protocol=tcp dst-port=443 comment=\"charts\" \\\n    place-before=[find comment=\"everything else between zones\"]", "mikrotik": "/ip firewall filter\nadd chain=forward action=accept src-address=10.91.10.0/24 dst-address=10.90.60.10 \\\n    in-interface-list=bridge \\\n    protocol=udp dst-port=10110 comment=\"the position, one way\" \\\n    place-before=[find comment=\"everything else between zones\"]\nadd chain=forward action=accept src-address=10.91.20.20 dst-address=10.90.60.10 \\\n    in-interface-list=bridge \\\n    protocol=tcp dst-port=443 comment=\"charts\" \\\n    place-before=[find comment=\"everything else between zones\"]"}, {"step": 8, "title": "The Engine Maker's Door", "label": "CORE-AFT", "text": "/ip firewall filter add chain=forward action=accept src-address=10.1.30.20 \\\n    dst-address=10.91.30.20 in-interface=shore \\\n    out-interface-list=bridge protocol=tcp dst-port=502 \\\n    comment=\"the engine maker, as far as the bridge's door\" \\\n    place-before=[find comment=\"everything else between zones\"]", "mikrotik": "/ip firewall filter add chain=forward action=accept src-address=10.1.30.20 \\\n    dst-address=10.91.30.20 in-interface=shore \\\n    out-interface-list=bridge protocol=tcp dst-port=502 \\\n    comment=\"the engine maker, as far as the bridge's door\" \\\n    place-before=[find comment=\"everything else between zones\"]"}, {"step": 9, "title": "Everybody's Share", "label": "CORE-AFT", "text": "/ip firewall mangle\nadd chain=output action=mark-packet new-packet-mark=ship passthrough=no \\\n    out-interface-list=INTERNET \\\n    protocol=udp dst-port=51820\nadd chain=forward action=mark-packet new-packet-mark=ship passthrough=no in-interface=shore\nadd chain=forward action=mark-packet new-packet-mark=crew-up passthrough=no \\\n    in-interface-list=crew \\\n    out-interface-list=INTERNET\nadd chain=forward action=mark-packet new-packet-mark=guests-up passthrough=no \\\n    in-interface-list=guests \\\n    out-interface-list=INTERNET\nadd chain=forward action=mark-packet new-packet-mark=crew-down passthrough=no \\\n    in-interface-list=INTERNET \\\n    out-interface-list=crew\nadd chain=forward action=mark-packet new-packet-mark=guests-down passthrough=no \\\n    in-interface-list=INTERNET \\\n    out-interface-list=guests\n/queue type\nadd name=fair-up kind=pcq pcq-classifier=src-address\nadd name=fair-down kind=pcq pcq-classifier=dst-address\n/queue tree\nadd name=down parent=lan max-limit=9M\nadd name=down-ship parent=down packet-mark=ship priority=1 limit-at=1M max-limit=900M\nadd name=down-crew parent=down packet-mark=crew-down priority=5 queue=fair-down\nadd name=down-guests parent=down packet-mark=guests-down priority=8 queue=fair-down\nadd name=up-cell parent=cell max-limit=18M\nadd name=up-cell-ship parent=up-cell packet-mark=ship priority=1 limit-at=1M max-limit=18M\nadd name=up-cell-crew parent=up-cell packet-mark=crew-up priority=5 queue=fair-up\nadd name=up-cell-guests parent=up-cell packet-mark=guests-up priority=8 queue=fair-up\nadd name=up-geo parent=geo max-limit=1800k\nadd name=up-geo-ship parent=up-geo packet-mark=ship priority=1 limit-at=1M max-limit=1800k\nadd name=up-geo-crew parent=up-geo packet-mark=crew-up priority=5 queue=fair-up\nadd name=up-geo-guests parent=up-geo packet-mark=guests-up priority=8 queue=fair-up\n/system script add name=share policy=read,write,policy,test source={\n  # the line we divide is as wide as the carrier behind it\n  :if (([:len [/ip route find comment=cell active]] > 0) and \\\n    ([/queue tree get down max-limit] != 80000000)) do={ /queue tree set down \\\n    max-limit=80M }\n  :if (([:len [/ip route find comment=geo active]] > 0) and \\\n    ([/queue tree get down max-limit] != 9000000)) do={ /queue tree set down max-limit=9M }\n}\n/system scheduler add name=share interval=10s on-event=\"/system script run share\" \\\n    policy=read,write,policy,test\n/ip firewall filter\nadd chain=forward action=reject reject-with=icmp-admin-prohibited in-interface-list=guests \\\n    out-interface=geo \\\n    comment=\"the slow satellite is not for guests\" \\\n    place-before=[find comment=\"guests online\"]\n/queue tree set up-geo-crew max-limit=512k", "mikrotik": "/ip firewall mangle\nadd chain=output action=mark-packet new-packet-mark=ship passthrough=no \\\n    out-interface-list=INTERNET \\\n    protocol=udp dst-port=51820\nadd chain=forward action=mark-packet new-packet-mark=ship passthrough=no in-interface=shore\nadd chain=forward action=mark-packet new-packet-mark=crew-up passthrough=no \\\n    in-interface-list=crew \\\n    out-interface-list=INTERNET\nadd chain=forward action=mark-packet new-packet-mark=guests-up passthrough=no \\\n    in-interface-list=guests \\\n    out-interface-list=INTERNET\nadd chain=forward action=mark-packet new-packet-mark=crew-down passthrough=no \\\n    in-interface-list=INTERNET \\\n    out-interface-list=crew\nadd chain=forward action=mark-packet new-packet-mark=guests-down passthrough=no \\\n    in-interface-list=INTERNET \\\n    out-interface-list=guests\n/queue type\nadd name=fair-up kind=pcq pcq-classifier=src-address\nadd name=fair-down kind=pcq pcq-classifier=dst-address\n/queue tree\nadd name=down parent=lan max-limit=9M\nadd name=down-ship parent=down packet-mark=ship priority=1 limit-at=1M max-limit=900M\nadd name=down-crew parent=down packet-mark=crew-down priority=5 queue=fair-down\nadd name=down-guests parent=down packet-mark=guests-down priority=8 queue=fair-down\nadd name=up-cell parent=cell max-limit=18M\nadd name=up-cell-ship parent=up-cell packet-mark=ship priority=1 limit-at=1M max-limit=18M\nadd name=up-cell-crew parent=up-cell packet-mark=crew-up priority=5 queue=fair-up\nadd name=up-cell-guests parent=up-cell packet-mark=guests-up priority=8 queue=fair-up\nadd name=up-geo parent=geo max-limit=1800k\nadd name=up-geo-ship parent=up-geo packet-mark=ship priority=1 limit-at=1M max-limit=1800k\nadd name=up-geo-crew parent=up-geo packet-mark=crew-up priority=5 queue=fair-up\nadd name=up-geo-guests parent=up-geo packet-mark=guests-up priority=8 queue=fair-up\n/system script add name=share policy=read,write,policy,test source={\n  # the line we divide is as wide as the carrier behind it\n  :if (([:len [/ip route find comment=cell active]] > 0) and \\\n    ([/queue tree get down max-limit] != 80000000)) do={ /queue tree set down \\\n    max-limit=80M }\n  :if (([:len [/ip route find comment=geo active]] > 0) and \\\n    ([/queue tree get down max-limit] != 9000000)) do={ /queue tree set down max-limit=9M }\n}\n/system scheduler add name=share interval=10s on-event=\"/system script run share\" \\\n    policy=read,write,policy,test\n/ip firewall filter\nadd chain=forward action=reject reject-with=icmp-admin-prohibited in-interface-list=guests \\\n    out-interface=geo \\\n    comment=\"the slow satellite is not for guests\" \\\n    place-before=[find comment=\"guests online\"]\n/queue tree set up-geo-crew max-limit=512k"}], "brg": [{"step": 7, "title": "The Bridge", "label": "BRIDGE", "text": "/system identity set name=BRIDGE\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip service set ssh address=10.91.20.0/24\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/interface vlan\nadd name=SHIP vlan-id=70 interface=ship comment=\"the only cable to the ship's network\"\nadd name=SENSORS vlan-id=10 interface=inner comment=\"position, speed, depth\"\nadd name=HELM vlan-id=20 interface=inner comment=\"charts and consoles\"\nadd name=ENGINE vlan-id=30 interface=inner comment=\"engine controllers\"\n/ip address\nadd address=10.90.70.10/24 interface=SHIP\nadd address=10.91.10.1/24 interface=SENSORS\nadd address=10.91.20.1/24 interface=HELM\nadd address=10.91.30.1/24 interface=ENGINE\n/ip route add dst-address=10.90.60.10/32 gateway=10.90.70.1 \\\n    comment=\"the ship's server. There is no default route\"\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface=HELM \\\n    src-address=10.91.20.20\nadd chain=input action=drop\nadd chain=forward action=drop out-interface=SENSORS \\\n    comment=\"nothing goes to the sensors, not even an answer\"\nadd chain=forward action=accept in-interface=SENSORS out-interface=SHIP \\\n    dst-address=10.90.60.10 protocol=udp \\\n    dst-port=10110\nadd chain=forward action=accept in-interface=SENSORS out-interface=HELM protocol=udp \\\n    dst-port=10110\nadd chain=forward action=drop in-interface=SENSORS\nadd chain=forward action=drop in-interface=ENGINE out-interface=SHIP \\\n    comment=\"engine to ship: no\"\nadd chain=forward action=drop in-interface=SHIP out-interface=ENGINE \\\n    comment=\"ship to engine: no\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=accept in-interface=HELM out-interface=SHIP \\\n    dst-address=10.90.60.10 protocol=tcp dst-port=443\nadd chain=forward action=accept in-interface=HELM out-interface=ENGINE protocol=tcp \\\n    dst-port=502\nadd chain=forward action=drop log=yes log-prefix=\"BRIDGE\"", "mikrotik": "/system identity set name=BRIDGE\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip service set ssh address=10.91.20.0/24\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/interface vlan\nadd name=SHIP vlan-id=70 interface=ship comment=\"the only cable to the ship's network\"\nadd name=SENSORS vlan-id=10 interface=inner comment=\"position, speed, depth\"\nadd name=HELM vlan-id=20 interface=inner comment=\"charts and consoles\"\nadd name=ENGINE vlan-id=30 interface=inner comment=\"engine controllers\"\n/ip address\nadd address=10.90.70.10/24 interface=SHIP\nadd address=10.91.10.1/24 interface=SENSORS\nadd address=10.91.20.1/24 interface=HELM\nadd address=10.91.30.1/24 interface=ENGINE\n/ip route add dst-address=10.90.60.10/32 gateway=10.90.70.1 \\\n    comment=\"the ship's server. There is no default route\"\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface=HELM \\\n    src-address=10.91.20.20\nadd chain=input action=drop\nadd chain=forward action=drop out-interface=SENSORS \\\n    comment=\"nothing goes to the sensors, not even an answer\"\nadd chain=forward action=accept in-interface=SENSORS out-interface=SHIP \\\n    dst-address=10.90.60.10 protocol=udp \\\n    dst-port=10110\nadd chain=forward action=accept in-interface=SENSORS out-interface=HELM protocol=udp \\\n    dst-port=10110\nadd chain=forward action=drop in-interface=SENSORS\nadd chain=forward action=drop in-interface=ENGINE out-interface=SHIP \\\n    comment=\"engine to ship: no\"\nadd chain=forward action=drop in-interface=SHIP out-interface=ENGINE \\\n    comment=\"ship to engine: no\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=accept in-interface=HELM out-interface=SHIP \\\n    dst-address=10.90.60.10 protocol=tcp dst-port=443\nadd chain=forward action=accept in-interface=HELM out-interface=ENGINE protocol=tcp \\\n    dst-port=502\nadd chain=forward action=drop log=yes log-prefix=\"BRIDGE\""}, {"step": 8, "title": "The Engine Maker's Door", "label": "BRIDGE", "text": "/ip route add dst-address=10.1.30.20/32 gateway=10.90.70.1 comment=\"the engine maker\"\n/ip firewall filter\nadd chain=forward action=accept in-interface=SHIP out-interface=ENGINE \\\n    src-address-list=door \\\n    dst-address=10.91.30.20 protocol=tcp dst-port=502 \\\n    place-before=[find comment=\"engine to ship: no\"]\nadd chain=forward action=accept in-interface=ENGINE out-interface=SHIP \\\n    dst-address-list=door \\\n    protocol=tcp src-port=502 connection-state=established \\\n    place-before=[find comment=\"engine to ship: no\"]\n/system script\nadd name=open-door policy=read,write,test source={\n  /ip firewall address-list remove [find list=door]\n  /ip firewall address-list add list=door address=10.1.30.20 timeout=2h\n  :log warning \"the door to the engine is open for 2 hours\"\n}\nadd name=shut-door policy=read,write,test source={\n  /ip firewall address-list remove [find list=door]\n  :log warning \"the door to the engine is shut\"\n}", "mikrotik": "/ip route add dst-address=10.1.30.20/32 gateway=10.90.70.1 comment=\"the engine maker\"\n/ip firewall filter\nadd chain=forward action=accept in-interface=SHIP out-interface=ENGINE \\\n    src-address-list=door \\\n    dst-address=10.91.30.20 protocol=tcp dst-port=502 \\\n    place-before=[find comment=\"engine to ship: no\"]\nadd chain=forward action=accept in-interface=ENGINE out-interface=SHIP \\\n    dst-address-list=door \\\n    protocol=tcp src-port=502 connection-state=established \\\n    place-before=[find comment=\"engine to ship: no\"]\n/system script\nadd name=open-door policy=read,write,test source={\n  /ip firewall address-list remove [find list=door]\n  /ip firewall address-list add list=door address=10.1.30.20 timeout=2h\n  :log warning \"the door to the engine is open for 2 hours\"\n}\nadd name=shut-door policy=read,write,test source={\n  /ip firewall address-list remove [find list=door]\n  :log warning \"the door to the engine is shut\"\n}"}], "hq": [{"step": 1, "title": "Nine Networks, Twice", "label": "OFFICE", "text": "/system identity set name=OFFICE\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip service set ssh address=10.1.10.0/24\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/interface vlan\nadd name=DESKS vlan-id=10 interface=lan\nadd name=MAKERS vlan-id=30 interface=lan comment=\"outside engineers land here\"\n/ip address\nadd address=192.0.2.2/30 interface=wan\nadd address=10.1.10.1/24 interface=DESKS\nadd address=10.1.30.1/24 interface=MAKERS\n/ip route add dst-address=0.0.0.0/0 gateway=192.0.2.1\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface=DESKS\nadd chain=input action=accept protocol=udp dst-port=51820 in-interface=wan\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop comment=\"everything else\"", "mikrotik": "/system identity set name=OFFICE\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip service set ssh address=10.1.10.0/24\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/ipv6 settings set disable-ipv6=yes\n/interface vlan\nadd name=DESKS vlan-id=10 interface=lan\nadd name=MAKERS vlan-id=30 interface=lan comment=\"outside engineers land here\"\n/ip address\nadd address=192.0.2.2/30 interface=wan\nadd address=10.1.10.1/24 interface=DESKS\nadd address=10.1.30.1/24 interface=MAKERS\n/ip route add dst-address=0.0.0.0/0 gateway=192.0.2.1\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=tcp dst-port=22 in-interface=DESKS\nadd chain=input action=accept protocol=udp dst-port=51820 in-interface=wan\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop comment=\"everything else\""}, {"step": 6, "title": "One Ship, One Key", "label": "OFFICE", "text": "/interface wireguard add name=ship listen-port=51820 mtu=1420\n/ip address add address=10.90.254.2/30 interface=ship\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=ship public-key=\"<ship-pub>\" \\\n    allowed-address=10.90.0.0/16,10.91.30.20/32 \\\n    comment=\"no address here: the ship calls, wherever it is\"\n/ip route add dst-address=10.90.0.0/16 gateway=ship\n/ip firewall filter\nadd chain=input action=accept protocol=icmp in-interface=ship \\\n    comment=\"is the office there?\" \\\n    place-before=[find chain=input action=drop]\nadd chain=forward action=accept in-interface=DESKS out-interface=ship \\\n    dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=443 place-before=[find comment=\"everything else\"]\nadd chain=forward action=accept in-interface=ship out-interface=DESKS \\\n    src-address=10.90.60.10 \\\n    protocol=tcp dst-port=443 place-before=[find comment=\"everything else\"]", "mikrotik": "/interface wireguard add name=ship listen-port=51820 mtu=1420\n/ip address add address=10.90.254.2/30 interface=ship\n# --- wait a few seconds, then: ---\n/interface wireguard peers add interface=ship public-key=\"<ship-pub>\" \\\n    allowed-address=10.90.0.0/16,10.91.30.20/32 \\\n    comment=\"no address here: the ship calls, wherever it is\"\n/ip route add dst-address=10.90.0.0/16 gateway=ship\n/ip firewall filter\nadd chain=input action=accept protocol=icmp in-interface=ship \\\n    comment=\"is the office there?\" \\\n    place-before=[find chain=input action=drop]\nadd chain=forward action=accept in-interface=DESKS out-interface=ship \\\n    dst-address=10.90.60.10 \\\n    protocol=tcp dst-port=443 place-before=[find comment=\"everything else\"]\nadd chain=forward action=accept in-interface=ship out-interface=DESKS \\\n    src-address=10.90.60.10 \\\n    protocol=tcp dst-port=443 place-before=[find comment=\"everything else\"]"}, {"step": 8, "title": "The Engine Maker's Door", "label": "OFFICE", "text": "/ip route add dst-address=10.91.30.20/32 gateway=ship\n/ip firewall filter add chain=forward action=accept in-interface=MAKERS out-interface=ship \\\n    dst-address=10.91.30.20 \\\n    protocol=tcp dst-port=502 place-before=[find comment=\"everything else\"]", "mikrotik": "/ip route add dst-address=10.91.30.20/32 gateway=ship\n/ip firewall filter add chain=forward action=accept in-interface=MAKERS out-interface=ship \\\n    dst-address=10.91.30.20 \\\n    protocol=tcp dst-port=502 place-before=[find comment=\"everything else\"]"}]}}</script>
+</div>
+  </div>
+
+    <p class="dl-configs" style="font-size:.85rem;margin:-.4rem 0 2rem;"><strong>Download every device:</strong> <a href="configs/build-cruise-ship-mikrotik.rsc" download>MikroTik .rsc</a> <span style="color:var(--body);">— ran in my lab, review before use</span></p>
+
+<div class="thesis-card">
+  <p>This is part 19 of the <a href="build-index.html">Build series</a>. The <a href="build-moon-base.html">Moon base</a> had one place and a slow line. A ship has a fast line that is a different one every few hours, and thousands of guests who paid for it.</p>  <p>The rule: <strong>the ship sails without the internet, and the bridge sails without the ship's network.</strong> Every step below is one of these two sentences in detail.</p>  <p>You don't need a ship for this. A hotel with fibre and Starlink, a clinic with two buildings, or a factory whose machines are serviced from abroad has the same three problems.</p>    <div class="prereqs-label">Prerequisites</div>
+    <ul class="prereqs-list">
+      <li>VLANs, a basic RouterOS firewall, and what a default route is</li>
+      <li>RouterOS 7.24 for the commands as written</li>
+    </ul>
+    <p style="margin:1rem 0 0;font-size:.88rem;">Click any word with a <span class="xp-q">?</span> for a short explanation. If you know it already, read on: you won't miss anything.</p>
+  </div>
+
+  <!-- 01 -->
+  <p class="section-num" id="sec-01">01</p>
+  <h2 class="section-title">The Brief</h2>
+  <p class="section-thesis"><em>An invented ship, with rules from real ones.</em></p>
+
+  <p>3,500 guests and 1,500 crew, a week at a time. Bars and shops that charge to the cabin. Tablets at the lifeboat stations that show who is still missing. Cameras. A bridge with electronic charts. And an engine whose maker, two thousand kilometres away, wants to look at it now and then.</p>
+  <p>Two rules from the real world shape everything. Large passenger ships built since July 2010 must be able to <a href="https://www.bahamasmaritime.com/wp-content/uploads/2023/01/MN003-Safe-Return-to-Port.pdf">return to port</a> after a fire has destroyed one whole <button type="button" class="xp" popovertarget="xp-mvz">slice of the ship</button>. And ships contracted since July 2024 must follow the <a href="https://ww2.eagle.org/content/dam/eagle/regulatory-news/2023/ABS%20Regulatory%20News%20-%20IACS%20UR%20E26%20and%20E27.pdf">cyber rules of the classification societies</a>, which cover the ship as a whole and each system on it.</p>
+<table class="cheat">
+    <thead><tr><th>Requirement</th><th>What it forces</th></tr></thead>
+    <tbody><tr><td>R1 Half of it may burn</td><td>One fire zone is lost with everything in it. Tills, tablets and guests work again in seconds.</td></tr><tr><td>R2 Nobody touches anything</td><td>The carrier changes by itself: port cable, 5G, LEO, GEO.</td></tr><tr><td>R3 A dead line with a green light is dead</td><td>A carrier counts when something behind it answers.</td></tr><tr><td>R4 The office always finds the ship</td><td>One address, whatever the carrier and whichever core.</td></tr><tr><td>R5 No internet is a normal day</td><td>Tills, muster lists and cameras don't need it.</td></tr><tr><td>R6 The bridge is closed</td><td>Not for guests, not for the ship's IT, not for the office.</td></tr><tr><td>R7 The maker gets a door, not a key</td><td>Open when the bridge opens it, shut by the clock.</td></tr><tr><td>R8 Guests can't slow down the ship</td><td>Measured, not promised.</td></tr></tbody>
+  </table>
+
+  <!-- 02 -->
+  <p class="section-num" id="sec-02">02</p>
+  <h2 class="section-title">A Day at Sea</h2>
+  <p class="section-thesis"><em>Four carriers, and none of them is there all day except the slow one.</em></p>
+
+  <div class="diagram-wrap">
+<svg viewBox="0 0 760 264" role="img" aria-label="An example day: which of the four carriers works at which hour, which one the ship uses, and which core leads">
+<text class="lf-cap lf-e" x="100" y="55" style="fill:var(--defender);">port cable</text>
+<rect x="110" y="40" width="68" height="22" rx="3" style="fill:var(--defender);fill-opacity:.14;stroke:var(--defender);stroke-width:1;"/>
+<rect x="586" y="40" width="136" height="22" rx="3" style="fill:var(--defender);fill-opacity:.14;stroke:var(--defender);stroke-width:1;"/>
+<rect x="110" y="40" width="68" height="22" rx="3" style="fill:var(--defender);"/>
+<rect x="586" y="40" width="136" height="22" rx="3" style="fill:var(--defender);"/>
+<text class="lf-cap lf-e" x="100" y="91" style="fill:var(--v45);">5G</text>
+<rect x="110" y="76" width="136" height="22" rx="3" style="fill:var(--v45);fill-opacity:.14;stroke:var(--v45);stroke-width:1;"/>
+<rect x="535.0" y="76" width="187.0" height="22" rx="3" style="fill:var(--v45);fill-opacity:.14;stroke:var(--v45);stroke-width:1;"/>
+<rect x="178" y="76" width="68" height="22" rx="3" style="fill:var(--v45);"/>
+<rect x="535.0" y="76" width="51.0" height="22" rx="3" style="fill:var(--v45);"/>
+<text class="lf-cap lf-e" x="100" y="127" style="fill:var(--accent);">LEO</text>
+<rect x="110" y="112" width="272" height="22" rx="3" style="fill:var(--accent);fill-opacity:.14;stroke:var(--accent);stroke-width:1;"/>
+<rect x="416" y="112" width="306" height="22" rx="3" style="fill:var(--accent);fill-opacity:.14;stroke:var(--accent);stroke-width:1;"/>
+<rect x="246" y="112" width="136" height="22" rx="3" style="fill:var(--accent);"/>
+<rect x="416" y="112" width="119.0" height="22" rx="3" style="fill:var(--accent);"/>
+<text class="lf-cap lf-e" x="100" y="163" style="fill:var(--mid);">GEO</text>
+<rect x="110" y="148" width="612" height="22" rx="3" style="fill:var(--mid);fill-opacity:.14;stroke:var(--mid);stroke-width:1;"/>
+<rect x="382" y="148" width="34" height="22" rx="3" style="fill:var(--mid);"/>
+<text class="lf-cap lf-e" x="100" y="201">who leads</text>
+<rect x="111" y="186" width="66" height="22" rx="3" style="fill:none;stroke:var(--body);stroke-width:1.2;"/><text class="lf-mono lf-c" x="144.0" y="201">FWD</text>
+<rect x="179" y="186" width="66" height="22" rx="3" style="fill:none;stroke:var(--body);stroke-width:1.2;"/><text class="lf-mono lf-c" x="212.0" y="201">AFT</text>
+<rect x="247" y="186" width="134" height="22" rx="3" style="fill:none;stroke:var(--body);stroke-width:1.2;"/><text class="lf-mono lf-c" x="314.0" y="201">FWD</text>
+<rect x="383" y="186" width="32" height="22" rx="3" style="fill:none;stroke:var(--body);stroke-width:1.2;"/><text class="lf-mono lf-c" x="399.0" y="201">AFT</text>
+<rect x="417" y="186" width="117.0" height="22" rx="3" style="fill:none;stroke:var(--body);stroke-width:1.2;"/><text class="lf-mono lf-c" x="475.5" y="201">FWD</text>
+<rect x="536.0" y="186" width="49.0" height="22" rx="3" style="fill:none;stroke:var(--body);stroke-width:1.2;"/><text class="lf-mono lf-c" x="560.5" y="201">AFT</text>
+<rect x="587" y="186" width="134" height="22" rx="3" style="fill:none;stroke:var(--body);stroke-width:1.2;"/><text class="lf-mono lf-c" x="654.0" y="201">FWD</text>
+<text class="lf-mono lf-c" x="110" y="228">6:00</text>
+<text class="lf-mono lf-c" x="246" y="228">10:00</text>
+<text class="lf-mono lf-c" x="382" y="228">14:00</text>
+<text class="lf-mono lf-c" x="518" y="228">18:00</text>
+<text class="lf-mono lf-c" x="654" y="228">22:00</text>
+<text class="lf-cap lf-c" x="380" y="252">Pale: the carrier works. Solid: the ship uses it. At 14:00 the ship sails close under a cliff and the low satellites are gone for an hour.</text>
+</svg>
+  </div>
+  <p>The port cable is free and fast, and ends when the ship leaves. 5G comes and goes along the coast. The <button type="button" class="xp" popovertarget="xp-leo">low satellites</button> are good almost everywhere. The high satellite is slow and expensive, and it is the one that answers when the others don't.</p>
+  <p>Every change also means a new public address, because of <button type="button" class="xp" popovertarget="xp-nat">address translation</button>. Anything that has to survive the day can't depend on that address.</p>
+
+  <!-- 03 -->
+  <p class="section-num" id="sec-03">03</p>
+  <h2 class="section-title">Five Design Decisions</h2>
+  <p class="section-thesis"><em>Everything else follows from these.</em></p>
+
+  <h3 class="sub">1 · The carriers are split between the fire zones</h3>  <p>The forward core holds the port cable and LEO. The after core holds 5G and GEO. So one fire always leaves one satellite.</p>
+  <h3 class="sub">2 · The core with the best carrier leads</h3>  <p>The two cores don't pass internet traffic to each other. Instead, the one that holds the best working carrier becomes the gateway for everybody. That needs no routing protocol, and no packet ever goes out one way and comes back the other.</p>
+  <h3 class="sub">3 · Down at once, up slowly</h3>  <p>When a carrier stops answering, we leave it as soon as we are sure, and that takes about half a minute. When the other core gets a better one, it has to stay better for another half a minute before the lead moves. 5G along a coast flickers, and every change breaks somebody's video call.</p>
+  <h3 class="sub">4 · The ship has one key</h3>  <p>Both cores hold the same tunnel identity, and only the leading one uses it. For the office there is one ship, wherever it is and whichever half of it is talking.</p>
+  <h3 class="sub">5 · The bridge belongs to the bridge</h3>  <p>Its own router, its own login, no default route. The ship's IT can't log in to it. That sounds unfriendly until you ask what a stolen IT laptop could do otherwise.</p>
+
+  <!-- 04 -->
+  <p class="section-num" id="sec-04">04</p>
+  <h2 class="section-title">The Plan</h2>
+  <p class="section-thesis"><em>10.90 is the ship, 10.91 is the bridge, 10.100 is the guests.</em></p>
+
+<table class="cheat">
+    <thead><tr><th>Zone</th><th>Network</th><th>May start a connection to</th></tr></thead>
+    <tbody><tr><td>GUESTS</td><td>10.100.0.0/19</td><td>the internet, but not over GEO</td></tr><tr><td>CREW</td><td>10.90.20.0/24</td><td>the internet</td></tr><tr><td>TILLS</td><td>10.90.30.0/24</td><td>the accounts, port 443</td></tr><tr><td>MUSTER</td><td>10.90.40.0/24</td><td>the muster list, port 8443</td></tr><tr><td>CAMS</td><td>10.90.50.0/24</td><td>the recorder, port 554</td></tr><tr><td>SERVERS</td><td>10.90.60.0/24</td><td>the office, port 443</td></tr><tr><td>BRIDGE</td><td>10.90.70.0/24</td><td>only the cable to the bridge router</td></tr><tr><td>IT</td><td>10.90.99.0/24</td><td>both cores' login</td></tr><tr><td>SENSORS · HELM · ENGINE</td><td>10.91.10 · .20 · .30.0/24</td><td>position out; charts; nobody</td></tr><tr><td>Office · makers</td><td>10.1.10 · .30.0/24</td><td>the ship's server; the engine, when the door is open</td></tr></tbody>
+  </table>
+
+  <!-- 05 · Step 1 of 10 -->
+  <p class="section-num" id="step-1">05 · Step 1 of 10</p>
+  <h2 class="section-title">Nine Networks, Twice</h2>
+  <p class="section-thesis"><em>Everything exists in two places.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="1">▲ Show step 1 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Both cores get a leg in every network: .2 forward, .3 aft. The switches between them carry all networks through both fire zones, on two routes.</p>
+  <div class="term-wrap"><span class="term-label">CORE-FWD</span><pre class="term">/system identity set name=CORE-FWD
+/system clock set time-zone-name=UTC
+/ip service disable telnet,ftp,www,api,api-ssl,winbox
+/ip service set ssh address=10.90.99.0/24
+/ip ssh set strong-crypto=yes
+/tool mac-server set allowed-interface-list=none
+/tool mac-server mac-winbox set allowed-interface-list=none
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=none
+/ipv6 settings set disable-ipv6=yes
+/interface bridge add name=ship protocol-mode=none \
+    comment="without it a virtual router never hears its shared address"
+/interface bridge port add bridge=ship interface=lan
+/interface vlan
+add name=GUESTS vlan-id=10 interface=ship comment="phones and televisions"
+add name=CREW vlan-id=20 interface=ship comment="crew phones"
+add name=TILLS vlan-id=30 interface=ship comment="bars and shops"
+add name=MUSTER vlan-id=40 interface=ship comment="lifeboat station tablets"
+add name=CAMS vlan-id=50 interface=ship comment="cameras"
+add name=SERVERS vlan-id=60 interface=ship comment="accounts, muster list, recorder"
+add name=BRIDGE vlan-id=70 interface=ship comment="the bridge router, and nothing else"
+add name=IT vlan-id=99 interface=ship comment="the ship's IT office"
+/ip address
+add address=10.100.0.2/19 interface=GUESTS
+add address=10.90.20.2/24 interface=CREW
+add address=10.90.30.2/24 interface=TILLS
+add address=10.90.40.2/24 interface=MUSTER
+add address=10.90.50.2/24 interface=CAMS
+add address=10.90.60.2/24 interface=SERVERS
+add address=10.90.70.2/24 interface=BRIDGE
+add address=10.90.99.2/24 interface=IT</pre></div>
+  <p>CORE-AFT is the same with .3 at the end.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">What my lab caught</span>
+    <p>The bridge in this configuration looks useless, with a single cable in it. Without it, my virtual routers never received a packet for the address that the two cores share in step 2. The other core answered, the switch was right, and the packets were gone. With VLANs on a bridge it works. I saw this on virtual routers, and I don't know whether real hardware does the same.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>From each network, both cores answer: .2 and .3. (For this test, before step 3 closes the door.)</li></ul>
+  </div>
+
+  <!-- 06 · Step 2 of 10 -->
+  <p class="section-num" id="step-2">06 · Step 2 of 10</p>
+  <h2 class="section-title">One Gateway out of Two</h2>
+  <p class="section-thesis"><em>The phones know one gateway. They never learn which core it is.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="2">▲ Show step 2 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p><button type="button" class="xp" popovertarget="xp-vrrp">VRRP</button> gives each network one shared address, ending in .1. Both cores hand out addresses to guests and crew, from two halves of the same range, so either of them can do it alone.</p>
+  <div class="term-wrap"><span class="term-label">CORE-FWD</span><pre class="term">/interface vrrp
+add name=vr-GUESTS interface=GUESTS vrid=10 version=3 priority=100
+add name=vr-CREW interface=CREW vrid=20 version=3 priority=100
+add name=vr-TILLS interface=TILLS vrid=30 version=3 priority=100
+add name=vr-MUSTER interface=MUSTER vrid=40 version=3 priority=100
+add name=vr-CAMS interface=CAMS vrid=50 version=3 priority=100
+add name=vr-SERVERS interface=SERVERS vrid=60 version=3 priority=100
+add name=vr-BRIDGE interface=BRIDGE vrid=70 version=3 priority=100
+add name=vr-IT interface=IT vrid=99 version=3 priority=100
+/ip address
+add address=10.100.0.1/32 interface=vr-GUESTS
+add address=10.90.20.1/32 interface=vr-CREW
+add address=10.90.30.1/32 interface=vr-TILLS
+add address=10.90.40.1/32 interface=vr-MUSTER
+add address=10.90.50.1/32 interface=vr-CAMS
+add address=10.90.60.1/32 interface=vr-SERVERS
+add address=10.90.70.1/32 interface=vr-BRIDGE
+add address=10.90.99.1/32 interface=vr-IT
+/interface list
+add name=guests
+add name=crew
+add name=tills
+add name=muster
+add name=cams
+add name=servers
+add name=bridge
+add name=it
+/interface list member
+add list=guests interface=GUESTS
+add list=guests interface=vr-GUESTS
+add list=crew interface=CREW
+add list=crew interface=vr-CREW
+add list=tills interface=TILLS
+add list=tills interface=vr-TILLS
+add list=muster interface=MUSTER
+add list=muster interface=vr-MUSTER
+add list=cams interface=CAMS
+add list=cams interface=vr-CAMS
+add list=servers interface=SERVERS
+add list=servers interface=vr-SERVERS
+add list=bridge interface=BRIDGE
+add list=bridge interface=vr-BRIDGE
+add list=it interface=IT
+add list=it interface=vr-IT
+/ip pool
+add name=guests ranges=10.100.1.0-10.100.15.255
+add name=crew ranges=10.90.20.100-10.90.20.170
+/ip dhcp-server
+add name=guests interface=GUESTS address-pool=guests lease-time=2h
+add name=crew interface=CREW address-pool=crew lease-time=1d
+/ip dhcp-server network
+add address=10.100.0.0/19 gateway=10.100.0.1 dns-server=10.100.0.1
+add address=10.90.20.0/24 gateway=10.90.20.1 dns-server=10.90.20.1</pre></div>
+  <div class="callout gotcha">
+    <span class="callout-label">What my lab caught</span>
+    <p>RouterOS can tie many VRRP addresses into a <em>group</em>, so that they always move together. It looked elegant, and I built it first. In a group only the leader announces itself. The other addresses speak once, at the moment of a change.</p><p>Now let the two cores lose sight of each other for a few seconds. The spare core thinks it is alone, announces itself everywhere, sees its mistake and steps back. The real leader never noticed anything, so it says nothing. The switches now send everybody to the wrong core, and both routers report that all is well.</p><p>So this ship has one ordinary VRRP per network. Each announces itself every second, and a wrong switch is right again a second later. The drill in step 10 checks it.</p>
+  </div>
+  <div class="callout attacker">
+    <span class="callout-label">Guests can speak VRRP too</span>
+    <p>A laptop in a cabin can claim to be the gateway of the guest network, with VRRP or with plain ARP. The cores ignore it, because of a rule in step 3, but the phones around it may not. It can only disturb the guest network, because every other network is a different VLAN. Stopping it is the job of the access point and the switch port: guests don't talk to guests, and only the uplink may be a gateway. This lab has no access points, so I didn't test that part.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>A phone gets an address with .1 as its gateway.</li><li>Switch the leading core off. A running ping stops for some seconds and goes on.</li></ul>
+  </div>
+
+  <!-- 07 · Step 3 of 10 -->
+  <p class="section-num" id="step-3">07 · Step 3 of 10</p>
+  <h2 class="section-title">Who May Talk to Whom</h2>
+  <p class="section-thesis"><em>One server, three doors, and everybody has only one of them.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="3">▲ Show step 3 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Tills reach the accounts. Muster tablets reach the muster list. Cameras reach the recorder. All three live on the ship, so none of them needs the internet. Everything that isn't on this list is dropped.</p>
+  <div class="term-wrap"><span class="term-label">CORE-FWD</span><pre class="term">/ip firewall address-list
+add list=other-core address=10.100.0.3
+add list=other-core address=10.90.20.3
+add list=other-core address=10.90.30.3
+add list=other-core address=10.90.40.3
+add list=other-core address=10.90.50.3
+add list=other-core address=10.90.60.3
+add list=other-core address=10.90.70.3
+add list=other-core address=10.90.99.3
+/ip firewall filter
+add chain=input action=accept connection-state=established,related
+add chain=input action=drop connection-state=invalid
+add chain=input action=accept protocol=vrrp src-address-list=other-core
+add chain=input action=accept protocol=tcp dst-port=22 in-interface-list=it
+add chain=input action=accept protocol=icmp in-interface-list=it
+add chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=guests
+add chain=input action=accept protocol=udp dst-port=53,67 in-interface-list=crew
+add chain=input action=drop comment="everything else to the router"
+add chain=forward action=accept connection-state=established,related
+add chain=forward action=drop connection-state=invalid
+add chain=forward action=accept in-interface-list=tills dst-address=10.90.60.10 \
+    protocol=tcp dst-port=443
+add chain=forward action=accept in-interface-list=muster dst-address=10.90.60.10 \
+    protocol=tcp dst-port=8443
+add chain=forward action=accept in-interface-list=cams dst-address=10.90.60.10 \
+    protocol=tcp dst-port=554
+add chain=forward action=drop comment="everything else between zones"</pre></div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>A till opens the accounts and can't open the muster list.</li><li>Unplug all four carriers. Pay for a drink.</li></ul>
+  </div>
+
+  <!-- 08 · Step 4 of 10 -->
+  <p class="section-num" id="step-4">08 · Step 4 of 10</p>
+  <h2 class="section-title">Four Ways off the Ship</h2>
+  <p class="section-thesis"><em>Ask somebody far away, not the modem.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="4">▲ Show step 4 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Each core gets two carriers. The carrier gives the address and the next hop; a small script writes this next hop into the route for one <button type="button" class="xp" popovertarget="xp-probe">probe</button> address. The default route then depends on the probe: no answer from far away, no route.</p>
+  <div class="term-wrap"><span class="term-label">CORE-FWD</span><pre class="term">/interface list add name=INTERNET
+/interface list member
+add list=INTERNET interface=port
+add list=INTERNET interface=leo
+/ip route
+add comment="probe port" dst-address=1.1.1.1/32 gateway=port scope=10 disabled=yes
+add comment=port dst-address=0.0.0.0/0 gateway=1.1.1.1 distance=1 target-scope=11 \
+    check-gateway=ping
+add comment="probe leo" dst-address=8.8.8.8/32 gateway=leo scope=10 disabled=yes
+add comment=leo dst-address=0.0.0.0/0 gateway=8.8.8.8 distance=3 target-scope=11 \
+    check-gateway=ping
+/ip dhcp-client
+add interface=port add-default-route=no use-peer-dns=no use-peer-ntp=no script={
+  :if ($bound = 1) do={
+    /ip route set [find comment="probe port"] disabled=no gateway=($"gateway-address" . \
+    "%port")
+  }
+}
+add interface=leo add-default-route=no use-peer-dns=no use-peer-ntp=no script={
+  :if ($bound = 1) do={
+    /ip route set [find comment="probe leo"] disabled=no gateway=($"gateway-address" . \
+    "%leo")
+  }
+}
+/ip route
+add dst-address=10.0.0.0/8 blackhole distance=250 \
+    comment="what has no road inside doesn't try the internet"
+add dst-address=172.16.0.0/12 blackhole distance=250
+add dst-address=192.168.0.0/16 blackhole distance=250
+/ip dns set servers=149.112.112.112,1.0.0.1 allow-remote-requests=yes
+/ip firewall nat add chain=srcnat out-interface-list=INTERNET action=masquerade
+/ip firewall filter
+add chain=forward action=accept in-interface-list=guests out-interface-list=INTERNET \
+    comment="guests online" \
+    place-before=[find comment="everything else between zones"]
+add chain=forward action=accept in-interface-list=crew out-interface-list=INTERNET \
+    comment="crew online" \
+    place-before=[find comment="everything else between zones"]</pre></div>
+  <p>The <code>%port</code> at the end of the next hop matters. Two satellite or mobile carriers can easily give you the same next hop, 100.64.0.1 for example, and then the router has to know which cable you mean.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">What my lab caught</span>
+    <p>The last three routes are there because of a leak. The core that doesn't lead has no tunnel to the office. So when it had something to say to the office, it used its default route, and sent it <strong>unencrypted out over 5G</strong>. Private addresses don't get far on the internet, but the carrier sees them. Now everything private without a road inside ends in a black hole. My tests hadn't asked this question. They do now.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Block the internet behind the port modem and leave the cable in. The router must leave this carrier within about 40 seconds: two unanswered questions, then the script of step 5.</li><li>Capture on the carrier side and ping an office address from the core that isn't leading. Nothing may appear.</li></ul>
+  </div>
+
+  <!-- 09 · Step 5 of 10 -->
+  <p class="section-num" id="step-5">09 · Step 5 of 10</p>
+  <h2 class="section-title">The Lookout</h2>
+  <p class="section-thesis"><em>Every ten seconds, one question: who has the best way out?</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="5">▲ Show step 5 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>The script looks which of the core's own carriers works and turns the answer into a number: port cable 140, 5G 130, LEO 120, GEO 110, nothing 100. The number is the VRRP priority. The core with the higher number leads.</p>
+  <div class="term-wrap"><span class="term-label">CORE-FWD</span><pre class="term">/system script add name=lookout policy=read,write,policy,test source={
+  :global good
+  :if ([:typeof $good] = "nothing") do={ :set good 0 }
+  :local now [/interface vrrp get vr-SERVERS priority]
+  :local p 100
+  :if ([:len [/ip route find comment=leo active]] &gt; 0) do={ :set p 120 }
+  :if ([:len [/ip route find comment=port active]] &gt; 0) do={ :set p 140 }
+<span class="cmt">  # worse: at once. better: only after it has stayed better for 30 seconds, and only to</span>
+<span class="cmt">  # get the lead. A new number restarts VRRP, and for 8 seconds there may be no gateway</span>
+  :if ($p &gt; $now) do={ :set good ($good + 1) } else={ :set good 0 }
+  :if (($p &lt; $now) or (($good &gt;= 3) and ![/interface vrrp get vr-SERVERS master])) do={
+    /interface vrrp set [find] priority=$p
+    :set good 0
+    :log warning ("lookout: priority " . $now . " is now " . $p)
+  }
+}
+/system scheduler add name=lookout interval=10s on-event="/system script run lookout" \
+    policy=read,write,policy,test</pre></div>
+  <div class="callout gotcha">
+    <span class="callout-label">What my lab caught</span>
+    <p>In my first version the counter for "better for 30 seconds" never got past 1. No error, no log line. A scheduled script without the <code>policy</code> right forgets its global variables between two runs. I ran two copies side by side, one with the right and one without: 1, 2, 3, 4 against 1, 1, 1, 1.</p><p>The second mistake was worse, because everything looked fine. Every new number restarts VRRP. A core that led alone after a fire found a better carrier, announced it proudly, and <strong>left the ship without a gateway for nine seconds</strong>. Tills and all, for good news that nobody needed. Now a core that already leads keeps quiet about improvements, and uses the better line without a word.</p><p>The price: when two carriers change shortly after each other, the lead can move to the other core and come back ten seconds later. And when a line gets <em>worse</em>, the restart still happens. Usually the other core steps in at once. If there is no other core, the tills wait those few seconds.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Pull the port cable. The log says <code>lookout: priority 140 is now 120</code>, and the after core leads with 5G.</li></ul>
+  </div>
+
+  <!-- 10 · Step 6 of 10 -->
+  <p class="section-num" id="step-6">10 · Step 6 of 10</p>
+  <h2 class="section-title">One Ship, One Key</h2>
+  <p class="section-thesis"><em>For the office there is one ship. Not two routers and four carriers.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="6">▲ Show step 6 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Both cores have the same WireGuard key and the same tunnel address. Only the leading core switches its tunnel on, and VRRP does that by itself. The ship always calls the office, because the ship is the side whose address keeps changing. The office remembers where the last valid packet came from, and answers there.</p>
+  <div class="term-wrap"><span class="term-label">CORE-FWD</span><pre class="term">/interface wireguard add name=shore private-key="&lt;ship-private&gt;" listen-port=51820 \
+    mtu=1420 disabled=yes
+/ip address add address=10.90.254.1/30 interface=shore
+/ip route add dst-address=10.1.0.0/16 gateway=shore
+/ip route add dst-address=10.91.0.0/16 gateway=10.90.70.10
+<span class="cmt"># --- wait a few seconds, then: ---</span>
+/interface wireguard peers add interface=shore public-key="&lt;office-pub&gt;" \
+    endpoint-address=192.0.2.2 endpoint-port=51820 \
+    allowed-address=10.1.0.0/16,10.90.254.2/32 \
+    persistent-keepalive=10s
+/interface vrrp set vr-SERVERS on-master="/interface wireguard enable shore" \
+    on-backup="/interface wireguard disable shore"
+/interface wireguard set shore disabled=(![/interface vrrp get vr-SERVERS master])
+/ip firewall filter
+add chain=forward action=accept src-address=10.90.60.10 dst-address=10.1.10.0/24 \
+    in-interface-list=servers \
+    out-interface=shore protocol=tcp dst-port=443 \
+    place-before=[find comment="everything else between zones"]
+add chain=forward action=accept src-address=10.1.10.0/24 dst-address=10.90.60.10 \
+    in-interface=shore \
+    protocol=tcp dst-port=443 place-before=[find comment="everything else between zones"]
+/tool netwatch add host=10.90.254.2 interval=10s \
+    comment="is the office still there? no answer: WireGuard makes a new key"
+/system ntp client set enabled=yes servers=192.0.2.1,10.90.60.3
+/system ntp server set enabled=yes use-local-clock=yes local-clock-stratum=10
+/ip firewall filter add chain=input action=accept protocol=udp dst-port=123 \
+    src-address=10.90.60.3 \
+    place-before=[find comment="everything else to the router"]</pre></div>
+  <div class="term-wrap"><span class="term-label">OFFICE</span><pre class="term">/interface wireguard add name=ship listen-port=51820 mtu=1420
+/ip address add address=10.90.254.2/30 interface=ship
+<span class="cmt"># --- wait a few seconds, then: ---</span>
+/interface wireguard peers add interface=ship public-key="&lt;ship-pub&gt;" \
+    allowed-address=10.90.0.0/16,10.91.30.20/32 \
+    comment="no address here: the ship calls, wherever it is"
+/ip route add dst-address=10.90.0.0/16 gateway=ship
+/ip firewall filter
+add chain=input action=accept protocol=icmp in-interface=ship \
+    comment="is the office there?" \
+    place-before=[find chain=input action=drop]
+add chain=forward action=accept in-interface=DESKS out-interface=ship \
+    dst-address=10.90.60.10 \
+    protocol=tcp dst-port=443 place-before=[find comment="everything else"]
+add chain=forward action=accept in-interface=ship out-interface=DESKS \
+    src-address=10.90.60.10 \
+    protocol=tcp dst-port=443 place-before=[find comment="everything else"]</pre></div>
+  <p>So a call from the office to the ship goes to the same address in port, off the coast and in the middle of the ocean.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">What my lab caught</span>
+    <p>I cut the cable between the two halves of the ship and left both cores running. Each half thought it was alone, so both used the ship's key and called the office, which believes whoever spoke last. That is unavoidable here: a core can't tell a broken cable from a burned neighbour. Until the cable is repaired, the office may get one half or the other. The surprise came after the repair. On board everything was fine again after a second, but <strong>the office couldn't reach the ship for two minutes</strong>. It still held the session of the wrong half, and the right half hadn't noticed that anything had happened.</p><p>The cure is the <code>netwatch</code> line. The leading core asks the office something every ten seconds. When no answer comes, WireGuard makes a new key by itself. Now it takes about 27 seconds.</p>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">Two clocks, one key</span>
+    <p>WireGuard puts the time into the first message of a connection, and refuses one that is older than the last one it saw. If the after core takes over and its clock is ten minutes behind, the office ignores it for ten minutes. So both cores take the time from ashore, and from each other when there is no line.</p>
+  </div>
+  <div class="callout attacker">
+    <span class="callout-label">One key means one theft</span>
+    <p>Somebody who carries off one core has the ship's identity. Then the office deletes this one key, and the ship gets a new one. That is less work than it sounds, and it should be on paper before it is needed.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>From the office, open a page on the ship's server and keep reloading while you change carriers.</li><li>Compare the clocks of both cores.</li></ul>
+  </div>
+
+  <!-- 11 · Step 7 of 10 -->
+  <p class="section-num" id="step-7">11 · Step 7 of 10</p>
+  <h2 class="section-title">The Bridge</h2>
+  <p class="section-thesis"><em>It is not the ship's most important network. It is not the ship's network.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="7">▲ Show step 7 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>The bridge router has one cable to the ship and no default route. Three things pass:</p>
+<ul class="prereqs-list"><li><strong>The position goes out.</strong> The sensors send it to the ship's server for the map on the cabin television. Nothing comes back, not even an answer. It is a protocol that doesn't need one.</li><li><strong>Charts come in,</strong> when somebody on the bridge fetches them from one server.</li><li><strong>The engine maker,</strong> in the next step.</li></ul>
+  <div class="term-wrap"><span class="term-label">BRIDGE</span><pre class="term">/system identity set name=BRIDGE
+/system clock set time-zone-name=UTC
+/ip service disable telnet,ftp,www,api,api-ssl,winbox
+/ip service set ssh address=10.91.20.0/24
+/ip ssh set strong-crypto=yes
+/tool mac-server set allowed-interface-list=none
+/tool mac-server mac-winbox set allowed-interface-list=none
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=none
+/ipv6 settings set disable-ipv6=yes
+/interface vlan
+add name=SHIP vlan-id=70 interface=ship comment="the only cable to the ship's network"
+add name=SENSORS vlan-id=10 interface=inner comment="position, speed, depth"
+add name=HELM vlan-id=20 interface=inner comment="charts and consoles"
+add name=ENGINE vlan-id=30 interface=inner comment="engine controllers"
+/ip address
+add address=10.90.70.10/24 interface=SHIP
+add address=10.91.10.1/24 interface=SENSORS
+add address=10.91.20.1/24 interface=HELM
+add address=10.91.30.1/24 interface=ENGINE
+/ip route add dst-address=10.90.60.10/32 gateway=10.90.70.1 \
+    comment="the ship's server. There is no default route"
+/ip firewall filter
+add chain=input action=accept connection-state=established,related
+add chain=input action=accept protocol=tcp dst-port=22 in-interface=HELM \
+    src-address=10.91.20.20
+add chain=input action=drop
+add chain=forward action=drop out-interface=SENSORS \
+    comment="nothing goes to the sensors, not even an answer"
+add chain=forward action=accept in-interface=SENSORS out-interface=SHIP \
+    dst-address=10.90.60.10 protocol=udp \
+    dst-port=10110
+add chain=forward action=accept in-interface=SENSORS out-interface=HELM protocol=udp \
+    dst-port=10110
+add chain=forward action=drop in-interface=SENSORS
+add chain=forward action=drop in-interface=ENGINE out-interface=SHIP \
+    comment="engine to ship: no"
+add chain=forward action=drop in-interface=SHIP out-interface=ENGINE \
+    comment="ship to engine: no"
+add chain=forward action=accept connection-state=established,related
+add chain=forward action=drop connection-state=invalid
+add chain=forward action=accept in-interface=HELM out-interface=SHIP \
+    dst-address=10.90.60.10 protocol=tcp dst-port=443
+add chain=forward action=accept in-interface=HELM out-interface=ENGINE protocol=tcp \
+    dst-port=502
+add chain=forward action=drop log=yes log-prefix="BRIDGE"</pre></div>
+  <p>This is the idea of the marine standard for such gateways, <a href="https://webstore.iec.ch/publication/72732">IEC 61162-460</a>. It is not a certified gateway. On a real ship you buy one with a type approval, and use this step to understand what it should do.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">What never belongs on this router</span>
+    <p>Distress radio, the fire alarm and the voyage recorder have their own systems, cables and rules. Don't "integrate" them.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>From IT: no login, no ping, nothing on the bridge router.</li><li>Pull the cable to the ship. The <button type="button" class="xp" popovertarget="xp-ot">engine controls</button> and charts go on; only the map in the cabins stops.</li></ul>
+  </div>
+
+  <!-- 12 · Step 8 of 10 -->
+  <p class="section-num" id="step-8">12 · Step 8 of 10</p>
+  <h2 class="section-title">The Engine Maker's Door</h2>
+  <p class="section-thesis"><em>They get a door, and the bridge has the handle.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="8">▲ Show step 8 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Engine makers want remote access, and there are good reasons for it. Often they get a permanent VPN account, and three years later nobody knows who has the password. Here the maker lands in a network of the office, and gets as far as the bridge's door. Somebody on the bridge has to run <code>open-door</code>.</p>
+  <div class="term-wrap"><span class="term-label">BRIDGE</span><pre class="term">/ip route add dst-address=10.1.30.20/32 gateway=10.90.70.1 comment="the engine maker"
+/ip firewall filter
+add chain=forward action=accept in-interface=SHIP out-interface=ENGINE \
+    src-address-list=door \
+    dst-address=10.91.30.20 protocol=tcp dst-port=502 \
+    place-before=[find comment="engine to ship: no"]
+add chain=forward action=accept in-interface=ENGINE out-interface=SHIP \
+    dst-address-list=door \
+    protocol=tcp src-port=502 connection-state=established \
+    place-before=[find comment="engine to ship: no"]
+/system script
+add name=open-door policy=read,write,test source={
+  /ip firewall address-list remove [find list=door]
+  /ip firewall address-list add list=door address=10.1.30.20 timeout=2h
+  :log warning "the door to the engine is open for 2 hours"
+}
+add name=shut-door policy=read,write,test source={
+  /ip firewall address-list remove [find list=door]
+  :log warning "the door to the engine is shut"
+}</pre></div>
+  <p>The door is an entry in an address list with a time limit. Such an entry lives only in memory. After two hours it is gone, and after a power cut it is gone too. There is no script that has to remember to close it.</p>
+  <p>The rules for the maker stand <em>before</em> the line that lets established connections through, and they ask for the door every time. So when it shuts, a running session ends in the middle of a word.</p>
+  <div class="callout attacker">
+    <span class="callout-label">What the door doesn't check</span>
+    <p>While it is open, the maker can do whatever the engine controller allows. Let them watch by default, stay on the phone during changes, and ask for their log afterwards.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>With the door shut, the maker reaches nothing.</li><li>Open it and pull the power of the bridge router. When it is back, the door is shut.</li></ul>
+  </div>
+
+  <!-- 13 · Step 9 of 10 -->
+  <p class="section-num" id="step-9">13 · Step 9 of 10</p>
+  <h2 class="section-title">Everybody's Share</h2>
+  <p class="section-thesis"><em>One guest can't take the line from another. All guests together can't take it from the ship.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="9">▲ Show step 9 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>The tunnel to the office goes first. The crew come next, then the guests, and among the guests everybody gets <button type="button" class="xp" popovertarget="xp-pcq">the same share</button>. Whatever is free, anyone may use.</p>
+  <div class="term-wrap"><span class="term-label">CORE-AFT</span><pre class="term">/ip firewall mangle
+add chain=output action=mark-packet new-packet-mark=ship passthrough=no \
+    out-interface-list=INTERNET \
+    protocol=udp dst-port=51820
+add chain=forward action=mark-packet new-packet-mark=ship passthrough=no in-interface=shore
+add chain=forward action=mark-packet new-packet-mark=crew-up passthrough=no \
+    in-interface-list=crew \
+    out-interface-list=INTERNET
+add chain=forward action=mark-packet new-packet-mark=guests-up passthrough=no \
+    in-interface-list=guests \
+    out-interface-list=INTERNET
+add chain=forward action=mark-packet new-packet-mark=crew-down passthrough=no \
+    in-interface-list=INTERNET \
+    out-interface-list=crew
+add chain=forward action=mark-packet new-packet-mark=guests-down passthrough=no \
+    in-interface-list=INTERNET \
+    out-interface-list=guests
+/queue type
+add name=fair-up kind=pcq pcq-classifier=src-address
+add name=fair-down kind=pcq pcq-classifier=dst-address
+/queue tree
+add name=down parent=lan max-limit=9M
+add name=down-ship parent=down packet-mark=ship priority=1 limit-at=1M max-limit=900M
+add name=down-crew parent=down packet-mark=crew-down priority=5 queue=fair-down
+add name=down-guests parent=down packet-mark=guests-down priority=8 queue=fair-down
+add name=up-cell parent=cell max-limit=18M
+add name=up-cell-ship parent=up-cell packet-mark=ship priority=1 limit-at=1M max-limit=18M
+add name=up-cell-crew parent=up-cell packet-mark=crew-up priority=5 queue=fair-up
+add name=up-cell-guests parent=up-cell packet-mark=guests-up priority=8 queue=fair-up
+add name=up-geo parent=geo max-limit=1800k
+add name=up-geo-ship parent=up-geo packet-mark=ship priority=1 limit-at=1M max-limit=1800k
+add name=up-geo-crew parent=up-geo packet-mark=crew-up priority=5 queue=fair-up
+add name=up-geo-guests parent=up-geo packet-mark=guests-up priority=8 queue=fair-up
+/system script add name=share policy=read,write,policy,test source={
+<span class="cmt">  # the line we divide is as wide as the carrier behind it</span>
+  :if (([:len [/ip route find comment=cell active]] &gt; 0) and \
+    ([/queue tree get down max-limit] != 80000000)) do={ /queue tree set down \
+    max-limit=80M }
+  :if (([:len [/ip route find comment=geo active]] &gt; 0) and \
+    ([/queue tree get down max-limit] != 9000000)) do={ /queue tree set down max-limit=9M }
+}
+/system scheduler add name=share interval=10s on-event="/system script run share" \
+    policy=read,write,policy,test
+/ip firewall filter
+add chain=forward action=reject reject-with=icmp-admin-prohibited in-interface-list=guests \
+    out-interface=geo \
+    comment="the slow satellite is not for guests" \
+    place-before=[find comment="guests online"]
+/queue tree set up-geo-crew max-limit=512k</pre></div>
+  <p>The numbers are examples: set each one a little below what the carrier really delivers. The queue has to be in your router and not in the modem, otherwise you decide nothing. The <code>share</code> script sets the download line to the size of the carrier in use.</p>
+  <p>GEO is not for guests. They get a clear refusal instead of a page that loads forever. The crew keep a small share. Guests go home on Sunday. The crew have been away for months.</p>
+  <div class="diagram-wrap">
+<svg viewBox="0 0 760 176" role="img" aria-label="Measured: how many of forty questions to the office were answered while guests flooded the line, with and without shares">
+<text class="lf-cap lf-e" x="250" y="51">quiet line</text>
+<rect x="262" y="34" width="340" height="26" rx="3" style="fill:none;stroke:var(--rule);"/>
+<rect x="262" y="34" width="340.0" height="26" rx="3" style="fill:var(--mid);"/>
+<text class="lf-mono" x="614" y="51">40 of 40 · 18 ms</text>
+<text class="lf-cap lf-e" x="250" y="95">guests flood, with shares</text>
+<rect x="262" y="78" width="340" height="26" rx="3" style="fill:none;stroke:var(--rule);"/>
+<rect x="262" y="78" width="340.0" height="26" rx="3" style="fill:var(--defender);"/>
+<text class="lf-mono" x="614" y="95">40 of 40 · 10 ms</text>
+<text class="lf-cap lf-e" x="250" y="139">guests flood, without shares</text>
+<rect x="262" y="122" width="340" height="26" rx="3" style="fill:none;stroke:var(--rule);"/>
+<rect x="262" y="122" width="212.5" height="26" rx="3" style="fill:var(--accent);"/>
+<text class="lf-mono" x="614" y="139">25 of 40 · 173 ms</text>
+</svg>
+  </div>
+  <p>I measured it in the lab with a small line. The carrier's modem let 700 kb/s through, the ship divided 600 kb/s in front of it, and guests sent more than fits. The ship's router asked the office forty questions through the tunnel. Without shares, 25 of 40 were answered, after 173 ms on average. With shares, 40 of 40 after 10 ms. (Don't read anything into the few milliseconds between that and the quiet line. That is my laptop, not the network.)</p>
+  <div class="callout gotcha">
+    <span class="callout-label">Not proven</span>
+    <p>This was a line of 700 kb/s between virtual routers, not 900 Mb/s with 3,500 phones. The order of the queues is tested. Whether your router is fast enough for your line is not, so test that before the guests do.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Fill the line from the guest network, and watch the time of a ping through the tunnel.</li><li>Switch the shares off and repeat it. If nothing gets worse, your test didn't fill the line. That happened to me twice.</li></ul>
+  </div>
+
+  <!-- 14 · Step 10 of 10 -->
+  <p class="section-num" id="step-10">14 · Step 10 of 10</p>
+  <h2 class="section-title">The Drill</h2>
+  <p class="section-thesis"><em>The only step the captain will ask about.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="10">▲ Show step 10 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>I cut the carriers one after another, burned one zone and then the other, and let everything come back. These are the results from factory-new virtual routers. For a "fire" I cut the router off from the ship and left it running, which is harder on the network than a router that is really dead.</p>
+<table class="cheat">
+    <thead><tr><th>What happened</th><th>Result</th></tr></thead>
+    <tbody><tr><td>50 pairs, allowed and forbidden</td><td>50 as intended</td></tr><tr><td>Port cable gone</td><td>5G after 36.2 s</td></tr><tr><td>5G gone as well</td><td>LEO after 32.5 s</td></tr><tr><td>LEO gone as well</td><td>GEO after 32.0 s. Guests: nothing. Crew and office: working</td></tr><tr><td>The port cable has light but leads nowhere</td><td>5G after 30.0 s</td></tr><tr><td>5G appears for some seconds and is gone again</td><td>the ship doesn't move</td></tr><tr><td>The only core left finds a better line</td><td>nobody on board notices</td></tr><tr><td>The ship breaks into two halves that both work, and is whole again</td><td>the office reaches it after 27 s</td></tr><tr><td>Somebody owns the leading core and lets everything through</td><td>the bridge stays closed</td></tr><tr><td>No carrier at all</td><td>tills, muster lists and cameras work</td></tr><tr><td>The forward zone burns</td><td>on board everything works after 12.4 s, and the internet was there at the next check</td></tr><tr><td>The after zone burns, and comes back</td><td>nobody on board notices, both times</td></tr><tr><td>The office looks for the ship after each change</td><td>found within 5.9 s of the new carrier. After the fire it took 25 s, because my "burned" router was still alive and still calling</td></tr><tr><td>A new phone joins, before and after the fire</td><td>gets an address and the same gateway</td></tr><tr><td>The maker's door: by hand, by the clock, by a power cut</td><td>shut, all three times. A running session ends too</td></tr></tbody>
+  </table>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Do this drill in port, before the season, with the real cables. Write down the seconds.</li><li>Do it again after every software update.</li></ul>
+  </div>
+
+  <!-- 15 -->
+  <p class="section-num" id="sec-15">15</p>
+  <h2 class="section-title">What This Is Not</h2>
+  <p class="section-thesis"><em>The surveyor would ask for this list first.</em></p>
+
+  <ul class="prereqs-list"><li><strong>Not approved.</strong> No classification society has seen it. I name the rules so that you can find them, not because this passes them.</li><li><strong>One bridge router.</strong> A real ship has two, in two fire zones, like the cores.</li><li><strong>No Wi-Fi.</strong> Two thousand access points in a steel hull are a post of their own.</li><li><strong>No protection from a false position.</strong> If somebody disturbs the satellite navigation, this network delivers the wrong position reliably.</li><li><strong>Not for open calls.</strong> Each change of carrier gives a new address, and calls and downloads break once. Avoiding that needs a partner ashore through whom all traffic goes.</li></ul>
+
+  <!-- 16 -->
+  <p class="section-num" id="sec-16">16</p>
+  <h2 class="section-title">What You Can Use Tomorrow</h2>
+  <p class="section-thesis"><em>On dry land.</em></p>
+
+  <ul class="prereqs-list"><li>Test your backup line by blocking the internet <em>behind</em> the modem. Pulling the cable is the easy case.</li><li>Capture what your router sends out when the VPN is down.</li><li>Give every service company a door with a time limit instead of an account.</li><li>Pay for something while the internet is unplugged.</li><li>Write down which half of your network could burn, and what would still work.</li></ul>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Takeaways</p>
+    <ol>
+      <li><strong>Let the best line choose the leader.</strong> It is simpler than teaching two routers to share.</li>
+      <li><strong>Down at once, up slowly.</strong> Users forgive one break. They don't forgive ten.</li>
+      <li><strong>A green light proves a cable.</strong> Only an answer from far away proves a carrier.</li>
+      <li><strong>A door that needs somebody to close it stays open.</strong> Give it a clock, and keep it in memory.</li>
+      <li><strong>A router can be healthy and wrong.</strong> Test what the user sees, not what the status page says.</li>
+    </ol>
+  </div>
+
+
+  <p style="font-size:.9rem;">This is part 19 of the <a href="build-index.html"><strong>Build series</strong></a>. Related: <a href="build-ferry-port.html">the ferry port</a>, where ships like this one tie up, <a href="build-moon-base.html">the Moon base</a> for a line with seconds of delay, and <a href="build-casino.html">the casino</a> for networks that don't trust their own staff.</p>
+  <p><strong>Sources.</strong> <a href="https://www.bahamasmaritime.com/wp-content/uploads/2023/01/MN003-Safe-Return-to-Port.pdf">Bahamas Maritime Authority on Safe Return to Port</a>; <a href="https://ww2.eagle.org/content/dam/eagle/regulatory-news/2023/ABS%20Regulatory%20News%20-%20IACS%20UR%20E26%20and%20E27.pdf">ABS on IACS UR E26 and E27</a>; <a href="https://www.imo.org/en/ourwork/security/pages/cyber-security.aspx">IMO on cyber risk</a>; <a href="https://webstore.iec.ch/publication/72732">IEC 61162-460</a>.</p>
+
+  <div class="cta-card">
+    <h3>Two lines, and nobody knows if the second one works?</h3>
+    <p>I build networks that change lines by themselves, and I show you by pulling the cable. Hotels, clinics, yachts and offices in Crete and beyond.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Book a Discovery Call →</a>
+  </div>
+
+</div>
+  <div class="xp-box" id="xp-mvz" popover role="dialog" aria-labelledby="xp-mvz-t"><p class="xp-t" id="xp-mvz-t">Main vertical zone</p><button type="button" class="xp-x" popovertarget="xp-mvz" popovertargetaction="hide" aria-label="Close">×</button><p>A large ship is cut into slices by fire walls, from the keel to the top deck. A fire is supposed to stay in its slice.</p><p class="xp-h"><strong>Here:</strong> One core stands in one slice, one in another. No cable tray that both of them need may run through a single slice.</p></div>
+  <div class="xp-box" id="xp-leo" popover role="dialog" aria-labelledby="xp-leo-t"><p class="xp-t" id="xp-leo-t">LEO and GEO</p><button type="button" class="xp-x" popovertarget="xp-leo" popovertargetaction="hide" aria-label="Close">×</button><p>Low satellites fly at a few hundred kilometres and answer quickly, but you need many of them. A high satellite stands still over the equator at almost 36,000 km. One is enough, and every answer takes more than half a second.</p><p class="xp-h"><strong>Here:</strong> LEO is the normal carrier at sea. GEO is the one that is still there when nothing else is.</p></div>
+  <div class="xp-box" id="xp-nat" popover role="dialog" aria-labelledby="xp-nat-t"><p class="xp-t" id="xp-nat-t">Address translation (NAT)</p><button type="button" class="xp-x" popovertarget="xp-nat" popovertargetaction="hide" aria-label="Close">×</button><p>All phones on board go out under one public address, which belongs to the carrier. A new carrier means a new address, and open connections break.</p><p class="xp-h"><strong>Here:</strong> So a video call drops once when the ship changes carrier. A web page doesn't notice.</p></div>
+  <div class="xp-box" id="xp-vrrp" popover role="dialog" aria-labelledby="xp-vrrp-t"><p class="xp-t" id="xp-vrrp-t">VRRP</p><button type="button" class="xp-x" popovertarget="xp-vrrp" popovertargetaction="hide" aria-label="Close">×</button><p>Two routers share one address. One of them answers. When it goes silent, the other one takes the address over, and the phones and tills never learn that anything happened.</p><p class="xp-h"><strong>Here:</strong> The shared address is always the one ending in .1. The core with the higher number leads.</p></div>
+  <div class="xp-box" id="xp-probe" popover role="dialog" aria-labelledby="xp-probe-t"><p class="xp-t" id="xp-probe-t">Probe</p><button type="button" class="xp-x" popovertarget="xp-probe" popovertargetaction="hide" aria-label="Close">×</button><p>A question sent again and again to a machine far away, only to see if an answer comes back.</p><p class="xp-h"><strong>Here:</strong> Each carrier has its own probe address behind it. No answer twice in a row means: this carrier doesn't work, whatever its lights say.</p></div>
+  <div class="xp-box" id="xp-ot" popover role="dialog" aria-labelledby="xp-ot-t"><p class="xp-t" id="xp-ot-t">Operational technology</p><button type="button" class="xp-x" popovertarget="xp-ot" popovertargetaction="hide" aria-label="Close">×</button><p>Computers that move things instead of documents: engines, rudders, pumps. They are often old, and a wrong command can't be undone with a backup.</p><p class="xp-h"><strong>Here:</strong> They live behind the bridge router, and nobody on the ship's network can start a conversation with them.</p></div>
+  <div class="xp-box" id="xp-pcq" popover role="dialog" aria-labelledby="xp-pcq-t"><p class="xp-t" id="xp-pcq-t">Fair queue per device</p><button type="button" class="xp-x" popovertarget="xp-pcq" popovertargetaction="hide" aria-label="Close">×</button><p>The router keeps a small queue for each device and serves them in turn. One guest with ten downloads gets the same as one guest with a single message.</p><p class="xp-h"><strong>Here:</strong> In RouterOS this queue type is called PCQ.</p></div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← All writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+<script src="../js/build-explorer.js" defer></script>
+</body>
+</html>
