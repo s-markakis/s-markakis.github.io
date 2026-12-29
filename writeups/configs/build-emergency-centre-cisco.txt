@@ -1,0 +1,5658 @@
+! Build: The 112 Emergency Centre — full Cisco IOS config
+! s-markakis.github.io/writeups/build-emergency-centre.html  ·  illustrative / lab reference, review before use
+! secrets shown as ******** — replace them.
+
+! ===== NORTH-CORE1 · step 1 · Two Cores in Each Centre =====
+hostname NORTH-CORE1
+ip routing
+vtp mode off
+spanning-tree mode rapid-pvst
+spanning-tree vlan 1-4094 priority 4096
+vlan 10
+ name PHONES
+vlan 20
+ name DESKS
+vlan 30
+ name DISPATCH-SRV
+vlan 40
+ name RECORDERS
+vlan 50
+ name RADIO
+vlan 60
+ name OFFICE
+vlan 70
+ name TRANSIT
+vlan 90
+ name MGMT
+vlan 999
+ name DEAD
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.11 255.255.255.255
+ ip ospf 1 area 0
+interface range GigabitEthernet1/0/3 - 4
+ description core to core, two cables
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ channel-group 1 mode active
+interface Port-channel1
+ description core to core
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+interface Vlan10
+ description PHONES
+ ip address 10.1.10.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 10 ip 10.1.10.1
+ standby 10 timers msec 250 msec 750
+ standby 10 priority 120
+ standby 10 authentication md5 key-string ********
+ no shutdown
+interface Vlan20
+ description DESKS
+ ip address 10.1.20.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 20 ip 10.1.20.1
+ standby 20 timers msec 250 msec 750
+ standby 20 priority 120
+ standby 20 authentication md5 key-string ********
+ no shutdown
+interface Vlan30
+ description DISPATCH-SRV
+ ip address 10.1.30.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 30 ip 10.1.30.1
+ standby 30 timers msec 250 msec 750
+ standby 30 priority 120
+ standby 30 authentication md5 key-string ********
+ no shutdown
+interface Vlan40
+ description RECORDERS
+ ip address 10.1.40.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 40 ip 10.1.40.1
+ standby 40 timers msec 250 msec 750
+ standby 40 priority 120
+ standby 40 authentication md5 key-string ********
+ no shutdown
+interface Vlan50
+ description RADIO
+ ip address 10.1.50.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 50 ip 10.1.50.1
+ standby 50 timers msec 250 msec 750
+ standby 50 priority 120
+ standby 50 authentication md5 key-string ********
+ no shutdown
+interface Vlan60
+ description OFFICE
+ ip address 10.1.60.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 60 ip 10.1.60.1
+ standby 60 timers msec 250 msec 750
+ standby 60 priority 120
+ standby 60 authentication md5 key-string ********
+ no shutdown
+interface Vlan90
+ description MGMT
+ ip address 10.1.90.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 90 ip 10.1.90.1
+ standby 90 timers msec 250 msec 750
+ standby 90 priority 120
+ standby 90 authentication md5 key-string ********
+ no shutdown
+! the only VLAN where the two cores route to each other
+interface Vlan70
+ description TRANSIT
+ ip address 10.1.70.2 255.255.255.0
+ ip ospf 1 area 0
+ ip ospf cost 1
+ ip ospf network point-to-point
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.11
+ auto-cost reference-bandwidth 100000
+ passive-interface Vlan10
+ passive-interface Vlan20
+ passive-interface Vlan30
+ passive-interface Vlan40
+ passive-interface Vlan50
+ passive-interface Vlan60
+ passive-interface Vlan90
+interface range GigabitEthernet1/0/5 - 8
+ description servers: one card in each core
+ switchport mode access
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface GigabitEthernet1/0/5
+ description dispatch system
+ switchport access vlan 30
+interface GigabitEthernet1/0/6
+ description recorder
+ switchport access vlan 40
+interface GigabitEthernet1/0/7
+ description radio gateway
+ switchport access vlan 50
+interface GigabitEthernet1/0/8
+ description names, logins, GPS time
+ switchport access vlan 30
+interface GigabitEthernet1/0/9
+ description admin station
+ switchport mode access
+ switchport access vlan 90
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+! ===== NORTH-CORE1 · step 2 · The Desks =====
+! each core hands out its own half of the addresses, so either can die
+interface GigabitEthernet1/0/1
+ description NORTH-ACC1
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ spanning-tree guard root
+interface GigabitEthernet1/0/2
+ description NORTH-ACC2
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ spanning-tree guard root
+ip dhcp excluded-address 10.1.10.1 10.1.10.100
+ip dhcp excluded-address 10.1.10.171 10.1.10.254
+ip dhcp pool PHONES
+ network 10.1.10.0 255.255.255.0
+ default-router 10.1.10.1
+ dns-server 10.1.30.20 10.2.30.20
+ option 150 ip 10.255.0.14 10.255.0.24
+ lease 8
+ip dhcp excluded-address 10.1.20.1 10.1.20.100
+ip dhcp excluded-address 10.1.20.171 10.1.20.254
+ip dhcp pool DESKS
+ network 10.1.20.0 255.255.255.0
+ default-router 10.1.20.1
+ dns-server 10.1.30.20 10.2.30.20
+ lease 8
+ip dhcp excluded-address 10.1.60.1 10.1.60.100
+ip dhcp excluded-address 10.1.60.171 10.1.60.254
+ip dhcp pool OFFICE
+ network 10.1.60.0 255.255.255.0
+ default-router 10.1.60.1
+ dns-server 10.1.30.20 10.2.30.20
+ lease 8
+! ===== NORTH-CORE1 · step 3 · The Road Between the Centres =====
+! our own dark fibre, encrypted between the two switches
+key chain ROADS macsec
+ key 01
+  cryptographic-algorithm aes-256-cmac
+  key-string ********
+mka policy ROADS
+ macsec-cipher-suite gcm-aes-256
+ confidentiality-offset 0
+interface TenGigabitEthernet1/1/1
+ description SOUTH-CORE1
+ no switchport
+ ip address 10.255.1.49 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ macsec network-link
+ mka policy ROADS
+ mka pre-shared-key key-chain ROADS
+ no shutdown
+! ===== NORTH-CORE1 · step 4 · Voice First =====
+class-map match-any OUT-VOICE
+ match dscp ef
+class-map match-any OUT-CONTROL
+ match dscp cs3 cs6
+class-map match-any OUT-DISPATCH
+ match dscp af31
+policy-map EMERGENCY-OUT
+ class OUT-VOICE
+  priority level 1 percent 20
+ class OUT-CONTROL
+  bandwidth remaining percent 20
+ class OUT-DISPATCH
+  bandwidth remaining percent 50
+ class class-default
+  bandwidth remaining percent 30
+interface TenGigabitEthernet1/1/1
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/1
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/2
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/11
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/12
+ service-policy output EMERGENCY-OUT
+! ===== NORTH-CORE1 · step 5 · Call Control =====
+interface GigabitEthernet1/0/12
+ description NORTH-CALLS
+ no switchport
+ ip address 10.255.1.10 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! ===== NORTH-CORE1 · step 7 · Two Carriers, Two Doors =====
+interface GigabitEthernet1/0/11
+ description NORTH-SBC
+ no switchport
+ ip address 10.255.1.2 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! ===== NORTH-CORE1 · step 8 · Evacuation =====
+! a cable from port 20 to port 21 runs through the key switch at the exit
+! key turned: the port goes dark, and this network leaves the routing table everywhere
+interface GigabitEthernet1/0/20
+ description STAFFED: people are here while this network exists
+ no switchport
+ ip address 10.1.112.1 255.255.255.252
+ no keepalive
+ ip ospf 1 area 0
+ carrier-delay msec 500
+ no shutdown
+interface GigabitEthernet1/0/21
+ description other end of the key switch
+ no switchport
+ no ip address
+ no keepalive
+ no shutdown
+router ospf 1
+ passive-interface GigabitEthernet1/0/20
+! ===== NORTH-CORE1 · step 10 · Fences =====
+interface GigabitEthernet1/0/13
+ description NORTH-FW
+ no switchport
+ ip address 10.255.1.18 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+ip access-list extended PHONES-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit tcp 10.1.10.0 0.0.0.255 host 10.255.0.14 eq 5060
+ permit tcp 10.1.10.0 0.0.0.255 host 10.255.0.24 eq 5060
+ permit tcp 10.1.10.0 0.0.0.255 host 10.255.0.14 established
+ permit tcp 10.1.10.0 0.0.0.255 host 10.255.0.24 established
+! ringtones and settings (TFTP answers from a high port), and voice
+ permit udp 10.1.10.0 0.0.0.255 host 10.255.0.14 eq 69
+ permit udp 10.1.10.0 0.0.0.255 host 10.255.0.24 eq 69
+ permit udp 10.1.10.0 0.0.0.255 host 10.255.0.14 range 1024 65535
+ permit udp 10.1.10.0 0.0.0.255 host 10.255.0.24 range 1024 65535
+ permit udp 10.1.10.0 0.0.0.255 10.1.10.0 0.0.0.255 range 16384 32766
+ permit udp 10.1.10.0 0.0.0.255 10.2.10.0 0.0.0.255 range 16384 32766
+ permit udp 10.1.10.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.10.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.1.10.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.10.0 0.0.0.255 host 10.2.30.20 eq 123
+ deny ip any any log
+ip access-list extended DESKS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit tcp 10.1.20.0 0.0.0.255 host 10.1.30.10 eq 443
+ permit tcp 10.1.20.0 0.0.0.255 host 10.2.30.10 eq 443
+ permit udp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit tcp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 88
+ permit tcp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 389
+ permit tcp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 445
+ permit udp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit tcp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 88
+ permit tcp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 389
+ permit tcp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 445
+ deny ip any any log
+ip access-list extended SERVERS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.1.30.0 0.0.0.255 any established
+ permit udp 10.1.30.0 0.0.0.255 eq 53 any
+ permit udp 10.1.30.0 0.0.0.255 eq 123 any
+ permit udp 10.1.30.0 0.0.0.255 eq 1812 any
+! the two dispatch systems copy each other, and ask the national service where the caller is
+ permit tcp host 10.1.30.10 host 10.2.30.10 eq 5432
+ permit tcp host 10.1.30.20 host 10.2.30.20 eq 636
+ permit tcp host 10.1.30.10 172.20.0.0 0.0.0.255 eq 443
+ permit tcp host 10.1.30.10 host 10.1.50.10 eq 443
+ permit tcp host 10.1.30.10 host 10.2.50.10 eq 443
+ permit tcp host 10.1.30.10 host 10.255.0.13 eq 5060
+ permit tcp host 10.1.30.10 host 10.255.0.23 eq 5060
+ permit tcp host 10.1.30.10 host 10.255.0.14 eq 5060
+ permit tcp host 10.1.30.10 host 10.255.0.24 eq 5060
+ permit udp host 10.1.30.10 host 10.255.0.13 range 16384 32766
+ permit udp host 10.1.30.10 host 10.255.0.23 range 16384 32766
+ permit udp host 10.1.30.10 host 10.255.0.14 range 16384 32766
+ permit udp host 10.1.30.10 host 10.255.0.24 range 16384 32766
+ deny ip any any log
+ip access-list extended RECORDERS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.1.40.0 0.0.0.255 any established
+ permit tcp host 10.1.40.10 host 10.2.40.10 eq 443
+ permit udp 10.1.40.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.40.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.1.40.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.40.0 0.0.0.255 host 10.2.30.20 eq 123
+ deny ip any any log
+ip access-list extended RADIO-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.1.50.0 0.0.0.255 any established
+ permit udp 10.1.50.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.50.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.1.50.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.50.0 0.0.0.255 host 10.2.30.20 eq 123
+ deny ip any any log
+ip access-list extended OFFICE-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit udp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit tcp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 88
+ permit tcp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 389
+ permit tcp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 445
+ permit udp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit tcp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 88
+ permit tcp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 389
+ permit tcp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 445
+ deny ip any 10.0.0.0 0.255.255.255
+ deny ip any 172.16.0.0 0.15.255.255
+ deny ip any 192.168.0.0 0.0.255.255
+ permit tcp 10.1.60.0 0.0.0.255 any eq 80
+ permit tcp 10.1.60.0 0.0.0.255 any eq 443
+ deny ip any any log
+ip access-list extended MGMT-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp host 10.1.90.50 any eq 22
+ permit tcp host 10.1.90.50 any eq 443
+ permit tcp 10.1.90.0 0.0.0.255 any established
+ permit udp 10.1.90.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.90.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.1.90.0 0.0.0.255 host 10.1.30.20 eq 1812
+ permit tcp 10.1.90.0 0.0.0.255 host 10.1.30.20 eq 6514
+ permit udp 10.1.90.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.90.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.1.90.0 0.0.0.255 host 10.2.30.20 eq 1812
+ permit tcp 10.1.90.0 0.0.0.255 host 10.2.30.20 eq 6514
+ deny ip any any log
+ip access-list extended GATEWAY-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+! the box that talks to strangers reaches call control and the recorders, nothing else
+ permit tcp host 10.255.0.13 host 10.255.0.14 eq 5060
+ permit udp host 10.255.0.13 host 10.255.0.14 range 16384 32766
+ permit tcp host 10.255.0.13 host 10.255.0.24 eq 5060
+ permit udp host 10.255.0.13 host 10.255.0.24 range 16384 32766
+ permit tcp host 10.255.0.13 host 10.1.40.10 eq 5060
+ permit udp host 10.255.0.13 host 10.1.40.10 range 16384 65535
+ permit tcp host 10.255.0.13 host 10.2.40.10 eq 5060
+ permit udp host 10.255.0.13 host 10.2.40.10 range 16384 65535
+ permit tcp host 10.255.0.13 eq 5060 any established
+ permit tcp host 10.255.0.13 eq 22 any established
+ permit udp host 10.255.0.13 host 10.1.30.10 range 16384 32766
+ permit udp host 10.255.0.13 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.13 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.13 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.13 host 10.1.30.20 eq 6514
+ permit udp host 10.255.0.13 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.13 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.13 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.13 host 10.2.30.20 eq 6514
+ deny ip any any log
+ip access-list extended CALLS-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+ permit tcp host 10.255.0.14 any eq 5060
+ permit tcp host 10.255.0.14 any established
+ permit udp host 10.255.0.14 any range 1024 65535
+ permit udp host 10.255.0.14 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.14 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.14 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.14 host 10.1.30.20 eq 6514
+ permit udp host 10.255.0.14 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.14 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.14 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.14 host 10.2.30.20 eq 6514
+ deny ip any any log
+ip access-list extended FW-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+! from outside come answers, and nothing that starts a conversation
+ permit tcp any any established
+ permit udp host 10.255.0.15 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.15 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.15 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.15 host 10.1.30.20 eq 6514
+ permit udp host 10.255.0.15 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.15 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.15 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.15 host 10.2.30.20 eq 6514
+ deny ip any any log
+interface Vlan10
+ ip access-group PHONES-IN in
+interface Vlan20
+ ip access-group DESKS-IN in
+interface Vlan30
+ ip access-group SERVERS-IN in
+interface Vlan40
+ ip access-group RECORDERS-IN in
+interface Vlan50
+ ip access-group RADIO-IN in
+interface Vlan60
+ ip access-group OFFICE-IN in
+interface Vlan90
+ ip access-group MGMT-IN in
+interface GigabitEthernet1/0/11
+ ip access-group GATEWAY-IN in
+interface GigabitEthernet1/0/12
+ ip access-group CALLS-IN in
+interface GigabitEthernet1/0/13
+ ip access-group FW-IN in
+! ===== NORTH-CORE1 · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.1.90.50 any eq 22
+ permit tcp host 10.2.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== NORTH-CORE1 · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.1.30.20 key 1 prefer
+ntp server 10.2.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.1.30.20 transport tls port 6514
+logging host 10.2.30.20 transport tls port 6514
+! what a call would sound like on this road, all day
+ip sla responder
+ip sla 1
+ udp-jitter 10.255.1.50 16400 source-ip 10.255.1.49 codec g711alaw
+  tos 184
+  frequency 60
+ip sla schedule 1 life forever start-time now
+ip sla reaction-configuration 1 react mos threshold-type consecutive 2 action-type trapOnly
+ip sla enable reaction-alerts
+! ===== NORTH-CORE2 · step 1 · Two Cores in Each Centre =====
+hostname NORTH-CORE2
+ip routing
+vtp mode off
+spanning-tree mode rapid-pvst
+spanning-tree vlan 1-4094 priority 8192
+vlan 10
+ name PHONES
+vlan 20
+ name DESKS
+vlan 30
+ name DISPATCH-SRV
+vlan 40
+ name RECORDERS
+vlan 50
+ name RADIO
+vlan 60
+ name OFFICE
+vlan 70
+ name TRANSIT
+vlan 90
+ name MGMT
+vlan 999
+ name DEAD
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.12 255.255.255.255
+ ip ospf 1 area 0
+interface range GigabitEthernet1/0/3 - 4
+ description core to core, two cables
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ channel-group 1 mode active
+interface Port-channel1
+ description core to core
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+interface Vlan10
+ description PHONES
+ ip address 10.1.10.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 10 ip 10.1.10.1
+ standby 10 timers msec 250 msec 750
+ standby 10 priority 110
+ standby 10 authentication md5 key-string ********
+ no shutdown
+interface Vlan20
+ description DESKS
+ ip address 10.1.20.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 20 ip 10.1.20.1
+ standby 20 timers msec 250 msec 750
+ standby 20 priority 110
+ standby 20 authentication md5 key-string ********
+ no shutdown
+interface Vlan30
+ description DISPATCH-SRV
+ ip address 10.1.30.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 30 ip 10.1.30.1
+ standby 30 timers msec 250 msec 750
+ standby 30 priority 110
+ standby 30 authentication md5 key-string ********
+ no shutdown
+interface Vlan40
+ description RECORDERS
+ ip address 10.1.40.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 40 ip 10.1.40.1
+ standby 40 timers msec 250 msec 750
+ standby 40 priority 110
+ standby 40 authentication md5 key-string ********
+ no shutdown
+interface Vlan50
+ description RADIO
+ ip address 10.1.50.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 50 ip 10.1.50.1
+ standby 50 timers msec 250 msec 750
+ standby 50 priority 110
+ standby 50 authentication md5 key-string ********
+ no shutdown
+interface Vlan60
+ description OFFICE
+ ip address 10.1.60.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 60 ip 10.1.60.1
+ standby 60 timers msec 250 msec 750
+ standby 60 priority 110
+ standby 60 authentication md5 key-string ********
+ no shutdown
+interface Vlan90
+ description MGMT
+ ip address 10.1.90.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 90 ip 10.1.90.1
+ standby 90 timers msec 250 msec 750
+ standby 90 priority 110
+ standby 90 authentication md5 key-string ********
+ no shutdown
+! the only VLAN where the two cores route to each other
+interface Vlan70
+ description TRANSIT
+ ip address 10.1.70.3 255.255.255.0
+ ip ospf 1 area 0
+ ip ospf cost 1
+ ip ospf network point-to-point
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.12
+ auto-cost reference-bandwidth 100000
+ passive-interface Vlan10
+ passive-interface Vlan20
+ passive-interface Vlan30
+ passive-interface Vlan40
+ passive-interface Vlan50
+ passive-interface Vlan60
+ passive-interface Vlan90
+interface range GigabitEthernet1/0/5 - 8
+ description servers: one card in each core
+ switchport mode access
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface GigabitEthernet1/0/5
+ description dispatch system
+ switchport access vlan 30
+interface GigabitEthernet1/0/6
+ description recorder
+ switchport access vlan 40
+interface GigabitEthernet1/0/7
+ description radio gateway
+ switchport access vlan 50
+interface GigabitEthernet1/0/8
+ description names, logins, GPS time
+ switchport access vlan 30
+interface GigabitEthernet1/0/9
+ description admin station
+ switchport mode access
+ switchport access vlan 90
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+! ===== NORTH-CORE2 · step 2 · The Desks =====
+! each core hands out its own half of the addresses, so either can die
+interface GigabitEthernet1/0/1
+ description NORTH-ACC1
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ spanning-tree guard root
+interface GigabitEthernet1/0/2
+ description NORTH-ACC2
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ spanning-tree guard root
+ip dhcp excluded-address 10.1.10.1 10.1.10.170
+ip dhcp excluded-address 10.1.10.241 10.1.10.254
+ip dhcp pool PHONES
+ network 10.1.10.0 255.255.255.0
+ default-router 10.1.10.1
+ dns-server 10.1.30.20 10.2.30.20
+ option 150 ip 10.255.0.14 10.255.0.24
+ lease 8
+ip dhcp excluded-address 10.1.20.1 10.1.20.170
+ip dhcp excluded-address 10.1.20.241 10.1.20.254
+ip dhcp pool DESKS
+ network 10.1.20.0 255.255.255.0
+ default-router 10.1.20.1
+ dns-server 10.1.30.20 10.2.30.20
+ lease 8
+ip dhcp excluded-address 10.1.60.1 10.1.60.170
+ip dhcp excluded-address 10.1.60.241 10.1.60.254
+ip dhcp pool OFFICE
+ network 10.1.60.0 255.255.255.0
+ default-router 10.1.60.1
+ dns-server 10.1.30.20 10.2.30.20
+ lease 8
+! ===== NORTH-CORE2 · step 3 · The Road Between the Centres =====
+! a leased line: somebody else carries it, encrypted between the two switches
+key chain ROADS macsec
+ key 01
+  cryptographic-algorithm aes-256-cmac
+  key-string ********
+mka policy ROADS
+ macsec-cipher-suite gcm-aes-256
+ confidentiality-offset 0
+interface TenGigabitEthernet1/1/1
+ description SOUTH-CORE2
+ no switchport
+ ip address 10.255.1.53 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 100
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ macsec network-link
+ mka policy ROADS
+ mka pre-shared-key key-chain ROADS
+ no shutdown
+! ===== NORTH-CORE2 · step 4 · Voice First =====
+class-map match-any OUT-VOICE
+ match dscp ef
+class-map match-any OUT-CONTROL
+ match dscp cs3 cs6
+class-map match-any OUT-DISPATCH
+ match dscp af31
+policy-map EMERGENCY-OUT
+ class OUT-VOICE
+  priority level 1 percent 20
+ class OUT-CONTROL
+  bandwidth remaining percent 20
+ class OUT-DISPATCH
+  bandwidth remaining percent 50
+ class class-default
+  bandwidth remaining percent 30
+! the leased line carries 100 Mb/s: queue here, not at the provider
+policy-map LEASED-100M
+ class class-default
+  shape average 100000000
+  service-policy EMERGENCY-OUT
+interface TenGigabitEthernet1/1/1
+ service-policy output LEASED-100M
+interface GigabitEthernet1/0/1
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/2
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/11
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/12
+ service-policy output EMERGENCY-OUT
+! ===== NORTH-CORE2 · step 5 · Call Control =====
+interface GigabitEthernet1/0/12
+ description NORTH-CALLS
+ no switchport
+ ip address 10.255.1.14 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! ===== NORTH-CORE2 · step 7 · Two Carriers, Two Doors =====
+interface GigabitEthernet1/0/11
+ description NORTH-SBC
+ no switchport
+ ip address 10.255.1.6 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! ===== NORTH-CORE2 · step 10 · Fences =====
+interface GigabitEthernet1/0/13
+ description NORTH-FW
+ no switchport
+ ip address 10.255.1.22 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+ip access-list extended PHONES-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit tcp 10.1.10.0 0.0.0.255 host 10.255.0.14 eq 5060
+ permit tcp 10.1.10.0 0.0.0.255 host 10.255.0.24 eq 5060
+ permit tcp 10.1.10.0 0.0.0.255 host 10.255.0.14 established
+ permit tcp 10.1.10.0 0.0.0.255 host 10.255.0.24 established
+! ringtones and settings (TFTP answers from a high port), and voice
+ permit udp 10.1.10.0 0.0.0.255 host 10.255.0.14 eq 69
+ permit udp 10.1.10.0 0.0.0.255 host 10.255.0.24 eq 69
+ permit udp 10.1.10.0 0.0.0.255 host 10.255.0.14 range 1024 65535
+ permit udp 10.1.10.0 0.0.0.255 host 10.255.0.24 range 1024 65535
+ permit udp 10.1.10.0 0.0.0.255 10.1.10.0 0.0.0.255 range 16384 32766
+ permit udp 10.1.10.0 0.0.0.255 10.2.10.0 0.0.0.255 range 16384 32766
+ permit udp 10.1.10.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.10.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.1.10.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.10.0 0.0.0.255 host 10.2.30.20 eq 123
+ deny ip any any log
+ip access-list extended DESKS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit tcp 10.1.20.0 0.0.0.255 host 10.1.30.10 eq 443
+ permit tcp 10.1.20.0 0.0.0.255 host 10.2.30.10 eq 443
+ permit udp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit tcp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 88
+ permit tcp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 389
+ permit tcp 10.1.20.0 0.0.0.255 host 10.1.30.20 eq 445
+ permit udp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit tcp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 88
+ permit tcp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 389
+ permit tcp 10.1.20.0 0.0.0.255 host 10.2.30.20 eq 445
+ deny ip any any log
+ip access-list extended SERVERS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.1.30.0 0.0.0.255 any established
+ permit udp 10.1.30.0 0.0.0.255 eq 53 any
+ permit udp 10.1.30.0 0.0.0.255 eq 123 any
+ permit udp 10.1.30.0 0.0.0.255 eq 1812 any
+! the two dispatch systems copy each other, and ask the national service where the caller is
+ permit tcp host 10.1.30.10 host 10.2.30.10 eq 5432
+ permit tcp host 10.1.30.20 host 10.2.30.20 eq 636
+ permit tcp host 10.1.30.10 172.20.0.0 0.0.0.255 eq 443
+ permit tcp host 10.1.30.10 host 10.1.50.10 eq 443
+ permit tcp host 10.1.30.10 host 10.2.50.10 eq 443
+ permit tcp host 10.1.30.10 host 10.255.0.13 eq 5060
+ permit tcp host 10.1.30.10 host 10.255.0.23 eq 5060
+ permit tcp host 10.1.30.10 host 10.255.0.14 eq 5060
+ permit tcp host 10.1.30.10 host 10.255.0.24 eq 5060
+ permit udp host 10.1.30.10 host 10.255.0.13 range 16384 32766
+ permit udp host 10.1.30.10 host 10.255.0.23 range 16384 32766
+ permit udp host 10.1.30.10 host 10.255.0.14 range 16384 32766
+ permit udp host 10.1.30.10 host 10.255.0.24 range 16384 32766
+ deny ip any any log
+ip access-list extended RECORDERS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.1.40.0 0.0.0.255 any established
+ permit tcp host 10.1.40.10 host 10.2.40.10 eq 443
+ permit udp 10.1.40.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.40.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.1.40.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.40.0 0.0.0.255 host 10.2.30.20 eq 123
+ deny ip any any log
+ip access-list extended RADIO-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.1.50.0 0.0.0.255 any established
+ permit udp 10.1.50.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.50.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.1.50.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.50.0 0.0.0.255 host 10.2.30.20 eq 123
+ deny ip any any log
+ip access-list extended OFFICE-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit udp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit tcp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 88
+ permit tcp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 389
+ permit tcp 10.1.60.0 0.0.0.255 host 10.1.30.20 eq 445
+ permit udp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit tcp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 88
+ permit tcp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 389
+ permit tcp 10.1.60.0 0.0.0.255 host 10.2.30.20 eq 445
+ deny ip any 10.0.0.0 0.255.255.255
+ deny ip any 172.16.0.0 0.15.255.255
+ deny ip any 192.168.0.0 0.0.255.255
+ permit tcp 10.1.60.0 0.0.0.255 any eq 80
+ permit tcp 10.1.60.0 0.0.0.255 any eq 443
+ deny ip any any log
+ip access-list extended MGMT-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp host 10.1.90.50 any eq 22
+ permit tcp host 10.1.90.50 any eq 443
+ permit tcp 10.1.90.0 0.0.0.255 any established
+ permit udp 10.1.90.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.1.90.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.1.90.0 0.0.0.255 host 10.1.30.20 eq 1812
+ permit tcp 10.1.90.0 0.0.0.255 host 10.1.30.20 eq 6514
+ permit udp 10.1.90.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.1.90.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.1.90.0 0.0.0.255 host 10.2.30.20 eq 1812
+ permit tcp 10.1.90.0 0.0.0.255 host 10.2.30.20 eq 6514
+ deny ip any any log
+ip access-list extended GATEWAY-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+! the box that talks to strangers reaches call control and the recorders, nothing else
+ permit tcp host 10.255.0.13 host 10.255.0.14 eq 5060
+ permit udp host 10.255.0.13 host 10.255.0.14 range 16384 32766
+ permit tcp host 10.255.0.13 host 10.255.0.24 eq 5060
+ permit udp host 10.255.0.13 host 10.255.0.24 range 16384 32766
+ permit tcp host 10.255.0.13 host 10.1.40.10 eq 5060
+ permit udp host 10.255.0.13 host 10.1.40.10 range 16384 65535
+ permit tcp host 10.255.0.13 host 10.2.40.10 eq 5060
+ permit udp host 10.255.0.13 host 10.2.40.10 range 16384 65535
+ permit tcp host 10.255.0.13 eq 5060 any established
+ permit tcp host 10.255.0.13 eq 22 any established
+ permit udp host 10.255.0.13 host 10.1.30.10 range 16384 32766
+ permit udp host 10.255.0.13 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.13 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.13 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.13 host 10.1.30.20 eq 6514
+ permit udp host 10.255.0.13 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.13 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.13 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.13 host 10.2.30.20 eq 6514
+ deny ip any any log
+ip access-list extended CALLS-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+ permit tcp host 10.255.0.14 any eq 5060
+ permit tcp host 10.255.0.14 any established
+ permit udp host 10.255.0.14 any range 1024 65535
+ permit udp host 10.255.0.14 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.14 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.14 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.14 host 10.1.30.20 eq 6514
+ permit udp host 10.255.0.14 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.14 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.14 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.14 host 10.2.30.20 eq 6514
+ deny ip any any log
+ip access-list extended FW-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+! from outside come answers, and nothing that starts a conversation
+ permit tcp any any established
+ permit udp host 10.255.0.15 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.15 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.15 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.15 host 10.1.30.20 eq 6514
+ permit udp host 10.255.0.15 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.15 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.15 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.15 host 10.2.30.20 eq 6514
+ deny ip any any log
+interface Vlan10
+ ip access-group PHONES-IN in
+interface Vlan20
+ ip access-group DESKS-IN in
+interface Vlan30
+ ip access-group SERVERS-IN in
+interface Vlan40
+ ip access-group RECORDERS-IN in
+interface Vlan50
+ ip access-group RADIO-IN in
+interface Vlan60
+ ip access-group OFFICE-IN in
+interface Vlan90
+ ip access-group MGMT-IN in
+interface GigabitEthernet1/0/11
+ ip access-group GATEWAY-IN in
+interface GigabitEthernet1/0/12
+ ip access-group CALLS-IN in
+interface GigabitEthernet1/0/13
+ ip access-group FW-IN in
+! ===== NORTH-CORE2 · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.1.90.50 any eq 22
+ permit tcp host 10.2.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== NORTH-CORE2 · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.1.30.20 key 1 prefer
+ntp server 10.2.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.1.30.20 transport tls port 6514
+logging host 10.2.30.20 transport tls port 6514
+! what a call would sound like on this road, all day
+ip sla responder
+ip sla 1
+ udp-jitter 10.255.1.54 16400 source-ip 10.255.1.53 codec g711alaw
+  tos 184
+  frequency 60
+ip sla schedule 1 life forever start-time now
+ip sla reaction-configuration 1 react mos threshold-type consecutive 2 action-type trapOnly
+ip sla enable reaction-alerts
+! ===== NORTH-ACC1 · step 2 · The Desks =====
+hostname NORTH-ACC1
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 10
+ name PHONES
+vlan 20
+ name DESKS
+vlan 60
+ name OFFICE
+vlan 90
+ name MGMT
+vlan 999
+ name DEAD
+ip dhcp snooping
+ip dhcp snooping vlan 10,20,60
+no ip dhcp snooping information option
+ip arp inspection vlan 10,20,60
+errdisable recovery cause bpduguard
+errdisable recovery cause arp-inspection
+errdisable recovery interval 60
+interface GigabitEthernet1/0/1
+ description desk 1101: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/2
+ description desk 1103: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/3
+ description desk 1105: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/4
+ description desk 1107: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/5
+ description desk 1109: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface range GigabitEthernet1/0/10 - 15
+ description office
+ switchport mode access
+ switchport access vlan 60
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface range GigabitEthernet1/0/6 - 9 , GigabitEthernet1/0/16 - 22
+ description unused
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface GigabitEthernet1/0/23
+ description NORTH-CORE1
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ ip dhcp snooping trust
+ ip arp inspection trust
+interface GigabitEthernet1/0/24
+ description NORTH-CORE2
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ ip dhcp snooping trust
+ ip arp inspection trust
+interface Vlan90
+ ip address 10.1.90.11 255.255.255.0
+ no shutdown
+ip default-gateway 10.1.90.1
+! ===== NORTH-ACC1 · step 4 · Voice First =====
+ip access-list extended VOICE
+ permit udp any any range 16384 32766
+ip access-list extended CALL-SETUP
+ permit tcp any any eq 5060
+ permit tcp any eq 5060 any
+ip access-list extended DISPATCH
+ permit tcp any host 10.1.30.10 eq 443
+ permit tcp any host 10.2.30.10 eq 443
+class-map match-any IN-VOICE
+ match access-group name VOICE
+class-map match-any IN-SETUP
+ match access-group name CALL-SETUP
+class-map match-any IN-DISPATCH
+ match access-group name DISPATCH
+! what a packet is decides its mark, not what the sender claims
+policy-map MARK-DESK
+ class IN-VOICE
+  set dscp ef
+  police 512000 conform-action transmit exceed-action drop
+ class IN-SETUP
+  set dscp cs3
+ class IN-DISPATCH
+  set dscp af31
+ class class-default
+  set dscp default
+policy-map MARK-OFFICE
+ class class-default
+  set dscp default
+class-map match-any OUT-VOICE
+ match dscp ef
+class-map match-any OUT-CONTROL
+ match dscp cs3 cs6
+class-map match-any OUT-DISPATCH
+ match dscp af31
+policy-map EMERGENCY-OUT
+ class OUT-VOICE
+  priority level 1 percent 20
+ class OUT-CONTROL
+  bandwidth remaining percent 20
+ class OUT-DISPATCH
+  bandwidth remaining percent 50
+ class class-default
+  bandwidth remaining percent 30
+interface GigabitEthernet1/0/1
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/2
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/3
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/4
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/5
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface range GigabitEthernet1/0/10 - 15
+ service-policy input MARK-OFFICE
+interface GigabitEthernet1/0/23
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/24
+ service-policy output EMERGENCY-OUT
+! ===== NORTH-ACC1 · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Vlan90
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.1.90.50 any eq 22
+ permit tcp host 10.2.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== NORTH-ACC1 · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.1.30.20 key 1 prefer
+ntp server 10.2.30.20 key 1
+ntp source Vlan90
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Vlan90
+logging host 10.1.30.20 transport tls port 6514
+logging host 10.2.30.20 transport tls port 6514
+! ===== NORTH-ACC2 · step 2 · The Desks =====
+hostname NORTH-ACC2
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 10
+ name PHONES
+vlan 20
+ name DESKS
+vlan 60
+ name OFFICE
+vlan 90
+ name MGMT
+vlan 999
+ name DEAD
+ip dhcp snooping
+ip dhcp snooping vlan 10,20,60
+no ip dhcp snooping information option
+ip arp inspection vlan 10,20,60
+errdisable recovery cause bpduguard
+errdisable recovery cause arp-inspection
+errdisable recovery interval 60
+interface GigabitEthernet1/0/1
+ description desk 1102: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/2
+ description desk 1104: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/3
+ description desk 1106: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/4
+ description desk 1108: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/5
+ description desk 1110: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface range GigabitEthernet1/0/10 - 15
+ description office
+ switchport mode access
+ switchport access vlan 60
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface range GigabitEthernet1/0/6 - 9 , GigabitEthernet1/0/16 - 22
+ description unused
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface GigabitEthernet1/0/23
+ description NORTH-CORE1
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ ip dhcp snooping trust
+ ip arp inspection trust
+interface GigabitEthernet1/0/24
+ description NORTH-CORE2
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ ip dhcp snooping trust
+ ip arp inspection trust
+interface Vlan90
+ ip address 10.1.90.12 255.255.255.0
+ no shutdown
+ip default-gateway 10.1.90.1
+! ===== NORTH-ACC2 · step 4 · Voice First =====
+ip access-list extended VOICE
+ permit udp any any range 16384 32766
+ip access-list extended CALL-SETUP
+ permit tcp any any eq 5060
+ permit tcp any eq 5060 any
+ip access-list extended DISPATCH
+ permit tcp any host 10.1.30.10 eq 443
+ permit tcp any host 10.2.30.10 eq 443
+class-map match-any IN-VOICE
+ match access-group name VOICE
+class-map match-any IN-SETUP
+ match access-group name CALL-SETUP
+class-map match-any IN-DISPATCH
+ match access-group name DISPATCH
+! what a packet is decides its mark, not what the sender claims
+policy-map MARK-DESK
+ class IN-VOICE
+  set dscp ef
+  police 512000 conform-action transmit exceed-action drop
+ class IN-SETUP
+  set dscp cs3
+ class IN-DISPATCH
+  set dscp af31
+ class class-default
+  set dscp default
+policy-map MARK-OFFICE
+ class class-default
+  set dscp default
+class-map match-any OUT-VOICE
+ match dscp ef
+class-map match-any OUT-CONTROL
+ match dscp cs3 cs6
+class-map match-any OUT-DISPATCH
+ match dscp af31
+policy-map EMERGENCY-OUT
+ class OUT-VOICE
+  priority level 1 percent 20
+ class OUT-CONTROL
+  bandwidth remaining percent 20
+ class OUT-DISPATCH
+  bandwidth remaining percent 50
+ class class-default
+  bandwidth remaining percent 30
+interface GigabitEthernet1/0/1
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/2
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/3
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/4
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/5
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface range GigabitEthernet1/0/10 - 15
+ service-policy input MARK-OFFICE
+interface GigabitEthernet1/0/23
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/24
+ service-policy output EMERGENCY-OUT
+! ===== NORTH-ACC2 · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Vlan90
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.1.90.50 any eq 22
+ permit tcp host 10.2.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== NORTH-ACC2 · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.1.30.20 key 1 prefer
+ntp server 10.2.30.20 key 1
+ntp source Vlan90
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Vlan90
+logging host 10.1.30.20 transport tls port 6514
+logging host 10.2.30.20 transport tls port 6514
+! ===== NORTH-SBC · step 7 · Two Carriers, Two Doors =====
+hostname NORTH-SBC
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.13 255.255.255.255
+ ip ospf 1 area 0
+interface GigabitEthernet0/0/0
+ description NORTH-CORE1
+ ip address 10.255.1.1 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+interface GigabitEthernet0/0/1
+ description NORTH-CORE2
+ ip address 10.255.1.5 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! this box is an end of the network, never a way through it
+router ospf 1
+ router-id 10.255.0.13
+ auto-cost reference-bandwidth 100000
+ max-metric router-lsa
+! a machine that does not answer is given up after about two seconds, not after half a minute
+sip-ua
+ retry invite 2
+ timers trying 300
+voice service voip
+ ip address trusted list
+  ipv4 192.0.2.2
+  ipv4 198.51.100.2
+  ipv4 10.255.0.14
+  ipv4 10.255.0.24
+ allow-connections sip to sip
+ no supplementary-service sip refer
+ no supplementary-service sip moved-temporarily
+ rtp-port range 16384 32766
+ sip
+  early-offer forced
+voice class codec 1
+ codec preference 1 g711alaw
+ codec preference 2 g711ulaw
+voice class sip-options-keepalive 1
+ description call control, asked every 5 seconds
+ transport tcp
+ up-interval 5
+ down-interval 5
+ retry 2
+ip access-list extended CARRIER-1-IN
+ permit udp host 192.0.2.2 host 192.0.2.1 eq 5060
+ permit udp host 192.0.2.2 eq 5060 host 192.0.2.1
+ permit udp host 192.0.2.2 host 192.0.2.1 range 16384 32766
+ permit icmp host 192.0.2.2 host 192.0.2.1 echo
+ deny ip any any log
+interface GigabitEthernet0/0/2
+ description CARRIER-1
+ ip address 192.0.2.1 255.255.255.252
+ ip access-group CARRIER-1-IN in
+ no ip redirects
+ no ip unreachables
+ no ip proxy-arp
+ no cdp enable
+ no shutdown
+ip access-list extended CARRIER-2-IN
+ permit udp host 198.51.100.2 host 198.51.100.1 eq 5060
+ permit udp host 198.51.100.2 eq 5060 host 198.51.100.1
+ permit udp host 198.51.100.2 host 198.51.100.1 range 16384 32766
+ permit icmp host 198.51.100.2 host 198.51.100.1 echo
+ deny ip any any log
+interface GigabitEthernet0/0/3
+ description CARRIER-2
+ ip address 198.51.100.1 255.255.255.252
+ ip access-group CARRIER-2-IN in
+ no ip redirects
+ no ip unreachables
+ no ip proxy-arp
+ no cdp enable
+ no shutdown
+! what comes from a carrier may never leave through one, except as 112
+dial-peer cor custom
+ name emergency
+ name callback
+dial-peer cor list FROM-CARRIER
+ member emergency
+dial-peer cor list CALLBACK
+ member callback
+voice class uri 1 sip
+ host ipv4:192.0.2.2
+voice class uri 2 sip
+ host ipv4:198.51.100.2
+voice class uri 3 sip
+ host ipv4:10.255.0.14
+ host ipv4:10.255.0.24
+! the third road: a call for the other centre leaves with its public number
+voice translation-rule 1
+ rule 1 /^112$/ /5550102/
+ rule 2 /^8102$/ /5550102/
+voice translation-profile THIRD-ROAD
+ translate called 1
+! and arrives as a second try, which never leaves again
+voice translation-rule 2
+ rule 1 /^5550101$/ /8101/
+voice translation-profile FROM-CARRIER
+ translate called 2
+dial-peer voice 1 voip
+ description from carrier 1
+ session protocol sipv2
+ session transport udp
+ incoming uri via 1
+ voice-class codec 1
+ translation-profile incoming FROM-CARRIER
+ corlist incoming FROM-CARRIER
+ voice-class sip bind control source-interface GigabitEthernet0/0/2
+ voice-class sip bind media source-interface GigabitEthernet0/0/2
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 2 voip
+ description from carrier 2
+ session protocol sipv2
+ session transport udp
+ incoming uri via 2
+ voice-class codec 1
+ translation-profile incoming FROM-CARRIER
+ corlist incoming FROM-CARRIER
+ voice-class sip bind control source-interface GigabitEthernet0/0/3
+ voice-class sip bind media source-interface GigabitEthernet0/0/3
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 3 voip
+ description from call control
+ session protocol sipv2
+ session transport tcp
+ incoming uri via 3
+ voice-class codec 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 10 voip
+ description 112 to our desks
+ preference 1
+ destination-pattern 112
+ session protocol sipv2
+ session target ipv4:10.255.0.14
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 20 voip
+ description 112 to the other centre
+ preference 2
+ destination-pattern 112
+ session protocol sipv2
+ session target ipv4:10.255.0.24
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 31 voip
+ description 112 to the other centre, third road
+ preference 3
+ destination-pattern 112
+ session protocol sipv2
+ session target ipv4:192.0.2.2
+ session transport udp
+ voice-class codec 1
+ translation-profile outgoing THIRD-ROAD
+ voice-class sip bind control source-interface GigabitEthernet0/0/2
+ voice-class sip bind media source-interface GigabitEthernet0/0/2
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 32 voip
+ description 112 to the other centre, third road
+ preference 4
+ destination-pattern 112
+ session protocol sipv2
+ session target ipv4:198.51.100.2
+ session transport udp
+ voice-class codec 1
+ translation-profile outgoing THIRD-ROAD
+ voice-class sip bind control source-interface GigabitEthernet0/0/3
+ voice-class sip bind media source-interface GigabitEthernet0/0/3
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 40 voip
+ description a second try for our desks
+ preference 1
+ destination-pattern 8101
+ session protocol sipv2
+ session target ipv4:10.255.0.14
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 51 voip
+ description their second try, third road
+ preference 1
+ destination-pattern 8102
+ session protocol sipv2
+ session target ipv4:192.0.2.2
+ session transport udp
+ voice-class codec 1
+ translation-profile outgoing THIRD-ROAD
+ voice-class sip bind control source-interface GigabitEthernet0/0/2
+ voice-class sip bind media source-interface GigabitEthernet0/0/2
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 52 voip
+ description their second try, third road
+ preference 2
+ destination-pattern 8102
+ session protocol sipv2
+ session target ipv4:198.51.100.2
+ session transport udp
+ voice-class codec 1
+ translation-profile outgoing THIRD-ROAD
+ voice-class sip bind control source-interface GigabitEthernet0/0/3
+ voice-class sip bind media source-interface GigabitEthernet0/0/3
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 61 voip
+ description calling back
+ preference 1
+ destination-pattern 0T
+ session protocol sipv2
+ session target ipv4:192.0.2.2
+ session transport udp
+ voice-class codec 1
+ corlist outgoing CALLBACK
+ voice-class sip bind control source-interface GigabitEthernet0/0/2
+ voice-class sip bind media source-interface GigabitEthernet0/0/2
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 62 voip
+ description calling back
+ preference 2
+ destination-pattern 0T
+ session protocol sipv2
+ session target ipv4:198.51.100.2
+ session transport udp
+ voice-class codec 1
+ corlist outgoing CALLBACK
+ voice-class sip bind control source-interface GigabitEthernet0/0/3
+ voice-class sip bind media source-interface GigabitEthernet0/0/3
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+! ===== NORTH-SBC · step 8 · Evacuation =====
+! the flag: their network of two addresses. the pole: the switch that announces it
+track 1 ip route 10.1.112.0 255.255.255.252 reachability
+track 2 ip route 10.255.0.11 255.255.255.255 reachability
+! up only when the flag is gone and the pole still stands: somebody turned the key
+track 3 list boolean and
+ object 1 not
+ object 2
+ delay up 5 down 30
+event manager applet WE-LEFT authorization bypass
+ event track 3 state up
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "preference 5"
+ action 5.0 cli command "end"
+ action 9.0 syslog priority alerts msg "WE-LEFT"
+event manager applet WE-ARE-BACK authorization bypass
+ event track 3 state down
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "preference 1"
+ action 5.0 cli command "end"
+ action 9.0 syslog priority alerts msg "WE-ARE-BACK"
+! by hand, from either centre: event manager run WE-LEFT-BY-HAND
+event manager applet WE-LEFT-BY-HAND authorization bypass
+ event none
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "preference 5"
+ action 5.0 cli command "end"
+ action 9.0 syslog priority alerts msg "WE-LEFT-BY-HAND"
+! ===== NORTH-SBC · step 9 · Recording =====
+media class 1
+ recorder parameter siprec
+  media-type audio
+  media-recording 901 902
+! asked before every call needs it, so a dead recorder is known in advance
+voice class sip-options-keepalive 2
+ description recorders
+ transport tcp
+ up-interval 10
+ down-interval 10
+ retry 2
+dial-peer voice 901 voip
+ description recorder in North
+ destination-pattern 99901
+ session protocol sipv2
+ session target ipv4:10.1.40.10
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 2
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+dial-peer voice 902 voip
+ description recorder in South
+ destination-pattern 99902
+ session protocol sipv2
+ session target ipv4:10.2.40.10
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 2
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+dial-peer voice 1 voip
+ media-class 1
+dial-peer voice 2 voip
+ media-class 1
+! ===== NORTH-SBC · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.1.90.50 any eq 22
+ permit tcp host 10.2.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== NORTH-SBC · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.1.30.20 key 1 prefer
+ntp server 10.2.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.1.30.20 transport tls port 6514
+logging host 10.2.30.20 transport tls port 6514
+! one line per finished call, without the conversation
+gw-accounting syslog
+voice statistics type csr
+dial-peer voice 70 voip
+ description test call
+ preference 1
+ destination-pattern 1900
+ session protocol sipv2
+ session target ipv4:10.255.0.14
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 71 voip
+ description test call from the inside
+ session protocol sipv2
+ session transport tcp
+ incoming uri via 4
+ voice-class codec 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+voice class uri 4 sip
+ host ipv4:10.1.30.10
+voice service voip
+ ip address trusted list
+  ipv4 10.1.30.10
+! ===== NORTH-CALLS · step 5 · Call Control =====
+hostname NORTH-CALLS
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.14 255.255.255.255
+ ip ospf 1 area 0
+interface GigabitEthernet0/0/0
+ description NORTH-CORE1
+ ip address 10.255.1.9 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+interface GigabitEthernet0/0/1
+ description NORTH-CORE2
+ ip address 10.255.1.13 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! this box is an end of the network, never a way through it
+router ospf 1
+ router-id 10.255.0.14
+ auto-cost reference-bandwidth 100000
+ max-metric router-lsa
+! a machine that does not answer is given up after about two seconds, not after half a minute
+sip-ua
+ retry invite 2
+ timers trying 300
+voice service voip
+ ip address trusted list
+  ipv4 10.255.0.13
+  ipv4 10.255.0.23
+  ipv4 10.255.0.24
+ allow-connections sip to sip
+ no supplementary-service sip refer
+ no supplementary-service sip moved-temporarily
+ rtp-port range 16384 32766
+ sip
+  bind control source-interface Loopback0
+  bind media source-interface Loopback0
+  registrar server expires max 120 min 60
+voice class codec 1
+ codec preference 1 g711alaw
+ codec preference 2 g711ulaw
+voice class sip-options-keepalive 1
+ description call control, asked every 5 seconds
+ transport tcp
+ up-interval 5
+ down-interval 5
+ retry 2
+voice register global
+ mode cme
+ source-address 10.255.0.14 port 5060 secondary 10.255.0.24
+ keepalive 120
+ max-dn 50
+ max-pool 25
+ authenticate register
+ max-redirect 10
+ create profile
+voice register dn 1
+ number 1101
+ name North desk 1
+ no-reg
+voice register dn 2
+ number 1102
+ name North desk 2
+ no-reg
+voice register dn 3
+ number 1103
+ name North desk 3
+ no-reg
+voice register dn 4
+ number 1104
+ name North desk 4
+ no-reg
+voice register dn 5
+ number 1105
+ name North desk 5
+ no-reg
+voice register dn 6
+ number 1106
+ name North desk 6
+ no-reg
+voice register dn 7
+ number 1107
+ name North desk 7
+ no-reg
+voice register dn 8
+ number 1108
+ name North desk 8
+ no-reg
+voice register dn 9
+ number 1109
+ name North desk 9
+ no-reg
+voice register dn 10
+ number 1110
+ name North desk 10
+ no-reg
+voice register dn 11
+ number 1201
+ name South desk 1
+ no-reg
+voice register dn 12
+ number 1202
+ name South desk 2
+ no-reg
+voice register dn 13
+ number 1203
+ name South desk 3
+ no-reg
+voice register dn 14
+ number 1204
+ name South desk 4
+ no-reg
+voice register dn 15
+ number 1205
+ name South desk 5
+ no-reg
+voice register dn 16
+ number 1206
+ name South desk 6
+ no-reg
+voice register dn 17
+ number 1207
+ name South desk 7
+ no-reg
+voice register dn 18
+ number 1208
+ name South desk 8
+ no-reg
+voice register dn 19
+ number 1209
+ name South desk 9
+ no-reg
+voice register dn 20
+ number 1210
+ name South desk 10
+ no-reg
+voice register pool 1
+ id mac 0000.5E00.5301
+ type 8841
+ number 1 dn 1
+ voice-class codec 1
+ username desk1101 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 2
+ id mac 0000.5E00.5302
+ type 8841
+ number 1 dn 2
+ voice-class codec 1
+ username desk1102 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 3
+ id mac 0000.5E00.5303
+ type 8841
+ number 1 dn 3
+ voice-class codec 1
+ username desk1103 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 4
+ id mac 0000.5E00.5304
+ type 8841
+ number 1 dn 4
+ voice-class codec 1
+ username desk1104 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 5
+ id mac 0000.5E00.5305
+ type 8841
+ number 1 dn 5
+ voice-class codec 1
+ username desk1105 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 6
+ id mac 0000.5E00.5306
+ type 8841
+ number 1 dn 6
+ voice-class codec 1
+ username desk1106 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 7
+ id mac 0000.5E00.5307
+ type 8841
+ number 1 dn 7
+ voice-class codec 1
+ username desk1107 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 8
+ id mac 0000.5E00.5308
+ type 8841
+ number 1 dn 8
+ voice-class codec 1
+ username desk1108 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 9
+ id mac 0000.5E00.5309
+ type 8841
+ number 1 dn 9
+ voice-class codec 1
+ username desk1109 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 10
+ id mac 0000.5E00.530A
+ type 8841
+ number 1 dn 10
+ voice-class codec 1
+ username desk1110 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 11
+ id mac 0000.5E00.530B
+ type 8841
+ number 1 dn 11
+ voice-class codec 1
+ username desk1201 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 12
+ id mac 0000.5E00.530C
+ type 8841
+ number 1 dn 12
+ voice-class codec 1
+ username desk1202 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 13
+ id mac 0000.5E00.530D
+ type 8841
+ number 1 dn 13
+ voice-class codec 1
+ username desk1203 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 14
+ id mac 0000.5E00.530E
+ type 8841
+ number 1 dn 14
+ voice-class codec 1
+ username desk1204 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 15
+ id mac 0000.5E00.530F
+ type 8841
+ number 1 dn 15
+ voice-class codec 1
+ username desk1205 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 16
+ id mac 0000.5E00.5310
+ type 8841
+ number 1 dn 16
+ voice-class codec 1
+ username desk1206 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 17
+ id mac 0000.5E00.5311
+ type 8841
+ number 1 dn 17
+ voice-class codec 1
+ username desk1207 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 18
+ id mac 0000.5E00.5312
+ type 8841
+ number 1 dn 18
+ voice-class codec 1
+ username desk1208 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 19
+ id mac 0000.5E00.5313
+ type 8841
+ number 1 dn 19
+ voice-class codec 1
+ username desk1209 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 20
+ id mac 0000.5E00.5314
+ type 8841
+ number 1 dn 20
+ voice-class codec 1
+ username desk1210 password ********
+ dtmf-relay rtp-nte
+ no vad
+! ===== NORTH-CALLS · step 6 · Ten Seconds, Then the Other Centre =====
+! one line on every desk that rings even when nobody is logged in
+voice register dn 41
+ number 1190
+ name WAITING
+ shared-line max-calls 16
+ call-forward b2bua noan 1290 timeout 20
+voice register dn 42
+ number 1290
+ name WAITING
+ shared-line max-calls 16
+ call-forward b2bua noan 1190 timeout 20
+voice register pool 1
+ number 2 dn 41
+voice register pool 2
+ number 2 dn 41
+voice register pool 3
+ number 2 dn 41
+voice register pool 4
+ number 2 dn 41
+voice register pool 5
+ number 2 dn 41
+voice register pool 6
+ number 2 dn 41
+voice register pool 7
+ number 2 dn 41
+voice register pool 8
+ number 2 dn 41
+voice register pool 9
+ number 2 dn 41
+voice register pool 10
+ number 2 dn 41
+voice register pool 11
+ number 2 dn 42
+voice register pool 12
+ number 2 dn 42
+voice register pool 13
+ number 2 dn 42
+voice register pool 14
+ number 2 dn 42
+voice register pool 15
+ number 2 dn 42
+voice register pool 16
+ number 2 dn 42
+voice register pool 17
+ number 2 dn 42
+voice register pool 18
+ number 2 dn 42
+voice register pool 19
+ number 2 dn 42
+voice register pool 20
+ number 2 dn 42
+voice hunt-group 1 longest-idle
+ description 112, answered in NORTH
+ pilot 112
+ list 1101,1102,1103,1104,1105,1106,1107,1108,1109,1110
+ final 8102
+ timeout 5
+ hops 2
+ auto logout 2
+ statistics collect
+voice hunt-group 2 longest-idle
+ description the other centre could not answer: our desks, once
+ pilot 8101
+ list 1101,1102,1103,1104,1105,1106,1107,1108,1109,1110
+ final 1190
+ timeout 5
+ hops 2
+ auto logout 2
+ statistics collect
+! the same number also has a dial-peer below; this group only counts when that one is dead
+voice hunt-group 3 longest-idle
+ description their desks, when their phones have moved to this router
+ pilot 8102
+ preference 5
+ list 1201,1202,1203,1204,1205,1206,1207,1208,1209,1210
+ final 1190
+ timeout 5
+ hops 2
+ auto logout 2
+ statistics collect
+telephony-service
+ hunt-group logout HLog
+ max-redirect 10
+voice class uri 1 sip
+ host ipv4:10.255.0.13
+ host ipv4:10.255.0.23
+voice class uri 2 sip
+ host ipv4:10.255.0.24
+dial-peer voice 1 voip
+ description calls from the gateways
+ session protocol sipv2
+ session transport tcp
+ incoming uri via 1
+ voice-class codec 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 2 voip
+ description calls from the other centre
+ session protocol sipv2
+ session transport tcp
+ incoming uri via 2
+ voice-class codec 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 10 voip
+ description second try, over our own roads
+ preference 1
+ destination-pattern 8102
+ session protocol sipv2
+ session target ipv4:10.255.0.24
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 11 voip
+ description second try, through the phone company
+ preference 2
+ destination-pattern 8102
+ session protocol sipv2
+ session target ipv4:10.255.0.13
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 20 voip
+ description their desks and their waiting line
+ preference 1
+ destination-pattern 12..
+ session protocol sipv2
+ session target ipv4:10.255.0.24
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 30 voip
+ description calling somebody back
+ preference 1
+ destination-pattern 0T
+ session protocol sipv2
+ session target ipv4:10.255.0.13
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 31 voip
+ description calling back through the other centre
+ preference 2
+ destination-pattern 0T
+ session protocol sipv2
+ session target ipv4:10.255.0.23
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+! ===== NORTH-CALLS · step 8 · Evacuation =====
+! the other centre is empty: do not offer them our overflow
+! the flag: their network of two addresses. the pole: the switch that announces it
+track 1 ip route 10.2.112.0 255.255.255.252 reachability
+track 2 ip route 10.255.0.21 255.255.255.255 reachability
+! up only when the flag is gone and the pole still stands: somebody turned the key
+track 3 list boolean and
+ object 1 not
+ object 2
+ delay up 5 down 30
+event manager applet THEY-LEFT authorization bypass
+ event track 3 state up
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "shutdown"
+ action 5.0 cli command "dial-peer voice 11 voip"
+ action 6.0 cli command "shutdown"
+ action 7.0 cli command "end"
+ action 9.0 syslog priority alerts msg "THEY-LEFT"
+event manager applet THEY-ARE-BACK authorization bypass
+ event track 3 state down
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "no shutdown"
+ action 5.0 cli command "dial-peer voice 11 voip"
+ action 6.0 cli command "no shutdown"
+ action 7.0 cli command "end"
+ action 9.0 syslog priority alerts msg "THEY-ARE-BACK"
+! ===== NORTH-CALLS · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.1.90.50 any eq 22
+ permit tcp host 10.2.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== NORTH-CALLS · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.1.30.20 key 1 prefer
+ntp server 10.2.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.1.30.20 transport tls port 6514
+logging host 10.2.30.20 transport tls port 6514
+! one line per finished call, without the conversation
+gw-accounting syslog
+voice statistics type csr
+! a machine that answers 1900, called every five minutes through each carrier
+voice register dn 43
+ number 1900
+ name TEST CALL
+voice register pool 21
+ id mac 0000.5E00.5399
+ number 1 dn 43
+ voice-class codec 1
+ username testcall password ********
+ no vad
+! ===== NORTH-FW · step 10 · Fences =====
+hostname NORTH-FW
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.15 255.255.255.255
+ ip ospf 1 area 0
+interface GigabitEthernet0/0/0
+ description NORTH-CORE1
+ ip address 10.255.1.17 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+interface GigabitEthernet0/0/1
+ description NORTH-CORE2
+ ip address 10.255.1.21 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! this box is an end of the network, never a way through it
+router ospf 1
+ router-id 10.255.0.15
+ auto-cost reference-bandwidth 100000
+ max-metric router-lsa
+ default-information originate
+zone security INSIDE
+zone security INTERNET
+zone security AGENCIES
+ip access-list extended OFFICE-WEB
+ permit tcp 10.1.60.0 0.0.0.255 any eq 80
+ permit tcp 10.1.60.0 0.0.0.255 any eq 443
+ip access-list extended LOCATION
+ permit tcp host 10.1.30.10 172.20.0.0 0.0.0.255 eq 443
+ permit tcp host 10.2.30.10 172.20.0.0 0.0.0.255 eq 443
+class-map type inspect match-any OFFICE-WEB
+ match access-group name OFFICE-WEB
+class-map type inspect match-any LOCATION
+ match access-group name LOCATION
+policy-map type inspect TO-INTERNET
+ class type inspect OFFICE-WEB
+  inspect
+ class class-default
+  drop log
+policy-map type inspect TO-AGENCIES
+ class type inspect LOCATION
+  inspect
+ class class-default
+  drop log
+policy-map type inspect NOBODY-IN
+ class class-default
+  drop log
+ip access-list extended TUNNEL-ONLY
+ permit udp host 203.0.113.130 host 203.0.113.1 eq 500
+ permit udp host 203.0.113.130 host 203.0.113.1 eq 4500
+ permit esp host 203.0.113.130 host 203.0.113.1
+class-map type inspect match-any TUNNEL-ONLY
+ match access-group name TUNNEL-ONLY
+policy-map type inspect TO-ROUTER
+ class type inspect TUNNEL-ONLY
+  pass
+ class class-default
+  drop
+zone-pair security INSIDE-INTERNET source INSIDE destination INTERNET
+ service-policy type inspect TO-INTERNET
+zone-pair security INSIDE-AGENCIES source INSIDE destination AGENCIES
+ service-policy type inspect TO-AGENCIES
+zone-pair security AGENCIES-INSIDE source AGENCIES destination INSIDE
+ service-policy type inspect NOBODY-IN
+zone-pair security INTERNET-INSIDE source INTERNET destination INSIDE
+ service-policy type inspect NOBODY-IN
+zone-pair security INTERNET-self source INTERNET destination self
+ service-policy type inspect TO-ROUTER
+zone-pair security AGENCIES-self source AGENCIES destination self
+ service-policy type inspect NOBODY-IN
+interface GigabitEthernet0/0/0
+ zone-member security INSIDE
+ ip nat inside
+interface GigabitEthernet0/0/1
+ zone-member security INSIDE
+ ip nat inside
+interface GigabitEthernet0/0/2
+ description INTERNET
+ ip address 203.0.113.1 255.255.255.252
+ zone-member security INTERNET
+ ip nat outside
+ no ip redirects
+ no ip unreachables
+ no ip proxy-arp
+ no cdp enable
+ no shutdown
+ip access-list extended OFFICE-NAT
+ permit ip 10.1.60.0 0.0.0.255 any
+ip nat inside source list OFFICE-NAT interface GigabitEthernet0/0/2 overload
+ip route 0.0.0.0 0.0.0.0 203.0.113.2
+crypto ikev2 proposal STRONG
+ encryption aes-gcm-256
+ prf sha384
+ group 20
+crypto ikev2 policy STRONG
+ proposal STRONG
+crypto ikev2 keyring AGENCIES
+ peer NATIONAL
+  address 203.0.113.130
+  pre-shared-key ********
+crypto ikev2 profile AGENCIES
+ match identity remote address 203.0.113.130 255.255.255.255
+ authentication remote pre-share
+ authentication local pre-share
+ keyring local AGENCIES
+ dpd 10 3 periodic
+crypto ipsec transform-set GCM esp-gcm 256
+ mode tunnel
+crypto ipsec profile AGENCIES
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile AGENCIES
+interface Tunnel1
+ description national location service and the responders
+ ip address 10.255.2.1 255.255.255.252
+ zone-member security AGENCIES
+ tunnel source GigabitEthernet0/0/2
+ tunnel mode ipsec ipv4
+ tunnel destination 203.0.113.130
+ tunnel protection ipsec profile AGENCIES
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ip route 172.20.0.0 255.255.255.0 Tunnel1
+router ospf 1
+ redistribute static subnets
+! ===== NORTH-FW · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.1.90.50 any eq 22
+ permit tcp host 10.2.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== NORTH-FW · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.1.30.20 key 1 prefer
+ntp server 10.2.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.1.30.20 transport tls port 6514
+logging host 10.2.30.20 transport tls port 6514
+! ===== SOUTH-CORE1 · step 1 · Two Cores in Each Centre =====
+hostname SOUTH-CORE1
+ip routing
+vtp mode off
+spanning-tree mode rapid-pvst
+spanning-tree vlan 1-4094 priority 4096
+vlan 10
+ name PHONES
+vlan 20
+ name DESKS
+vlan 30
+ name DISPATCH-SRV
+vlan 40
+ name RECORDERS
+vlan 50
+ name RADIO
+vlan 60
+ name OFFICE
+vlan 70
+ name TRANSIT
+vlan 90
+ name MGMT
+vlan 999
+ name DEAD
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.21 255.255.255.255
+ ip ospf 1 area 0
+interface range GigabitEthernet1/0/3 - 4
+ description core to core, two cables
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ channel-group 1 mode active
+interface Port-channel1
+ description core to core
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+interface Vlan10
+ description PHONES
+ ip address 10.2.10.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 10 ip 10.2.10.1
+ standby 10 timers msec 250 msec 750
+ standby 10 priority 120
+ standby 10 authentication md5 key-string ********
+ no shutdown
+interface Vlan20
+ description DESKS
+ ip address 10.2.20.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 20 ip 10.2.20.1
+ standby 20 timers msec 250 msec 750
+ standby 20 priority 120
+ standby 20 authentication md5 key-string ********
+ no shutdown
+interface Vlan30
+ description DISPATCH-SRV
+ ip address 10.2.30.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 30 ip 10.2.30.1
+ standby 30 timers msec 250 msec 750
+ standby 30 priority 120
+ standby 30 authentication md5 key-string ********
+ no shutdown
+interface Vlan40
+ description RECORDERS
+ ip address 10.2.40.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 40 ip 10.2.40.1
+ standby 40 timers msec 250 msec 750
+ standby 40 priority 120
+ standby 40 authentication md5 key-string ********
+ no shutdown
+interface Vlan50
+ description RADIO
+ ip address 10.2.50.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 50 ip 10.2.50.1
+ standby 50 timers msec 250 msec 750
+ standby 50 priority 120
+ standby 50 authentication md5 key-string ********
+ no shutdown
+interface Vlan60
+ description OFFICE
+ ip address 10.2.60.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 60 ip 10.2.60.1
+ standby 60 timers msec 250 msec 750
+ standby 60 priority 120
+ standby 60 authentication md5 key-string ********
+ no shutdown
+interface Vlan90
+ description MGMT
+ ip address 10.2.90.2 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 90 ip 10.2.90.1
+ standby 90 timers msec 250 msec 750
+ standby 90 priority 120
+ standby 90 authentication md5 key-string ********
+ no shutdown
+! the only VLAN where the two cores route to each other
+interface Vlan70
+ description TRANSIT
+ ip address 10.2.70.2 255.255.255.0
+ ip ospf 1 area 0
+ ip ospf cost 1
+ ip ospf network point-to-point
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.21
+ auto-cost reference-bandwidth 100000
+ passive-interface Vlan10
+ passive-interface Vlan20
+ passive-interface Vlan30
+ passive-interface Vlan40
+ passive-interface Vlan50
+ passive-interface Vlan60
+ passive-interface Vlan90
+interface range GigabitEthernet1/0/5 - 8
+ description servers: one card in each core
+ switchport mode access
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface GigabitEthernet1/0/5
+ description dispatch system
+ switchport access vlan 30
+interface GigabitEthernet1/0/6
+ description recorder
+ switchport access vlan 40
+interface GigabitEthernet1/0/7
+ description radio gateway
+ switchport access vlan 50
+interface GigabitEthernet1/0/8
+ description names, logins, GPS time
+ switchport access vlan 30
+interface GigabitEthernet1/0/9
+ description admin station
+ switchport mode access
+ switchport access vlan 90
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+! ===== SOUTH-CORE1 · step 2 · The Desks =====
+! each core hands out its own half of the addresses, so either can die
+interface GigabitEthernet1/0/1
+ description SOUTH-ACC1
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ spanning-tree guard root
+interface GigabitEthernet1/0/2
+ description SOUTH-ACC2
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ spanning-tree guard root
+ip dhcp excluded-address 10.2.10.1 10.2.10.100
+ip dhcp excluded-address 10.2.10.171 10.2.10.254
+ip dhcp pool PHONES
+ network 10.2.10.0 255.255.255.0
+ default-router 10.2.10.1
+ dns-server 10.2.30.20 10.1.30.20
+ option 150 ip 10.255.0.24 10.255.0.14
+ lease 8
+ip dhcp excluded-address 10.2.20.1 10.2.20.100
+ip dhcp excluded-address 10.2.20.171 10.2.20.254
+ip dhcp pool DESKS
+ network 10.2.20.0 255.255.255.0
+ default-router 10.2.20.1
+ dns-server 10.2.30.20 10.1.30.20
+ lease 8
+ip dhcp excluded-address 10.2.60.1 10.2.60.100
+ip dhcp excluded-address 10.2.60.171 10.2.60.254
+ip dhcp pool OFFICE
+ network 10.2.60.0 255.255.255.0
+ default-router 10.2.60.1
+ dns-server 10.2.30.20 10.1.30.20
+ lease 8
+! ===== SOUTH-CORE1 · step 3 · The Road Between the Centres =====
+! our own dark fibre, encrypted between the two switches
+key chain ROADS macsec
+ key 01
+  cryptographic-algorithm aes-256-cmac
+  key-string ********
+mka policy ROADS
+ macsec-cipher-suite gcm-aes-256
+ confidentiality-offset 0
+interface TenGigabitEthernet1/1/1
+ description NORTH-CORE1
+ no switchport
+ ip address 10.255.1.50 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ macsec network-link
+ mka policy ROADS
+ mka pre-shared-key key-chain ROADS
+ no shutdown
+! ===== SOUTH-CORE1 · step 4 · Voice First =====
+class-map match-any OUT-VOICE
+ match dscp ef
+class-map match-any OUT-CONTROL
+ match dscp cs3 cs6
+class-map match-any OUT-DISPATCH
+ match dscp af31
+policy-map EMERGENCY-OUT
+ class OUT-VOICE
+  priority level 1 percent 20
+ class OUT-CONTROL
+  bandwidth remaining percent 20
+ class OUT-DISPATCH
+  bandwidth remaining percent 50
+ class class-default
+  bandwidth remaining percent 30
+interface TenGigabitEthernet1/1/1
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/1
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/2
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/11
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/12
+ service-policy output EMERGENCY-OUT
+! ===== SOUTH-CORE1 · step 5 · Call Control =====
+interface GigabitEthernet1/0/12
+ description SOUTH-CALLS
+ no switchport
+ ip address 10.255.1.34 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! ===== SOUTH-CORE1 · step 7 · Two Carriers, Two Doors =====
+interface GigabitEthernet1/0/11
+ description SOUTH-SBC
+ no switchport
+ ip address 10.255.1.26 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! ===== SOUTH-CORE1 · step 8 · Evacuation =====
+! a cable from port 20 to port 21 runs through the key switch at the exit
+! key turned: the port goes dark, and this network leaves the routing table everywhere
+interface GigabitEthernet1/0/20
+ description STAFFED: people are here while this network exists
+ no switchport
+ ip address 10.2.112.1 255.255.255.252
+ no keepalive
+ ip ospf 1 area 0
+ carrier-delay msec 500
+ no shutdown
+interface GigabitEthernet1/0/21
+ description other end of the key switch
+ no switchport
+ no ip address
+ no keepalive
+ no shutdown
+router ospf 1
+ passive-interface GigabitEthernet1/0/20
+! ===== SOUTH-CORE1 · step 10 · Fences =====
+interface GigabitEthernet1/0/13
+ description SOUTH-FW
+ no switchport
+ ip address 10.255.1.42 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+ip access-list extended PHONES-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit tcp 10.2.10.0 0.0.0.255 host 10.255.0.24 eq 5060
+ permit tcp 10.2.10.0 0.0.0.255 host 10.255.0.14 eq 5060
+ permit tcp 10.2.10.0 0.0.0.255 host 10.255.0.24 established
+ permit tcp 10.2.10.0 0.0.0.255 host 10.255.0.14 established
+! ringtones and settings (TFTP answers from a high port), and voice
+ permit udp 10.2.10.0 0.0.0.255 host 10.255.0.24 eq 69
+ permit udp 10.2.10.0 0.0.0.255 host 10.255.0.14 eq 69
+ permit udp 10.2.10.0 0.0.0.255 host 10.255.0.24 range 1024 65535
+ permit udp 10.2.10.0 0.0.0.255 host 10.255.0.14 range 1024 65535
+ permit udp 10.2.10.0 0.0.0.255 10.2.10.0 0.0.0.255 range 16384 32766
+ permit udp 10.2.10.0 0.0.0.255 10.1.10.0 0.0.0.255 range 16384 32766
+ permit udp 10.2.10.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.10.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.2.10.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.10.0 0.0.0.255 host 10.1.30.20 eq 123
+ deny ip any any log
+ip access-list extended DESKS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit tcp 10.2.20.0 0.0.0.255 host 10.2.30.10 eq 443
+ permit tcp 10.2.20.0 0.0.0.255 host 10.1.30.10 eq 443
+ permit udp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit tcp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 88
+ permit tcp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 389
+ permit tcp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 445
+ permit udp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit tcp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 88
+ permit tcp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 389
+ permit tcp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 445
+ deny ip any any log
+ip access-list extended SERVERS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.2.30.0 0.0.0.255 any established
+ permit udp 10.2.30.0 0.0.0.255 eq 53 any
+ permit udp 10.2.30.0 0.0.0.255 eq 123 any
+ permit udp 10.2.30.0 0.0.0.255 eq 1812 any
+! the two dispatch systems copy each other, and ask the national service where the caller is
+ permit tcp host 10.2.30.10 host 10.1.30.10 eq 5432
+ permit tcp host 10.2.30.20 host 10.1.30.20 eq 636
+ permit tcp host 10.2.30.10 172.20.0.0 0.0.0.255 eq 443
+ permit tcp host 10.2.30.10 host 10.2.50.10 eq 443
+ permit tcp host 10.2.30.10 host 10.1.50.10 eq 443
+ permit tcp host 10.2.30.10 host 10.255.0.23 eq 5060
+ permit tcp host 10.2.30.10 host 10.255.0.13 eq 5060
+ permit tcp host 10.2.30.10 host 10.255.0.24 eq 5060
+ permit tcp host 10.2.30.10 host 10.255.0.14 eq 5060
+ permit udp host 10.2.30.10 host 10.255.0.23 range 16384 32766
+ permit udp host 10.2.30.10 host 10.255.0.13 range 16384 32766
+ permit udp host 10.2.30.10 host 10.255.0.24 range 16384 32766
+ permit udp host 10.2.30.10 host 10.255.0.14 range 16384 32766
+ deny ip any any log
+ip access-list extended RECORDERS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.2.40.0 0.0.0.255 any established
+ permit tcp host 10.2.40.10 host 10.1.40.10 eq 443
+ permit udp 10.2.40.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.40.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.2.40.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.40.0 0.0.0.255 host 10.1.30.20 eq 123
+ deny ip any any log
+ip access-list extended RADIO-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.2.50.0 0.0.0.255 any established
+ permit udp 10.2.50.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.50.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.2.50.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.50.0 0.0.0.255 host 10.1.30.20 eq 123
+ deny ip any any log
+ip access-list extended OFFICE-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit udp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit tcp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 88
+ permit tcp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 389
+ permit tcp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 445
+ permit udp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit tcp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 88
+ permit tcp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 389
+ permit tcp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 445
+ deny ip any 10.0.0.0 0.255.255.255
+ deny ip any 172.16.0.0 0.15.255.255
+ deny ip any 192.168.0.0 0.0.255.255
+ permit tcp 10.2.60.0 0.0.0.255 any eq 80
+ permit tcp 10.2.60.0 0.0.0.255 any eq 443
+ deny ip any any log
+ip access-list extended MGMT-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp host 10.2.90.50 any eq 22
+ permit tcp host 10.2.90.50 any eq 443
+ permit tcp 10.2.90.0 0.0.0.255 any established
+ permit udp 10.2.90.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.90.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.2.90.0 0.0.0.255 host 10.2.30.20 eq 1812
+ permit tcp 10.2.90.0 0.0.0.255 host 10.2.30.20 eq 6514
+ permit udp 10.2.90.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.90.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.2.90.0 0.0.0.255 host 10.1.30.20 eq 1812
+ permit tcp 10.2.90.0 0.0.0.255 host 10.1.30.20 eq 6514
+ deny ip any any log
+ip access-list extended GATEWAY-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+! the box that talks to strangers reaches call control and the recorders, nothing else
+ permit tcp host 10.255.0.23 host 10.255.0.24 eq 5060
+ permit udp host 10.255.0.23 host 10.255.0.24 range 16384 32766
+ permit tcp host 10.255.0.23 host 10.255.0.14 eq 5060
+ permit udp host 10.255.0.23 host 10.255.0.14 range 16384 32766
+ permit tcp host 10.255.0.23 host 10.2.40.10 eq 5060
+ permit udp host 10.255.0.23 host 10.2.40.10 range 16384 65535
+ permit tcp host 10.255.0.23 host 10.1.40.10 eq 5060
+ permit udp host 10.255.0.23 host 10.1.40.10 range 16384 65535
+ permit tcp host 10.255.0.23 eq 5060 any established
+ permit tcp host 10.255.0.23 eq 22 any established
+ permit udp host 10.255.0.23 host 10.2.30.10 range 16384 32766
+ permit udp host 10.255.0.23 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.23 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.23 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.23 host 10.2.30.20 eq 6514
+ permit udp host 10.255.0.23 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.23 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.23 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.23 host 10.1.30.20 eq 6514
+ deny ip any any log
+ip access-list extended CALLS-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+ permit tcp host 10.255.0.24 any eq 5060
+ permit tcp host 10.255.0.24 any established
+ permit udp host 10.255.0.24 any range 1024 65535
+ permit udp host 10.255.0.24 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.24 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.24 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.24 host 10.2.30.20 eq 6514
+ permit udp host 10.255.0.24 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.24 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.24 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.24 host 10.1.30.20 eq 6514
+ deny ip any any log
+ip access-list extended FW-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+! from outside come answers, and nothing that starts a conversation
+ permit tcp any any established
+ permit udp host 10.255.0.25 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.25 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.25 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.25 host 10.2.30.20 eq 6514
+ permit udp host 10.255.0.25 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.25 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.25 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.25 host 10.1.30.20 eq 6514
+ deny ip any any log
+interface Vlan10
+ ip access-group PHONES-IN in
+interface Vlan20
+ ip access-group DESKS-IN in
+interface Vlan30
+ ip access-group SERVERS-IN in
+interface Vlan40
+ ip access-group RECORDERS-IN in
+interface Vlan50
+ ip access-group RADIO-IN in
+interface Vlan60
+ ip access-group OFFICE-IN in
+interface Vlan90
+ ip access-group MGMT-IN in
+interface GigabitEthernet1/0/11
+ ip access-group GATEWAY-IN in
+interface GigabitEthernet1/0/12
+ ip access-group CALLS-IN in
+interface GigabitEthernet1/0/13
+ ip access-group FW-IN in
+! ===== SOUTH-CORE1 · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.2.90.50 any eq 22
+ permit tcp host 10.1.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== SOUTH-CORE1 · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.2.30.20 key 1 prefer
+ntp server 10.1.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.2.30.20 transport tls port 6514
+logging host 10.1.30.20 transport tls port 6514
+! what a call would sound like on this road, all day
+ip sla responder
+ip sla 1
+ udp-jitter 10.255.1.49 16400 source-ip 10.255.1.50 codec g711alaw
+  tos 184
+  frequency 60
+ip sla schedule 1 life forever start-time now
+ip sla reaction-configuration 1 react mos threshold-type consecutive 2 action-type trapOnly
+ip sla enable reaction-alerts
+! ===== SOUTH-CORE2 · step 1 · Two Cores in Each Centre =====
+hostname SOUTH-CORE2
+ip routing
+vtp mode off
+spanning-tree mode rapid-pvst
+spanning-tree vlan 1-4094 priority 8192
+vlan 10
+ name PHONES
+vlan 20
+ name DESKS
+vlan 30
+ name DISPATCH-SRV
+vlan 40
+ name RECORDERS
+vlan 50
+ name RADIO
+vlan 60
+ name OFFICE
+vlan 70
+ name TRANSIT
+vlan 90
+ name MGMT
+vlan 999
+ name DEAD
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.22 255.255.255.255
+ ip ospf 1 area 0
+interface range GigabitEthernet1/0/3 - 4
+ description core to core, two cables
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ channel-group 1 mode active
+interface Port-channel1
+ description core to core
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+interface Vlan10
+ description PHONES
+ ip address 10.2.10.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 10 ip 10.2.10.1
+ standby 10 timers msec 250 msec 750
+ standby 10 priority 110
+ standby 10 authentication md5 key-string ********
+ no shutdown
+interface Vlan20
+ description DESKS
+ ip address 10.2.20.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 20 ip 10.2.20.1
+ standby 20 timers msec 250 msec 750
+ standby 20 priority 110
+ standby 20 authentication md5 key-string ********
+ no shutdown
+interface Vlan30
+ description DISPATCH-SRV
+ ip address 10.2.30.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 30 ip 10.2.30.1
+ standby 30 timers msec 250 msec 750
+ standby 30 priority 110
+ standby 30 authentication md5 key-string ********
+ no shutdown
+interface Vlan40
+ description RECORDERS
+ ip address 10.2.40.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 40 ip 10.2.40.1
+ standby 40 timers msec 250 msec 750
+ standby 40 priority 110
+ standby 40 authentication md5 key-string ********
+ no shutdown
+interface Vlan50
+ description RADIO
+ ip address 10.2.50.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 50 ip 10.2.50.1
+ standby 50 timers msec 250 msec 750
+ standby 50 priority 110
+ standby 50 authentication md5 key-string ********
+ no shutdown
+interface Vlan60
+ description OFFICE
+ ip address 10.2.60.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 60 ip 10.2.60.1
+ standby 60 timers msec 250 msec 750
+ standby 60 priority 110
+ standby 60 authentication md5 key-string ********
+ no shutdown
+interface Vlan90
+ description MGMT
+ ip address 10.2.90.3 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip ospf 1 area 0
+ standby version 2
+ standby 90 ip 10.2.90.1
+ standby 90 timers msec 250 msec 750
+ standby 90 priority 110
+ standby 90 authentication md5 key-string ********
+ no shutdown
+! the only VLAN where the two cores route to each other
+interface Vlan70
+ description TRANSIT
+ ip address 10.2.70.3 255.255.255.0
+ ip ospf 1 area 0
+ ip ospf cost 1
+ ip ospf network point-to-point
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+router ospf 1
+ router-id 10.255.0.22
+ auto-cost reference-bandwidth 100000
+ passive-interface Vlan10
+ passive-interface Vlan20
+ passive-interface Vlan30
+ passive-interface Vlan40
+ passive-interface Vlan50
+ passive-interface Vlan60
+ passive-interface Vlan90
+interface range GigabitEthernet1/0/5 - 8
+ description servers: one card in each core
+ switchport mode access
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface GigabitEthernet1/0/5
+ description dispatch system
+ switchport access vlan 30
+interface GigabitEthernet1/0/6
+ description recorder
+ switchport access vlan 40
+interface GigabitEthernet1/0/7
+ description radio gateway
+ switchport access vlan 50
+interface GigabitEthernet1/0/8
+ description names, logins, GPS time
+ switchport access vlan 30
+interface GigabitEthernet1/0/9
+ description admin station
+ switchport mode access
+ switchport access vlan 90
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+! ===== SOUTH-CORE2 · step 2 · The Desks =====
+! each core hands out its own half of the addresses, so either can die
+interface GigabitEthernet1/0/1
+ description SOUTH-ACC1
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ spanning-tree guard root
+interface GigabitEthernet1/0/2
+ description SOUTH-ACC2
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ spanning-tree guard root
+ip dhcp excluded-address 10.2.10.1 10.2.10.170
+ip dhcp excluded-address 10.2.10.241 10.2.10.254
+ip dhcp pool PHONES
+ network 10.2.10.0 255.255.255.0
+ default-router 10.2.10.1
+ dns-server 10.2.30.20 10.1.30.20
+ option 150 ip 10.255.0.24 10.255.0.14
+ lease 8
+ip dhcp excluded-address 10.2.20.1 10.2.20.170
+ip dhcp excluded-address 10.2.20.241 10.2.20.254
+ip dhcp pool DESKS
+ network 10.2.20.0 255.255.255.0
+ default-router 10.2.20.1
+ dns-server 10.2.30.20 10.1.30.20
+ lease 8
+ip dhcp excluded-address 10.2.60.1 10.2.60.170
+ip dhcp excluded-address 10.2.60.241 10.2.60.254
+ip dhcp pool OFFICE
+ network 10.2.60.0 255.255.255.0
+ default-router 10.2.60.1
+ dns-server 10.2.30.20 10.1.30.20
+ lease 8
+! ===== SOUTH-CORE2 · step 3 · The Road Between the Centres =====
+! a leased line: somebody else carries it, encrypted between the two switches
+key chain ROADS macsec
+ key 01
+  cryptographic-algorithm aes-256-cmac
+  key-string ********
+mka policy ROADS
+ macsec-cipher-suite gcm-aes-256
+ confidentiality-offset 0
+interface TenGigabitEthernet1/1/1
+ description NORTH-CORE2
+ no switchport
+ ip address 10.255.1.54 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 100
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ macsec network-link
+ mka policy ROADS
+ mka pre-shared-key key-chain ROADS
+ no shutdown
+! ===== SOUTH-CORE2 · step 4 · Voice First =====
+class-map match-any OUT-VOICE
+ match dscp ef
+class-map match-any OUT-CONTROL
+ match dscp cs3 cs6
+class-map match-any OUT-DISPATCH
+ match dscp af31
+policy-map EMERGENCY-OUT
+ class OUT-VOICE
+  priority level 1 percent 20
+ class OUT-CONTROL
+  bandwidth remaining percent 20
+ class OUT-DISPATCH
+  bandwidth remaining percent 50
+ class class-default
+  bandwidth remaining percent 30
+! the leased line carries 100 Mb/s: queue here, not at the provider
+policy-map LEASED-100M
+ class class-default
+  shape average 100000000
+  service-policy EMERGENCY-OUT
+interface TenGigabitEthernet1/1/1
+ service-policy output LEASED-100M
+interface GigabitEthernet1/0/1
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/2
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/11
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/12
+ service-policy output EMERGENCY-OUT
+! ===== SOUTH-CORE2 · step 5 · Call Control =====
+interface GigabitEthernet1/0/12
+ description SOUTH-CALLS
+ no switchport
+ ip address 10.255.1.38 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! ===== SOUTH-CORE2 · step 7 · Two Carriers, Two Doors =====
+interface GigabitEthernet1/0/11
+ description SOUTH-SBC
+ no switchport
+ ip address 10.255.1.30 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! ===== SOUTH-CORE2 · step 10 · Fences =====
+interface GigabitEthernet1/0/13
+ description SOUTH-FW
+ no switchport
+ ip address 10.255.1.46 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+ip access-list extended PHONES-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit tcp 10.2.10.0 0.0.0.255 host 10.255.0.24 eq 5060
+ permit tcp 10.2.10.0 0.0.0.255 host 10.255.0.14 eq 5060
+ permit tcp 10.2.10.0 0.0.0.255 host 10.255.0.24 established
+ permit tcp 10.2.10.0 0.0.0.255 host 10.255.0.14 established
+! ringtones and settings (TFTP answers from a high port), and voice
+ permit udp 10.2.10.0 0.0.0.255 host 10.255.0.24 eq 69
+ permit udp 10.2.10.0 0.0.0.255 host 10.255.0.14 eq 69
+ permit udp 10.2.10.0 0.0.0.255 host 10.255.0.24 range 1024 65535
+ permit udp 10.2.10.0 0.0.0.255 host 10.255.0.14 range 1024 65535
+ permit udp 10.2.10.0 0.0.0.255 10.2.10.0 0.0.0.255 range 16384 32766
+ permit udp 10.2.10.0 0.0.0.255 10.1.10.0 0.0.0.255 range 16384 32766
+ permit udp 10.2.10.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.10.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.2.10.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.10.0 0.0.0.255 host 10.1.30.20 eq 123
+ deny ip any any log
+ip access-list extended DESKS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit tcp 10.2.20.0 0.0.0.255 host 10.2.30.10 eq 443
+ permit tcp 10.2.20.0 0.0.0.255 host 10.1.30.10 eq 443
+ permit udp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit tcp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 88
+ permit tcp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 389
+ permit tcp 10.2.20.0 0.0.0.255 host 10.2.30.20 eq 445
+ permit udp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit tcp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 88
+ permit tcp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 389
+ permit tcp 10.2.20.0 0.0.0.255 host 10.1.30.20 eq 445
+ deny ip any any log
+ip access-list extended SERVERS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.2.30.0 0.0.0.255 any established
+ permit udp 10.2.30.0 0.0.0.255 eq 53 any
+ permit udp 10.2.30.0 0.0.0.255 eq 123 any
+ permit udp 10.2.30.0 0.0.0.255 eq 1812 any
+! the two dispatch systems copy each other, and ask the national service where the caller is
+ permit tcp host 10.2.30.10 host 10.1.30.10 eq 5432
+ permit tcp host 10.2.30.20 host 10.1.30.20 eq 636
+ permit tcp host 10.2.30.10 172.20.0.0 0.0.0.255 eq 443
+ permit tcp host 10.2.30.10 host 10.2.50.10 eq 443
+ permit tcp host 10.2.30.10 host 10.1.50.10 eq 443
+ permit tcp host 10.2.30.10 host 10.255.0.23 eq 5060
+ permit tcp host 10.2.30.10 host 10.255.0.13 eq 5060
+ permit tcp host 10.2.30.10 host 10.255.0.24 eq 5060
+ permit tcp host 10.2.30.10 host 10.255.0.14 eq 5060
+ permit udp host 10.2.30.10 host 10.255.0.23 range 16384 32766
+ permit udp host 10.2.30.10 host 10.255.0.13 range 16384 32766
+ permit udp host 10.2.30.10 host 10.255.0.24 range 16384 32766
+ permit udp host 10.2.30.10 host 10.255.0.14 range 16384 32766
+ deny ip any any log
+ip access-list extended RECORDERS-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.2.40.0 0.0.0.255 any established
+ permit tcp host 10.2.40.10 host 10.1.40.10 eq 443
+ permit udp 10.2.40.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.40.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.2.40.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.40.0 0.0.0.255 host 10.1.30.20 eq 123
+ deny ip any any log
+ip access-list extended RADIO-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp 10.2.50.0 0.0.0.255 any established
+ permit udp 10.2.50.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.50.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.2.50.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.50.0 0.0.0.255 host 10.1.30.20 eq 123
+ deny ip any any log
+ip access-list extended OFFICE-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp any eq 68 any eq 67
+ permit udp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit tcp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 88
+ permit tcp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 389
+ permit tcp 10.2.60.0 0.0.0.255 host 10.2.30.20 eq 445
+ permit udp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit tcp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 88
+ permit tcp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 389
+ permit tcp 10.2.60.0 0.0.0.255 host 10.1.30.20 eq 445
+ deny ip any 10.0.0.0 0.255.255.255
+ deny ip any 172.16.0.0 0.15.255.255
+ deny ip any 192.168.0.0 0.0.255.255
+ permit tcp 10.2.60.0 0.0.0.255 any eq 80
+ permit tcp 10.2.60.0 0.0.0.255 any eq 443
+ deny ip any any log
+ip access-list extended MGMT-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit tcp host 10.2.90.50 any eq 22
+ permit tcp host 10.2.90.50 any eq 443
+ permit tcp 10.2.90.0 0.0.0.255 any established
+ permit udp 10.2.90.0 0.0.0.255 host 10.2.30.20 eq 53
+ permit udp 10.2.90.0 0.0.0.255 host 10.2.30.20 eq 123
+ permit udp 10.2.90.0 0.0.0.255 host 10.2.30.20 eq 1812
+ permit tcp 10.2.90.0 0.0.0.255 host 10.2.30.20 eq 6514
+ permit udp 10.2.90.0 0.0.0.255 host 10.1.30.20 eq 53
+ permit udp 10.2.90.0 0.0.0.255 host 10.1.30.20 eq 123
+ permit udp 10.2.90.0 0.0.0.255 host 10.1.30.20 eq 1812
+ permit tcp 10.2.90.0 0.0.0.255 host 10.1.30.20 eq 6514
+ deny ip any any log
+ip access-list extended GATEWAY-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+! the box that talks to strangers reaches call control and the recorders, nothing else
+ permit tcp host 10.255.0.23 host 10.255.0.24 eq 5060
+ permit udp host 10.255.0.23 host 10.255.0.24 range 16384 32766
+ permit tcp host 10.255.0.23 host 10.255.0.14 eq 5060
+ permit udp host 10.255.0.23 host 10.255.0.14 range 16384 32766
+ permit tcp host 10.255.0.23 host 10.2.40.10 eq 5060
+ permit udp host 10.255.0.23 host 10.2.40.10 range 16384 65535
+ permit tcp host 10.255.0.23 host 10.1.40.10 eq 5060
+ permit udp host 10.255.0.23 host 10.1.40.10 range 16384 65535
+ permit tcp host 10.255.0.23 eq 5060 any established
+ permit tcp host 10.255.0.23 eq 22 any established
+ permit udp host 10.255.0.23 host 10.2.30.10 range 16384 32766
+ permit udp host 10.255.0.23 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.23 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.23 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.23 host 10.2.30.20 eq 6514
+ permit udp host 10.255.0.23 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.23 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.23 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.23 host 10.1.30.20 eq 6514
+ deny ip any any log
+ip access-list extended CALLS-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+ permit tcp host 10.255.0.24 any eq 5060
+ permit tcp host 10.255.0.24 any established
+ permit udp host 10.255.0.24 any range 1024 65535
+ permit udp host 10.255.0.24 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.24 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.24 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.24 host 10.2.30.20 eq 6514
+ permit udp host 10.255.0.24 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.24 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.24 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.24 host 10.1.30.20 eq 6514
+ deny ip any any log
+ip access-list extended FW-IN
+ permit ospf any any
+ permit udp any any eq 3784
+ permit udp any any eq 3785
+! from outside come answers, and nothing that starts a conversation
+ permit tcp any any established
+ permit udp host 10.255.0.25 host 10.2.30.20 eq 53
+ permit udp host 10.255.0.25 host 10.2.30.20 eq 123
+ permit udp host 10.255.0.25 host 10.2.30.20 eq 1812
+ permit tcp host 10.255.0.25 host 10.2.30.20 eq 6514
+ permit udp host 10.255.0.25 host 10.1.30.20 eq 53
+ permit udp host 10.255.0.25 host 10.1.30.20 eq 123
+ permit udp host 10.255.0.25 host 10.1.30.20 eq 1812
+ permit tcp host 10.255.0.25 host 10.1.30.20 eq 6514
+ deny ip any any log
+interface Vlan10
+ ip access-group PHONES-IN in
+interface Vlan20
+ ip access-group DESKS-IN in
+interface Vlan30
+ ip access-group SERVERS-IN in
+interface Vlan40
+ ip access-group RECORDERS-IN in
+interface Vlan50
+ ip access-group RADIO-IN in
+interface Vlan60
+ ip access-group OFFICE-IN in
+interface Vlan90
+ ip access-group MGMT-IN in
+interface GigabitEthernet1/0/11
+ ip access-group GATEWAY-IN in
+interface GigabitEthernet1/0/12
+ ip access-group CALLS-IN in
+interface GigabitEthernet1/0/13
+ ip access-group FW-IN in
+! ===== SOUTH-CORE2 · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.2.90.50 any eq 22
+ permit tcp host 10.1.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== SOUTH-CORE2 · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.2.30.20 key 1 prefer
+ntp server 10.1.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.2.30.20 transport tls port 6514
+logging host 10.1.30.20 transport tls port 6514
+! what a call would sound like on this road, all day
+ip sla responder
+ip sla 1
+ udp-jitter 10.255.1.53 16400 source-ip 10.255.1.54 codec g711alaw
+  tos 184
+  frequency 60
+ip sla schedule 1 life forever start-time now
+ip sla reaction-configuration 1 react mos threshold-type consecutive 2 action-type trapOnly
+ip sla enable reaction-alerts
+! ===== SOUTH-ACC1 · step 2 · The Desks =====
+hostname SOUTH-ACC1
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 10
+ name PHONES
+vlan 20
+ name DESKS
+vlan 60
+ name OFFICE
+vlan 90
+ name MGMT
+vlan 999
+ name DEAD
+ip dhcp snooping
+ip dhcp snooping vlan 10,20,60
+no ip dhcp snooping information option
+ip arp inspection vlan 10,20,60
+errdisable recovery cause bpduguard
+errdisable recovery cause arp-inspection
+errdisable recovery interval 60
+interface GigabitEthernet1/0/1
+ description desk 1201: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/2
+ description desk 1203: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/3
+ description desk 1205: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/4
+ description desk 1207: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/5
+ description desk 1209: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface range GigabitEthernet1/0/10 - 15
+ description office
+ switchport mode access
+ switchport access vlan 60
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface range GigabitEthernet1/0/6 - 9 , GigabitEthernet1/0/16 - 22
+ description unused
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface GigabitEthernet1/0/23
+ description SOUTH-CORE1
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ ip dhcp snooping trust
+ ip arp inspection trust
+interface GigabitEthernet1/0/24
+ description SOUTH-CORE2
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ ip dhcp snooping trust
+ ip arp inspection trust
+interface Vlan90
+ ip address 10.2.90.11 255.255.255.0
+ no shutdown
+ip default-gateway 10.2.90.1
+! ===== SOUTH-ACC1 · step 4 · Voice First =====
+ip access-list extended VOICE
+ permit udp any any range 16384 32766
+ip access-list extended CALL-SETUP
+ permit tcp any any eq 5060
+ permit tcp any eq 5060 any
+ip access-list extended DISPATCH
+ permit tcp any host 10.2.30.10 eq 443
+ permit tcp any host 10.1.30.10 eq 443
+class-map match-any IN-VOICE
+ match access-group name VOICE
+class-map match-any IN-SETUP
+ match access-group name CALL-SETUP
+class-map match-any IN-DISPATCH
+ match access-group name DISPATCH
+! what a packet is decides its mark, not what the sender claims
+policy-map MARK-DESK
+ class IN-VOICE
+  set dscp ef
+  police 512000 conform-action transmit exceed-action drop
+ class IN-SETUP
+  set dscp cs3
+ class IN-DISPATCH
+  set dscp af31
+ class class-default
+  set dscp default
+policy-map MARK-OFFICE
+ class class-default
+  set dscp default
+class-map match-any OUT-VOICE
+ match dscp ef
+class-map match-any OUT-CONTROL
+ match dscp cs3 cs6
+class-map match-any OUT-DISPATCH
+ match dscp af31
+policy-map EMERGENCY-OUT
+ class OUT-VOICE
+  priority level 1 percent 20
+ class OUT-CONTROL
+  bandwidth remaining percent 20
+ class OUT-DISPATCH
+  bandwidth remaining percent 50
+ class class-default
+  bandwidth remaining percent 30
+interface GigabitEthernet1/0/1
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/2
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/3
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/4
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/5
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface range GigabitEthernet1/0/10 - 15
+ service-policy input MARK-OFFICE
+interface GigabitEthernet1/0/23
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/24
+ service-policy output EMERGENCY-OUT
+! ===== SOUTH-ACC1 · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Vlan90
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.2.90.50 any eq 22
+ permit tcp host 10.1.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== SOUTH-ACC1 · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.2.30.20 key 1 prefer
+ntp server 10.1.30.20 key 1
+ntp source Vlan90
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Vlan90
+logging host 10.2.30.20 transport tls port 6514
+logging host 10.1.30.20 transport tls port 6514
+! ===== SOUTH-ACC2 · step 2 · The Desks =====
+hostname SOUTH-ACC2
+vtp mode off
+spanning-tree mode rapid-pvst
+vlan 10
+ name PHONES
+vlan 20
+ name DESKS
+vlan 60
+ name OFFICE
+vlan 90
+ name MGMT
+vlan 999
+ name DEAD
+ip dhcp snooping
+ip dhcp snooping vlan 10,20,60
+no ip dhcp snooping information option
+ip arp inspection vlan 10,20,60
+errdisable recovery cause bpduguard
+errdisable recovery cause arp-inspection
+errdisable recovery interval 60
+interface GigabitEthernet1/0/1
+ description desk 1202: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/2
+ description desk 1204: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/3
+ description desk 1206: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/4
+ description desk 1208: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface GigabitEthernet1/0/5
+ description desk 1210: phone, and the workstation behind it
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 10
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level pps 500
+ storm-control action trap
+ ip dhcp snooping limit rate 20
+interface range GigabitEthernet1/0/10 - 15
+ description office
+ switchport mode access
+ switchport access vlan 60
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface range GigabitEthernet1/0/6 - 9 , GigabitEthernet1/0/16 - 22
+ description unused
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface GigabitEthernet1/0/23
+ description SOUTH-CORE1
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ ip dhcp snooping trust
+ ip arp inspection trust
+interface GigabitEthernet1/0/24
+ description SOUTH-CORE2
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,60,90,999
+ ip dhcp snooping trust
+ ip arp inspection trust
+interface Vlan90
+ ip address 10.2.90.12 255.255.255.0
+ no shutdown
+ip default-gateway 10.2.90.1
+! ===== SOUTH-ACC2 · step 4 · Voice First =====
+ip access-list extended VOICE
+ permit udp any any range 16384 32766
+ip access-list extended CALL-SETUP
+ permit tcp any any eq 5060
+ permit tcp any eq 5060 any
+ip access-list extended DISPATCH
+ permit tcp any host 10.2.30.10 eq 443
+ permit tcp any host 10.1.30.10 eq 443
+class-map match-any IN-VOICE
+ match access-group name VOICE
+class-map match-any IN-SETUP
+ match access-group name CALL-SETUP
+class-map match-any IN-DISPATCH
+ match access-group name DISPATCH
+! what a packet is decides its mark, not what the sender claims
+policy-map MARK-DESK
+ class IN-VOICE
+  set dscp ef
+  police 512000 conform-action transmit exceed-action drop
+ class IN-SETUP
+  set dscp cs3
+ class IN-DISPATCH
+  set dscp af31
+ class class-default
+  set dscp default
+policy-map MARK-OFFICE
+ class class-default
+  set dscp default
+class-map match-any OUT-VOICE
+ match dscp ef
+class-map match-any OUT-CONTROL
+ match dscp cs3 cs6
+class-map match-any OUT-DISPATCH
+ match dscp af31
+policy-map EMERGENCY-OUT
+ class OUT-VOICE
+  priority level 1 percent 20
+ class OUT-CONTROL
+  bandwidth remaining percent 20
+ class OUT-DISPATCH
+  bandwidth remaining percent 50
+ class class-default
+  bandwidth remaining percent 30
+interface GigabitEthernet1/0/1
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/2
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/3
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/4
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/5
+ service-policy input MARK-DESK
+ service-policy output EMERGENCY-OUT
+interface range GigabitEthernet1/0/10 - 15
+ service-policy input MARK-OFFICE
+interface GigabitEthernet1/0/23
+ service-policy output EMERGENCY-OUT
+interface GigabitEthernet1/0/24
+ service-policy output EMERGENCY-OUT
+! ===== SOUTH-ACC2 · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Vlan90
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.2.90.50 any eq 22
+ permit tcp host 10.1.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== SOUTH-ACC2 · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.2.30.20 key 1 prefer
+ntp server 10.1.30.20 key 1
+ntp source Vlan90
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Vlan90
+logging host 10.2.30.20 transport tls port 6514
+logging host 10.1.30.20 transport tls port 6514
+! ===== SOUTH-SBC · step 7 · Two Carriers, Two Doors =====
+hostname SOUTH-SBC
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.23 255.255.255.255
+ ip ospf 1 area 0
+interface GigabitEthernet0/0/0
+ description SOUTH-CORE1
+ ip address 10.255.1.25 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+interface GigabitEthernet0/0/1
+ description SOUTH-CORE2
+ ip address 10.255.1.29 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! this box is an end of the network, never a way through it
+router ospf 1
+ router-id 10.255.0.23
+ auto-cost reference-bandwidth 100000
+ max-metric router-lsa
+! a machine that does not answer is given up after about two seconds, not after half a minute
+sip-ua
+ retry invite 2
+ timers trying 300
+voice service voip
+ ip address trusted list
+  ipv4 192.0.2.6
+  ipv4 198.51.100.6
+  ipv4 10.255.0.24
+  ipv4 10.255.0.14
+ allow-connections sip to sip
+ no supplementary-service sip refer
+ no supplementary-service sip moved-temporarily
+ rtp-port range 16384 32766
+ sip
+  early-offer forced
+voice class codec 1
+ codec preference 1 g711alaw
+ codec preference 2 g711ulaw
+voice class sip-options-keepalive 1
+ description call control, asked every 5 seconds
+ transport tcp
+ up-interval 5
+ down-interval 5
+ retry 2
+ip access-list extended CARRIER-1-IN
+ permit udp host 192.0.2.6 host 192.0.2.5 eq 5060
+ permit udp host 192.0.2.6 eq 5060 host 192.0.2.5
+ permit udp host 192.0.2.6 host 192.0.2.5 range 16384 32766
+ permit icmp host 192.0.2.6 host 192.0.2.5 echo
+ deny ip any any log
+interface GigabitEthernet0/0/2
+ description CARRIER-1
+ ip address 192.0.2.5 255.255.255.252
+ ip access-group CARRIER-1-IN in
+ no ip redirects
+ no ip unreachables
+ no ip proxy-arp
+ no cdp enable
+ no shutdown
+ip access-list extended CARRIER-2-IN
+ permit udp host 198.51.100.6 host 198.51.100.5 eq 5060
+ permit udp host 198.51.100.6 eq 5060 host 198.51.100.5
+ permit udp host 198.51.100.6 host 198.51.100.5 range 16384 32766
+ permit icmp host 198.51.100.6 host 198.51.100.5 echo
+ deny ip any any log
+interface GigabitEthernet0/0/3
+ description CARRIER-2
+ ip address 198.51.100.5 255.255.255.252
+ ip access-group CARRIER-2-IN in
+ no ip redirects
+ no ip unreachables
+ no ip proxy-arp
+ no cdp enable
+ no shutdown
+! what comes from a carrier may never leave through one, except as 112
+dial-peer cor custom
+ name emergency
+ name callback
+dial-peer cor list FROM-CARRIER
+ member emergency
+dial-peer cor list CALLBACK
+ member callback
+voice class uri 1 sip
+ host ipv4:192.0.2.6
+voice class uri 2 sip
+ host ipv4:198.51.100.6
+voice class uri 3 sip
+ host ipv4:10.255.0.24
+ host ipv4:10.255.0.14
+! the third road: a call for the other centre leaves with its public number
+voice translation-rule 1
+ rule 1 /^112$/ /5550101/
+ rule 2 /^8101$/ /5550101/
+voice translation-profile THIRD-ROAD
+ translate called 1
+! and arrives as a second try, which never leaves again
+voice translation-rule 2
+ rule 1 /^5550102$/ /8102/
+voice translation-profile FROM-CARRIER
+ translate called 2
+dial-peer voice 1 voip
+ description from carrier 1
+ session protocol sipv2
+ session transport udp
+ incoming uri via 1
+ voice-class codec 1
+ translation-profile incoming FROM-CARRIER
+ corlist incoming FROM-CARRIER
+ voice-class sip bind control source-interface GigabitEthernet0/0/2
+ voice-class sip bind media source-interface GigabitEthernet0/0/2
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 2 voip
+ description from carrier 2
+ session protocol sipv2
+ session transport udp
+ incoming uri via 2
+ voice-class codec 1
+ translation-profile incoming FROM-CARRIER
+ corlist incoming FROM-CARRIER
+ voice-class sip bind control source-interface GigabitEthernet0/0/3
+ voice-class sip bind media source-interface GigabitEthernet0/0/3
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 3 voip
+ description from call control
+ session protocol sipv2
+ session transport tcp
+ incoming uri via 3
+ voice-class codec 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 10 voip
+ description 112 to our desks
+ preference 1
+ destination-pattern 112
+ session protocol sipv2
+ session target ipv4:10.255.0.24
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 20 voip
+ description 112 to the other centre
+ preference 2
+ destination-pattern 112
+ session protocol sipv2
+ session target ipv4:10.255.0.14
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 31 voip
+ description 112 to the other centre, third road
+ preference 3
+ destination-pattern 112
+ session protocol sipv2
+ session target ipv4:192.0.2.6
+ session transport udp
+ voice-class codec 1
+ translation-profile outgoing THIRD-ROAD
+ voice-class sip bind control source-interface GigabitEthernet0/0/2
+ voice-class sip bind media source-interface GigabitEthernet0/0/2
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 32 voip
+ description 112 to the other centre, third road
+ preference 4
+ destination-pattern 112
+ session protocol sipv2
+ session target ipv4:198.51.100.6
+ session transport udp
+ voice-class codec 1
+ translation-profile outgoing THIRD-ROAD
+ voice-class sip bind control source-interface GigabitEthernet0/0/3
+ voice-class sip bind media source-interface GigabitEthernet0/0/3
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 40 voip
+ description a second try for our desks
+ preference 1
+ destination-pattern 8102
+ session protocol sipv2
+ session target ipv4:10.255.0.24
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 51 voip
+ description their second try, third road
+ preference 1
+ destination-pattern 8101
+ session protocol sipv2
+ session target ipv4:192.0.2.6
+ session transport udp
+ voice-class codec 1
+ translation-profile outgoing THIRD-ROAD
+ voice-class sip bind control source-interface GigabitEthernet0/0/2
+ voice-class sip bind media source-interface GigabitEthernet0/0/2
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 52 voip
+ description their second try, third road
+ preference 2
+ destination-pattern 8101
+ session protocol sipv2
+ session target ipv4:198.51.100.6
+ session transport udp
+ voice-class codec 1
+ translation-profile outgoing THIRD-ROAD
+ voice-class sip bind control source-interface GigabitEthernet0/0/3
+ voice-class sip bind media source-interface GigabitEthernet0/0/3
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 61 voip
+ description calling back
+ preference 1
+ destination-pattern 0T
+ session protocol sipv2
+ session target ipv4:192.0.2.6
+ session transport udp
+ voice-class codec 1
+ corlist outgoing CALLBACK
+ voice-class sip bind control source-interface GigabitEthernet0/0/2
+ voice-class sip bind media source-interface GigabitEthernet0/0/2
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 62 voip
+ description calling back
+ preference 2
+ destination-pattern 0T
+ session protocol sipv2
+ session target ipv4:198.51.100.6
+ session transport udp
+ voice-class codec 1
+ corlist outgoing CALLBACK
+ voice-class sip bind control source-interface GigabitEthernet0/0/3
+ voice-class sip bind media source-interface GigabitEthernet0/0/3
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+! ===== SOUTH-SBC · step 8 · Evacuation =====
+! the flag: their network of two addresses. the pole: the switch that announces it
+track 1 ip route 10.2.112.0 255.255.255.252 reachability
+track 2 ip route 10.255.0.21 255.255.255.255 reachability
+! up only when the flag is gone and the pole still stands: somebody turned the key
+track 3 list boolean and
+ object 1 not
+ object 2
+ delay up 5 down 30
+event manager applet WE-LEFT authorization bypass
+ event track 3 state up
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "preference 5"
+ action 5.0 cli command "end"
+ action 9.0 syslog priority alerts msg "WE-LEFT"
+event manager applet WE-ARE-BACK authorization bypass
+ event track 3 state down
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "preference 1"
+ action 5.0 cli command "end"
+ action 9.0 syslog priority alerts msg "WE-ARE-BACK"
+! by hand, from either centre: event manager run WE-LEFT-BY-HAND
+event manager applet WE-LEFT-BY-HAND authorization bypass
+ event none
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "preference 5"
+ action 5.0 cli command "end"
+ action 9.0 syslog priority alerts msg "WE-LEFT-BY-HAND"
+! ===== SOUTH-SBC · step 9 · Recording =====
+media class 1
+ recorder parameter siprec
+  media-type audio
+  media-recording 901 902
+! asked before every call needs it, so a dead recorder is known in advance
+voice class sip-options-keepalive 2
+ description recorders
+ transport tcp
+ up-interval 10
+ down-interval 10
+ retry 2
+dial-peer voice 901 voip
+ description recorder in South
+ destination-pattern 99901
+ session protocol sipv2
+ session target ipv4:10.2.40.10
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 2
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+dial-peer voice 902 voip
+ description recorder in North
+ destination-pattern 99902
+ session protocol sipv2
+ session target ipv4:10.1.40.10
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 2
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+dial-peer voice 1 voip
+ media-class 1
+dial-peer voice 2 voip
+ media-class 1
+! ===== SOUTH-SBC · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.2.90.50 any eq 22
+ permit tcp host 10.1.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== SOUTH-SBC · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.2.30.20 key 1 prefer
+ntp server 10.1.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.2.30.20 transport tls port 6514
+logging host 10.1.30.20 transport tls port 6514
+! one line per finished call, without the conversation
+gw-accounting syslog
+voice statistics type csr
+dial-peer voice 70 voip
+ description test call
+ preference 1
+ destination-pattern 1900
+ session protocol sipv2
+ session target ipv4:10.255.0.24
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 71 voip
+ description test call from the inside
+ session protocol sipv2
+ session transport tcp
+ incoming uri via 4
+ voice-class codec 1
+ voice-class sip bind control source-interface Loopback0
+ voice-class sip bind media source-interface Loopback0
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+voice class uri 4 sip
+ host ipv4:10.2.30.10
+voice service voip
+ ip address trusted list
+  ipv4 10.2.30.10
+! ===== SOUTH-CALLS · step 5 · Call Control =====
+hostname SOUTH-CALLS
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.24 255.255.255.255
+ ip ospf 1 area 0
+interface GigabitEthernet0/0/0
+ description SOUTH-CORE1
+ ip address 10.255.1.33 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+interface GigabitEthernet0/0/1
+ description SOUTH-CORE2
+ ip address 10.255.1.37 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! this box is an end of the network, never a way through it
+router ospf 1
+ router-id 10.255.0.24
+ auto-cost reference-bandwidth 100000
+ max-metric router-lsa
+! a machine that does not answer is given up after about two seconds, not after half a minute
+sip-ua
+ retry invite 2
+ timers trying 300
+voice service voip
+ ip address trusted list
+  ipv4 10.255.0.23
+  ipv4 10.255.0.13
+  ipv4 10.255.0.14
+ allow-connections sip to sip
+ no supplementary-service sip refer
+ no supplementary-service sip moved-temporarily
+ rtp-port range 16384 32766
+ sip
+  bind control source-interface Loopback0
+  bind media source-interface Loopback0
+  registrar server expires max 120 min 60
+voice class codec 1
+ codec preference 1 g711alaw
+ codec preference 2 g711ulaw
+voice class sip-options-keepalive 1
+ description call control, asked every 5 seconds
+ transport tcp
+ up-interval 5
+ down-interval 5
+ retry 2
+voice register global
+ mode cme
+ source-address 10.255.0.24 port 5060 secondary 10.255.0.14
+ keepalive 120
+ max-dn 50
+ max-pool 25
+ authenticate register
+ max-redirect 10
+ create profile
+voice register dn 1
+ number 1101
+ name North desk 1
+ no-reg
+voice register dn 2
+ number 1102
+ name North desk 2
+ no-reg
+voice register dn 3
+ number 1103
+ name North desk 3
+ no-reg
+voice register dn 4
+ number 1104
+ name North desk 4
+ no-reg
+voice register dn 5
+ number 1105
+ name North desk 5
+ no-reg
+voice register dn 6
+ number 1106
+ name North desk 6
+ no-reg
+voice register dn 7
+ number 1107
+ name North desk 7
+ no-reg
+voice register dn 8
+ number 1108
+ name North desk 8
+ no-reg
+voice register dn 9
+ number 1109
+ name North desk 9
+ no-reg
+voice register dn 10
+ number 1110
+ name North desk 10
+ no-reg
+voice register dn 11
+ number 1201
+ name South desk 1
+ no-reg
+voice register dn 12
+ number 1202
+ name South desk 2
+ no-reg
+voice register dn 13
+ number 1203
+ name South desk 3
+ no-reg
+voice register dn 14
+ number 1204
+ name South desk 4
+ no-reg
+voice register dn 15
+ number 1205
+ name South desk 5
+ no-reg
+voice register dn 16
+ number 1206
+ name South desk 6
+ no-reg
+voice register dn 17
+ number 1207
+ name South desk 7
+ no-reg
+voice register dn 18
+ number 1208
+ name South desk 8
+ no-reg
+voice register dn 19
+ number 1209
+ name South desk 9
+ no-reg
+voice register dn 20
+ number 1210
+ name South desk 10
+ no-reg
+voice register pool 1
+ id mac 0000.5E00.5301
+ type 8841
+ number 1 dn 1
+ voice-class codec 1
+ username desk1101 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 2
+ id mac 0000.5E00.5302
+ type 8841
+ number 1 dn 2
+ voice-class codec 1
+ username desk1102 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 3
+ id mac 0000.5E00.5303
+ type 8841
+ number 1 dn 3
+ voice-class codec 1
+ username desk1103 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 4
+ id mac 0000.5E00.5304
+ type 8841
+ number 1 dn 4
+ voice-class codec 1
+ username desk1104 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 5
+ id mac 0000.5E00.5305
+ type 8841
+ number 1 dn 5
+ voice-class codec 1
+ username desk1105 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 6
+ id mac 0000.5E00.5306
+ type 8841
+ number 1 dn 6
+ voice-class codec 1
+ username desk1106 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 7
+ id mac 0000.5E00.5307
+ type 8841
+ number 1 dn 7
+ voice-class codec 1
+ username desk1107 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 8
+ id mac 0000.5E00.5308
+ type 8841
+ number 1 dn 8
+ voice-class codec 1
+ username desk1108 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 9
+ id mac 0000.5E00.5309
+ type 8841
+ number 1 dn 9
+ voice-class codec 1
+ username desk1109 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 10
+ id mac 0000.5E00.530A
+ type 8841
+ number 1 dn 10
+ voice-class codec 1
+ username desk1110 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 11
+ id mac 0000.5E00.530B
+ type 8841
+ number 1 dn 11
+ voice-class codec 1
+ username desk1201 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 12
+ id mac 0000.5E00.530C
+ type 8841
+ number 1 dn 12
+ voice-class codec 1
+ username desk1202 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 13
+ id mac 0000.5E00.530D
+ type 8841
+ number 1 dn 13
+ voice-class codec 1
+ username desk1203 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 14
+ id mac 0000.5E00.530E
+ type 8841
+ number 1 dn 14
+ voice-class codec 1
+ username desk1204 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 15
+ id mac 0000.5E00.530F
+ type 8841
+ number 1 dn 15
+ voice-class codec 1
+ username desk1205 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 16
+ id mac 0000.5E00.5310
+ type 8841
+ number 1 dn 16
+ voice-class codec 1
+ username desk1206 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 17
+ id mac 0000.5E00.5311
+ type 8841
+ number 1 dn 17
+ voice-class codec 1
+ username desk1207 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 18
+ id mac 0000.5E00.5312
+ type 8841
+ number 1 dn 18
+ voice-class codec 1
+ username desk1208 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 19
+ id mac 0000.5E00.5313
+ type 8841
+ number 1 dn 19
+ voice-class codec 1
+ username desk1209 password ********
+ dtmf-relay rtp-nte
+ no vad
+voice register pool 20
+ id mac 0000.5E00.5314
+ type 8841
+ number 1 dn 20
+ voice-class codec 1
+ username desk1210 password ********
+ dtmf-relay rtp-nte
+ no vad
+! ===== SOUTH-CALLS · step 6 · Ten Seconds, Then the Other Centre =====
+! one line on every desk that rings even when nobody is logged in
+voice register dn 41
+ number 1290
+ name WAITING
+ shared-line max-calls 16
+ call-forward b2bua noan 1190 timeout 20
+voice register dn 42
+ number 1190
+ name WAITING
+ shared-line max-calls 16
+ call-forward b2bua noan 1290 timeout 20
+voice register pool 1
+ number 2 dn 42
+voice register pool 2
+ number 2 dn 42
+voice register pool 3
+ number 2 dn 42
+voice register pool 4
+ number 2 dn 42
+voice register pool 5
+ number 2 dn 42
+voice register pool 6
+ number 2 dn 42
+voice register pool 7
+ number 2 dn 42
+voice register pool 8
+ number 2 dn 42
+voice register pool 9
+ number 2 dn 42
+voice register pool 10
+ number 2 dn 42
+voice register pool 11
+ number 2 dn 41
+voice register pool 12
+ number 2 dn 41
+voice register pool 13
+ number 2 dn 41
+voice register pool 14
+ number 2 dn 41
+voice register pool 15
+ number 2 dn 41
+voice register pool 16
+ number 2 dn 41
+voice register pool 17
+ number 2 dn 41
+voice register pool 18
+ number 2 dn 41
+voice register pool 19
+ number 2 dn 41
+voice register pool 20
+ number 2 dn 41
+voice hunt-group 1 longest-idle
+ description 112, answered in SOUTH
+ pilot 112
+ list 1201,1202,1203,1204,1205,1206,1207,1208,1209,1210
+ final 8101
+ timeout 5
+ hops 2
+ auto logout 2
+ statistics collect
+voice hunt-group 2 longest-idle
+ description the other centre could not answer: our desks, once
+ pilot 8102
+ list 1201,1202,1203,1204,1205,1206,1207,1208,1209,1210
+ final 1290
+ timeout 5
+ hops 2
+ auto logout 2
+ statistics collect
+! the same number also has a dial-peer below; this group only counts when that one is dead
+voice hunt-group 3 longest-idle
+ description their desks, when their phones have moved to this router
+ pilot 8101
+ preference 5
+ list 1101,1102,1103,1104,1105,1106,1107,1108,1109,1110
+ final 1290
+ timeout 5
+ hops 2
+ auto logout 2
+ statistics collect
+telephony-service
+ hunt-group logout HLog
+ max-redirect 10
+voice class uri 1 sip
+ host ipv4:10.255.0.23
+ host ipv4:10.255.0.13
+voice class uri 2 sip
+ host ipv4:10.255.0.14
+dial-peer voice 1 voip
+ description calls from the gateways
+ session protocol sipv2
+ session transport tcp
+ incoming uri via 1
+ voice-class codec 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 2 voip
+ description calls from the other centre
+ session protocol sipv2
+ session transport tcp
+ incoming uri via 2
+ voice-class codec 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 10 voip
+ description second try, over our own roads
+ preference 1
+ destination-pattern 8101
+ session protocol sipv2
+ session target ipv4:10.255.0.14
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 11 voip
+ description second try, through the phone company
+ preference 2
+ destination-pattern 8101
+ session protocol sipv2
+ session target ipv4:10.255.0.23
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 20 voip
+ description their desks and their waiting line
+ preference 1
+ destination-pattern 11..
+ session protocol sipv2
+ session target ipv4:10.255.0.14
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 30 voip
+ description calling somebody back
+ preference 1
+ destination-pattern 0T
+ session protocol sipv2
+ session target ipv4:10.255.0.23
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+dial-peer voice 31 voip
+ description calling back through the other centre
+ preference 2
+ destination-pattern 0T
+ session protocol sipv2
+ session target ipv4:10.255.0.13
+ session transport tcp
+ voice-class codec 1
+ voice-class sip options-keepalive profile 1
+ dtmf-relay rtp-nte
+ ip qos dscp ef media
+ ip qos dscp cs3 signaling
+ no vad
+! ===== SOUTH-CALLS · step 8 · Evacuation =====
+! the other centre is empty: do not offer them our overflow
+! the flag: their network of two addresses. the pole: the switch that announces it
+track 1 ip route 10.1.112.0 255.255.255.252 reachability
+track 2 ip route 10.255.0.11 255.255.255.255 reachability
+! up only when the flag is gone and the pole still stands: somebody turned the key
+track 3 list boolean and
+ object 1 not
+ object 2
+ delay up 5 down 30
+event manager applet THEY-LEFT authorization bypass
+ event track 3 state up
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "shutdown"
+ action 5.0 cli command "dial-peer voice 11 voip"
+ action 6.0 cli command "shutdown"
+ action 7.0 cli command "end"
+ action 9.0 syslog priority alerts msg "THEY-LEFT"
+event manager applet THEY-ARE-BACK authorization bypass
+ event track 3 state down
+ action 1.0 cli command "enable"
+ action 2.0 cli command "configure terminal"
+ action 3.0 cli command "dial-peer voice 10 voip"
+ action 4.0 cli command "no shutdown"
+ action 5.0 cli command "dial-peer voice 11 voip"
+ action 6.0 cli command "no shutdown"
+ action 7.0 cli command "end"
+ action 9.0 syslog priority alerts msg "THEY-ARE-BACK"
+! ===== SOUTH-CALLS · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.2.90.50 any eq 22
+ permit tcp host 10.1.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== SOUTH-CALLS · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.2.30.20 key 1 prefer
+ntp server 10.1.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.2.30.20 transport tls port 6514
+logging host 10.1.30.20 transport tls port 6514
+! one line per finished call, without the conversation
+gw-accounting syslog
+voice statistics type csr
+! a machine that answers 1900, called every five minutes through each carrier
+voice register dn 43
+ number 1900
+ name TEST CALL
+voice register pool 21
+ id mac 0000.5E00.5399
+ number 1 dn 43
+ voice-class codec 1
+ username testcall password ********
+ no vad
+! ===== SOUTH-FW · step 10 · Fences =====
+hostname SOUTH-FW
+key chain OSPF
+ key 1
+  key-string ********
+  cryptographic-algorithm hmac-sha-256
+interface Loopback0
+ ip address 10.255.0.25 255.255.255.255
+ ip ospf 1 area 0
+interface GigabitEthernet0/0/0
+ description SOUTH-CORE1
+ ip address 10.255.1.41 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+interface GigabitEthernet0/0/1
+ description SOUTH-CORE2
+ ip address 10.255.1.45 255.255.255.252
+ no ip redirects
+ no ip proxy-arp
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf cost 10
+ ip ospf authentication key-chain OSPF
+ ip ospf bfd
+ bfd interval 300 min_rx 300 multiplier 3
+ no shutdown
+! this box is an end of the network, never a way through it
+router ospf 1
+ router-id 10.255.0.25
+ auto-cost reference-bandwidth 100000
+ max-metric router-lsa
+ default-information originate
+zone security INSIDE
+zone security INTERNET
+zone security AGENCIES
+ip access-list extended OFFICE-WEB
+ permit tcp 10.2.60.0 0.0.0.255 any eq 80
+ permit tcp 10.2.60.0 0.0.0.255 any eq 443
+ip access-list extended LOCATION
+ permit tcp host 10.2.30.10 172.20.0.0 0.0.0.255 eq 443
+ permit tcp host 10.1.30.10 172.20.0.0 0.0.0.255 eq 443
+class-map type inspect match-any OFFICE-WEB
+ match access-group name OFFICE-WEB
+class-map type inspect match-any LOCATION
+ match access-group name LOCATION
+policy-map type inspect TO-INTERNET
+ class type inspect OFFICE-WEB
+  inspect
+ class class-default
+  drop log
+policy-map type inspect TO-AGENCIES
+ class type inspect LOCATION
+  inspect
+ class class-default
+  drop log
+policy-map type inspect NOBODY-IN
+ class class-default
+  drop log
+ip access-list extended TUNNEL-ONLY
+ permit udp host 203.0.113.130 host 203.0.113.5 eq 500
+ permit udp host 203.0.113.130 host 203.0.113.5 eq 4500
+ permit esp host 203.0.113.130 host 203.0.113.5
+class-map type inspect match-any TUNNEL-ONLY
+ match access-group name TUNNEL-ONLY
+policy-map type inspect TO-ROUTER
+ class type inspect TUNNEL-ONLY
+  pass
+ class class-default
+  drop
+zone-pair security INSIDE-INTERNET source INSIDE destination INTERNET
+ service-policy type inspect TO-INTERNET
+zone-pair security INSIDE-AGENCIES source INSIDE destination AGENCIES
+ service-policy type inspect TO-AGENCIES
+zone-pair security AGENCIES-INSIDE source AGENCIES destination INSIDE
+ service-policy type inspect NOBODY-IN
+zone-pair security INTERNET-INSIDE source INTERNET destination INSIDE
+ service-policy type inspect NOBODY-IN
+zone-pair security INTERNET-self source INTERNET destination self
+ service-policy type inspect TO-ROUTER
+zone-pair security AGENCIES-self source AGENCIES destination self
+ service-policy type inspect NOBODY-IN
+interface GigabitEthernet0/0/0
+ zone-member security INSIDE
+ ip nat inside
+interface GigabitEthernet0/0/1
+ zone-member security INSIDE
+ ip nat inside
+interface GigabitEthernet0/0/2
+ description INTERNET
+ ip address 203.0.113.5 255.255.255.252
+ zone-member security INTERNET
+ ip nat outside
+ no ip redirects
+ no ip unreachables
+ no ip proxy-arp
+ no cdp enable
+ no shutdown
+ip access-list extended OFFICE-NAT
+ permit ip 10.2.60.0 0.0.0.255 any
+ip nat inside source list OFFICE-NAT interface GigabitEthernet0/0/2 overload
+ip route 0.0.0.0 0.0.0.0 203.0.113.6
+crypto ikev2 proposal STRONG
+ encryption aes-gcm-256
+ prf sha384
+ group 20
+crypto ikev2 policy STRONG
+ proposal STRONG
+crypto ikev2 keyring AGENCIES
+ peer NATIONAL
+  address 203.0.113.130
+  pre-shared-key ********
+crypto ikev2 profile AGENCIES
+ match identity remote address 203.0.113.130 255.255.255.255
+ authentication remote pre-share
+ authentication local pre-share
+ keyring local AGENCIES
+ dpd 10 3 periodic
+crypto ipsec transform-set GCM esp-gcm 256
+ mode tunnel
+crypto ipsec profile AGENCIES
+ set transform-set GCM
+ set pfs group20
+ set ikev2-profile AGENCIES
+interface Tunnel1
+ description national location service and the responders
+ ip address 10.255.2.5 255.255.255.252
+ zone-member security AGENCIES
+ tunnel source GigabitEthernet0/0/2
+ tunnel mode ipsec ipv4
+ tunnel destination 203.0.113.130
+ tunnel protection ipsec profile AGENCIES
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ip route 172.20.0.0 255.255.255.0 Tunnel1
+router ospf 1
+ redistribute static subnets
+! ===== SOUTH-FW · step 11 · Protecting the Boxes =====
+service password-encryption
+no ip http server
+no ip http secure-server
+no ip domain lookup
+ip domain name centre.example
+! once, by hand: crypto key generate ec keysize 384 label SSH
+ip ssh version 2
+ip ssh time-out 30
+aaa new-model
+radius server HOME
+ address ipv4 10.2.30.20 auth-port 1812 acct-port 1813
+ key ********
+radius server AWAY
+ address ipv4 10.1.30.20 auth-port 1812 acct-port 1813
+ key ********
+aaa group server radius ADMINS
+ server name HOME
+ server name AWAY
+ ip radius source-interface Loopback0
+aaa authentication login default group ADMINS local
+aaa authorization exec default group ADMINS local if-authenticated
+aaa accounting exec default start-stop group ADMINS
+username breakglass privilege 15 algorithm-type scrypt secret ********
+ip access-list extended ADMINS
+ permit tcp host 10.2.90.50 any eq 22
+ permit tcp host 10.1.90.50 any eq 22
+ deny ip any any log
+line con 0
+ exec-timeout 5 0
+line vty 0 15
+ access-class ADMINS in
+ exec-timeout 10 0
+ transport input ssh
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+! ===== SOUTH-FW · step 12 · Evidence and Test Calls =====
+service timestamps log datetime msec show-timezone
+service timestamps debug datetime msec show-timezone
+clock timezone UTC 0 0
+ntp authentication-key 1 hmac-sha2-256 ********
+ntp authenticate
+ntp trusted-key 1
+ntp server 10.2.30.20 key 1 prefer
+ntp server 10.1.30.20 key 1
+ntp source Loopback0
+archive
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+logging buffered 64000 informational
+logging trap informational
+logging source-interface Loopback0
+logging host 10.2.30.20 transport tls port 6514
+logging host 10.1.30.20 transport tls port 6514
