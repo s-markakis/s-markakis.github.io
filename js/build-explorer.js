@@ -1,5 +1,5 @@
 /* Build-series interactive topology: step slider, per-device cumulative config with the
-   selected step's lines highlighted, "show step N" jump links, and synced Cisco/MikroTik tabs.
+   selected step's lines highlighted, "show step N" jump links, and synced Cisco/MikroTik/Packet Tracer tabs.
    Data comes from <script type="application/json" id="bx-data"> written by the generator. */
 (function () {
   'use strict';
@@ -10,12 +10,15 @@
   // ---- vendor tabs (work even on pages without an explorer)
   function setVendor(v) {
     document.querySelectorAll('[data-vt]').forEach(function (box) {
+      // a block without the chosen tab shows its Cisco text (Packet Tracer is Cisco too), else its own first choice
+      var has = function (x) { return box.querySelector('.vt-btn[data-v="' + x + '"]'); };
+      var w = has(v) ? v : (v === 'pt' && has('cisco')) ? 'cisco' : box.getAttribute('data-own');
       box.querySelectorAll('.vt-btn').forEach(function (b) {
-        var on = b.getAttribute('data-v') === v;
+        var on = b.getAttribute('data-v') === w;
         b.classList.toggle('on', on);
         b.setAttribute('aria-selected', on ? 'true' : 'false');
       });
-      box.querySelectorAll('.vt-pane').forEach(function (p) { p.hidden = p.getAttribute('data-v') !== v; });
+      box.querySelectorAll('.vt-pane').forEach(function (p) { p.hidden = p.getAttribute('data-v') !== w; });
     });
     curVendor = v;
     if (rerenderCfg) rerenderCfg();   // keep the explorer's config pane in sync with the tabs
@@ -50,6 +53,9 @@
   var step = max + 1;            // max+1 = full network, nothing highlighted as new
   var dev = null;
 
+  // the text of one fragment for the chosen tab
+  function textOf(f) { return f[curVendor] || (curVendor === 'pt' && f.cisco) || f.text; }
+
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
   Object.keys(data.devices).forEach(function (id) {
@@ -75,14 +81,14 @@
     root.querySelectorAll('.bx-cfg[data-dev]').forEach(function (g) { g.classList.toggle('bx-on', g.getAttribute('data-dev') === dev); });
     if (!dev) { cfgLabel.textContent = 'Select a device to see its configuration'; cfgPre.innerHTML = ''; return; }
     var frags = (data.configs[dev] || []).filter(function (f) { return step > max || f.step <= step; });
-    var added = frags.filter(function (f) { return f.step === step; }).reduce(function (n, f) { return n + (f[curVendor] || f.text).split('\n').length; }, 0);
+    var added = frags.filter(function (f) { return f.step === step; }).reduce(function (n, f) { return n + textOf(f).split('\n').length; }, 0);
     cfgLabel.textContent = data.devices[dev] + (step > max ? ' — complete configuration' :
       ' — configuration after step ' + step + (added ? ' (' + added + ' lines added in this step)' : ' (nothing added in this step)'));
     if (!frags.length) { cfgPre.innerHTML = '<span class="bx-hdr">! nothing configured on this device yet</span>'; return; }
     var out = '', first = null;
     frags.forEach(function (f) {
-      var sign = f.mikrotik && !(curVendor === 'cisco' && f.cisco) ? '#' : '!';   // a pasted header must be a comment
-      var body = '<span class="bx-hdr">' + sign + ' ── step ' + f.step + ' · ' + esc(f.title) + ' · ' + esc(f.label) + '</span>\n' + esc(f[curVendor] || f.text);
+      var sign = f.mikrotik && !(curVendor !== 'mikrotik' && f.cisco) ? '#' : '!';   // a pasted header must be a comment
+      var body = '<span class="bx-hdr">' + sign + ' ── step ' + f.step + ' · ' + esc(f.title) + ' · ' + esc(f.label) + '</span>\n' + esc(textOf(f));
       if (f.step === step) { out += '<span class="bx-add">' + body + '</span>\n'; if (first === null) first = out.length; }
       else out += body + '\n\n';
     });
