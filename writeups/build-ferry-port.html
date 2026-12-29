@@ -206,6 +206,7 @@
   "timeRequired": "PT55M"
 }
 </script>
+<style id="pt-cfg">.pt-cfg{border:1px solid var(--card-border);border-radius:var(--radius-s);margin:.5rem 0}.pt-cfg summary{cursor:pointer;padding:.7rem 1rem;font-weight:600}.pt-cfg summary span{font-weight:400;opacity:.7;margin-left:.5rem}.pt-cfg .term-wrap{margin:0 1rem 1rem}</style>
 </head>
 <body class="has-nav">
 <nav id="site-nav"></nav>
@@ -457,7 +458,7 @@
     <ul class="prereqs-list">
       <li><a href="cisco-routing-ospf.html">Static routing &amp; OSPF on IOS</a> and the <a href="cisco-lab-ospf-areas.html">multi-area OSPF lab</a>; the RouterOS side is in <a href="mikrotik-ospf.html">OSPF on RouterOS 7</a></li>
       <li>The <a href="build-supermarket.html">supermarket build</a> for the SVI ACL and zone-firewall patterns reused here</li>
-      <li>IOS-XE 17.x on Catalyst 9300 (Network Advantage) and Catalyst 8200; the ring, areas and ACLs also run in Packet Tracer (section 18)</li>
+      <li>IOS-XE 17.x on Catalyst 9300 (Network Advantage) and Catalyst 8200; a Packet Tracer 9 version with its own configs and lab files is in <a href="#sec-18">section 18</a></li>
     </ul>
   </div>
 
@@ -1449,12 +1450,696 @@ add blackhole dst-address=192.168.0.0/16 distance=250
   <!-- 18 -->
   <p class="section-num" id="sec-18">18</p>
   <h2 class="section-title">Building It in Packet Tracer</h2>
-  <p class="section-thesis"><em>The routing core of this post runs well in Packet Tracer. The fast-failure and edge features need CML or EVE-NG.</em></p>
+  <p class="section-thesis"><em>The ring, the fuel yard, the access lists and the move to Starlink all run in Packet Tracer 9. The configs above don&rsquo;t paste in as they are, so here is a version that does.</em></p>
+  <p>Two files, both for Packet Tracer 9.0. The <a href="assets/build-ferry/ferry-port-blank.pkt" download>blank lab</a> has the devices cabled and nothing configured. The <a href="assets/build-ferry/ferry-port-finished.pkt" download>finished lab</a> runs the configs below.</p>
 
 <table class="cheat">
     <thead><tr><th>This post</th><th>In Packet Tracer</th></tr></thead>
-    <tbody><tr><td>Four cores, ring, /31s</td><td>3650-24PS with <code>ip routing</code> and <code>no switchport</code> ports. /31 masks are accepted.</td></tr><tr><td>OSPF area 0, p2p, passive default, reference bandwidth</td><td>All work. Watch the adjacencies come up and <code>show ip ospf neighbor</code> show no DR.</td></tr><tr><td>Authentication</td><td>MD5 only (<code>ip ospf message-digest-key</code>); no key chains, no SHA, no TTL security.</td></tr><tr><td>Stub area, no-summary, area range</td><td>Work on routers (use an ISR4331 or 2911 in place of the IE-3400).</td></tr><tr><td>Default origination, tracked statics</td><td><code>default-information originate</code> works; IP SLA tracking is partial and varies by version.</td></tr><tr><td>Not available</td><td>BFD, SPF/LSA throttle timers, <code>max-metric</code>, ZBF on the edges, DHCP client distance. Build these on CML or EVE-NG with Cat9000v and Cat8000v images.</td></tr></tbody>
+    <tbody><tr><td>Core switches (C9300)</td><td>3650-24PS. Its fibre ports are <code>GigabitEthernet1/1/1</code> to <code>1/1/4</code>, so <code>Te1/1/x</code> becomes <code>Gi1/1/x</code>. The yard uplink moves from <code>Gi1/0/1</code> to <code>Gi1/1/4</code> on CORE-CARGO.</td></tr><tr><td>Edges (C8200), yard switch (IE-3400)</td><td>PT8200 and IE-3400. Both are in Packet Tracer 9.</td></tr><tr><td>Fibre provider, Starlink</td><td>There is no Starlink device. One 2911 plays both: a static /29 on one port, a DHCP pool on the other.</td></tr><tr><td>/31 links</td><td>Refused: <code>Bad mask /31</code>. The lab uses /30s from 10.255.1.0. The message is easy to miss in a long paste.</td></tr><tr><td><code>ip ospf 1 area 0</code> on ports</td><td>Works on the routers, not on the switches' routed ports. The switches use <code>network</code> statements.</td></tr><tr><td>OSPF passwords</td><td>MD5 only. No key chains, SHA-256 or TTL security.</td></tr><tr><td>Stub area and summary</td><td>Work. On CORE-CARGO list each area 0 network: a <code>network 10.0.0.0 0.255.255.255 area 0</code> that overlaps the yard link stops the yard's summary from reaching area 0.</td></tr><tr><td>Access lists on VLAN interfaces</td><td>They block traffic, but the 3650 and IE-3400 never show them in <code>show running-config</code>. After you save and reopen your own copy, test them again and paste the <code>ip access-group</code> lines back if they are gone. On an access port it is the other way round: shown, but not enforced.</td></tr><tr><td>Two defaults with metrics</td><td><code>default-information originate</code> takes no metric, and with both edges advertising, the lab looped after the fibre came back. So only EDGE1 advertises, and each core holds a floating static to EDGE2 (distance 200).</td></tr><tr><td>IP SLA and tracking</td><td>Not there. The lab moves to Starlink when the fibre <em>link</em> goes down, not when the provider fails further away.</td></tr><tr><td>BFD, SPF timers, max-metric, zone firewall</td><td>Not there. Use CML or EVE-NG with Cat9000v and Cat8000v images.</td></tr><tr><td>Servers</td><td>10.10.12.10 plays DHCP, DNS, NTP and syslog. The access stacks are left out: PCs plug straight into the cores.</td></tr></tbody>
   </table>
+
+  <h3>The configs</h3>
+  <p>In the blank lab, paste each one from global configuration mode. The OSPF password is a lab one; change it everywhere or nowhere.</p>
+  <details class="pt-cfg"><summary>CORE-ADMIN <span>3650-24PS, administration</span></summary>
+  <div class="term-wrap"><span class="term-label">CORE-ADMIN in Packet Tracer</span><pre class="term"><span class="cmt">! CORE-ADMIN: paste after "configure terminal"</span>
+hostname CORE-ADMIN
+no ip domain-lookup
+ip routing
+ip route 0.0.0.0 0.0.0.0 10.255.1.26 200
+vlan 101
+ name STAFF
+vlan 102
+ name VOICE
+vlan 104
+ name CCTV
+vlan 105
+ name ACCESS-CTRL
+vlan 112
+ name SERVERS
+vlan 115
+ name MGMT
+interface Loopback0
+ ip address 10.255.0.1 255.255.255.255
+interface GigabitEthernet1/1/1
+ description RING to CORE-TERM Gi1/1/1
+ no switchport
+ ip address 10.255.1.1 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+interface GigabitEthernet1/1/2
+ description RING to CORE-TOWER Gi1/1/2
+ no switchport
+ ip address 10.255.1.14 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+interface GigabitEthernet1/1/3
+ description RING to CORE-CARGO Gi1/1/3 (diagonal)
+ no switchport
+ ip address 10.255.1.17 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+interface GigabitEthernet1/1/4
+ description EDGE1 Gi0/0/1
+ no switchport
+ ip address 10.255.1.21 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+ip access-list extended STAFF-IN
+ remark staff: never into the security or OT segments
+ deny ip any 10.0.4.0 0.255.0.255
+ deny ip any 10.0.5.0 0.255.0.255
+ deny ip any 10.0.8.0 0.255.0.255
+ deny ip any 10.0.9.0 0.255.0.255
+ deny ip any 10.0.15.0 0.255.0.255
+ permit ip any any
+ip access-list extended CCTV-IN
+ remark cameras answer the recorder, nothing else
+ permit tcp 10.0.4.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.4.0 0.255.0.255 host 10.10.12.10 eq 123
+ip access-list extended ACCESS-IN
+ remark door controllers talk to their server only
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 443
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 123
+interface Vlan101
+ description STAFF
+ ip address 10.10.1.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group STAFF-IN in
+ no shutdown
+interface Vlan102
+ description VOICE
+ ip address 10.10.2.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ no shutdown
+interface Vlan104
+ description CCTV
+ ip address 10.10.4.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group CCTV-IN in
+ no shutdown
+interface Vlan105
+ description ACCESS-CTRL
+ ip address 10.10.5.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group ACCESS-IN in
+ no shutdown
+interface Vlan112
+ description SERVERS
+ ip address 10.10.12.1 255.255.255.0
+ no shutdown
+interface Vlan115
+ description MGMT
+ ip address 10.10.15.1 255.255.255.0
+ no shutdown
+interface GigabitEthernet1/0/1
+ description SERVERS
+ switchport mode access
+ switchport access vlan 112
+ spanning-tree portfast
+router ospf 1
+ router-id 10.255.0.1
+ log-adjacency-changes
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface GigabitEthernet1/1/1
+ no passive-interface GigabitEthernet1/1/2
+ no passive-interface GigabitEthernet1/1/3
+ no passive-interface GigabitEthernet1/1/4
+ network 10.0.0.0 0.255.255.255 area 0
+service timestamps log datetime msec
+ntp server 10.10.12.10
+logging host 10.10.12.10
+end</pre></div></details>
+  <details class="pt-cfg"><summary>CORE-TERM <span>3650-24PS, passenger terminal</span></summary>
+  <div class="term-wrap"><span class="term-label">CORE-TERM in Packet Tracer</span><pre class="term"><span class="cmt">! CORE-TERM: paste after "configure terminal"</span>
+hostname CORE-TERM
+no ip domain-lookup
+ip routing
+ip route 0.0.0.0 0.0.0.0 10.255.1.26 200
+vlan 101
+ name STAFF
+vlan 102
+ name VOICE
+vlan 103
+ name TICKETING
+vlan 104
+ name CCTV
+vlan 105
+ name ACCESS-CTRL
+vlan 115
+ name MGMT
+interface Loopback0
+ ip address 10.255.0.2 255.255.255.255
+interface GigabitEthernet1/1/1
+ description RING to CORE-ADMIN Gi1/1/1
+ no switchport
+ ip address 10.255.1.2 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+interface GigabitEthernet1/1/2
+ description RING to CORE-CARGO Gi1/1/1
+ no switchport
+ ip address 10.255.1.5 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+ip access-list extended STAFF-IN
+ remark staff: never into the security or OT segments
+ deny ip any 10.0.4.0 0.255.0.255
+ deny ip any 10.0.5.0 0.255.0.255
+ deny ip any 10.0.8.0 0.255.0.255
+ deny ip any 10.0.9.0 0.255.0.255
+ deny ip any 10.0.15.0 0.255.0.255
+ permit ip any any
+ip access-list extended TICKET-IN
+ remark ticket desks: DHCP, DNS and time inside, HTTPS outside
+ permit udp any eq bootpc any eq bootps
+ permit udp any host 10.10.12.10 eq domain
+ permit udp any host 10.10.12.10 eq 123
+ deny ip any 10.0.0.0 0.255.255.255
+ permit tcp any any eq 443
+ip access-list extended CCTV-IN
+ remark cameras answer the recorder, nothing else
+ permit tcp 10.0.4.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.4.0 0.255.0.255 host 10.10.12.10 eq 123
+ip access-list extended ACCESS-IN
+ remark door controllers talk to their server only
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 443
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 123
+interface Vlan101
+ description STAFF
+ ip address 10.20.1.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group STAFF-IN in
+ no shutdown
+interface Vlan102
+ description VOICE
+ ip address 10.20.2.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ no shutdown
+interface Vlan103
+ description TICKETING
+ ip address 10.20.3.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group TICKET-IN in
+ no shutdown
+interface Vlan104
+ description CCTV
+ ip address 10.20.4.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group CCTV-IN in
+ no shutdown
+interface Vlan105
+ description ACCESS-CTRL
+ ip address 10.20.5.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group ACCESS-IN in
+ no shutdown
+interface Vlan115
+ description MGMT
+ ip address 10.20.15.1 255.255.255.0
+ no shutdown
+interface GigabitEthernet1/0/1
+ description TICKETING
+ switchport mode access
+ switchport access vlan 103
+ spanning-tree portfast
+router ospf 1
+ router-id 10.255.0.2
+ log-adjacency-changes
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface GigabitEthernet1/1/1
+ no passive-interface GigabitEthernet1/1/2
+ network 10.0.0.0 0.255.255.255 area 0
+service timestamps log datetime msec
+ntp server 10.10.12.10
+logging host 10.10.12.10
+end</pre></div></details>
+  <details class="pt-cfg"><summary>CORE-CARGO <span>3650-24PS, cargo and customs</span></summary>
+  <div class="term-wrap"><span class="term-label">CORE-CARGO in Packet Tracer</span><pre class="term"><span class="cmt">! CORE-CARGO: paste after "configure terminal"</span>
+hostname CORE-CARGO
+no ip domain-lookup
+ip routing
+ip route 0.0.0.0 0.0.0.0 10.255.1.26 200
+vlan 101
+ name STAFF
+vlan 102
+ name VOICE
+vlan 104
+ name CCTV
+vlan 105
+ name ACCESS-CTRL
+vlan 106
+ name CUSTOMS
+vlan 115
+ name MGMT
+interface Loopback0
+ ip address 10.255.0.3 255.255.255.255
+interface GigabitEthernet1/1/1
+ description RING to CORE-TERM Gi1/1/2
+ no switchport
+ ip address 10.255.1.6 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+interface GigabitEthernet1/1/2
+ description RING to CORE-TOWER Gi1/1/1
+ no switchport
+ ip address 10.255.1.9 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+interface GigabitEthernet1/1/3
+ description RING to CORE-ADMIN Gi1/1/3 (diagonal)
+ no switchport
+ ip address 10.255.1.18 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+interface GigabitEthernet1/1/4
+ description YARD Gi1/1
+ no switchport
+ ip address 10.255.1.29 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+ip access-list extended STAFF-IN
+ remark staff: never into the security or OT segments
+ deny ip any 10.0.4.0 0.255.0.255
+ deny ip any 10.0.5.0 0.255.0.255
+ deny ip any 10.0.8.0 0.255.0.255
+ deny ip any 10.0.9.0 0.255.0.255
+ deny ip any 10.0.15.0 0.255.0.255
+ permit ip any any
+ip access-list extended CCTV-IN
+ remark cameras answer the recorder, nothing else
+ permit tcp 10.0.4.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.4.0 0.255.0.255 host 10.10.12.10 eq 123
+ip access-list extended ACCESS-IN
+ remark door controllers talk to their server only
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 443
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 123
+ip access-list extended CUSTOMS-IN
+ remark customs: DHCP, DNS and time inside, HTTPS outside
+ permit udp any eq bootpc any eq bootps
+ permit udp any host 10.10.12.10 eq domain
+ permit udp any host 10.10.12.10 eq 123
+ deny ip any 10.0.0.0 0.255.255.255
+ permit tcp any any eq 443
+interface Vlan101
+ description STAFF
+ ip address 10.30.1.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group STAFF-IN in
+ no shutdown
+interface Vlan102
+ description VOICE
+ ip address 10.30.2.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ no shutdown
+interface Vlan104
+ description CCTV
+ ip address 10.30.4.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group CCTV-IN in
+ no shutdown
+interface Vlan105
+ description ACCESS-CTRL
+ ip address 10.30.5.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group ACCESS-IN in
+ no shutdown
+interface Vlan106
+ description CUSTOMS
+ ip address 10.30.6.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group CUSTOMS-IN in
+ no shutdown
+interface Vlan115
+ description MGMT
+ ip address 10.30.15.1 255.255.255.0
+ no shutdown
+interface GigabitEthernet1/0/2
+ description CUSTOMS
+ switchport mode access
+ switchport access vlan 106
+ spanning-tree portfast
+router ospf 1
+ router-id 10.255.0.3
+ log-adjacency-changes
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface GigabitEthernet1/1/1
+ no passive-interface GigabitEthernet1/1/2
+ no passive-interface GigabitEthernet1/1/3
+ no passive-interface GigabitEthernet1/1/4
+ network 10.255.1.6 0.0.0.0 area 0
+ network 10.255.1.9 0.0.0.0 area 0
+ network 10.255.1.18 0.0.0.0 area 0
+ network 10.255.1.29 0.0.0.0 area 20
+ network 10.255.0.3 0.0.0.0 area 0
+ network 10.30.0.0 0.0.255.255 area 0
+ area 20 stub no-summary
+ area 20 range 10.50.0.0 255.255.240.0
+service timestamps log datetime msec
+ntp server 10.10.12.10
+logging host 10.10.12.10
+end</pre></div></details>
+  <details class="pt-cfg"><summary>CORE-TOWER <span>3650-24PS, control tower</span></summary>
+  <div class="term-wrap"><span class="term-label">CORE-TOWER in Packet Tracer</span><pre class="term"><span class="cmt">! CORE-TOWER: paste after "configure terminal"</span>
+hostname CORE-TOWER
+no ip domain-lookup
+ip routing
+ip route 0.0.0.0 0.0.0.0 10.255.1.26 200
+vlan 101
+ name STAFF
+vlan 102
+ name VOICE
+vlan 104
+ name CCTV
+vlan 105
+ name ACCESS-CTRL
+vlan 108
+ name VTS
+vlan 115
+ name MGMT
+interface Loopback0
+ ip address 10.255.0.4 255.255.255.255
+interface GigabitEthernet1/1/1
+ description RING to CORE-CARGO Gi1/1/2
+ no switchport
+ ip address 10.255.1.10 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+interface GigabitEthernet1/1/2
+ description RING to CORE-ADMIN Gi1/1/2
+ no switchport
+ ip address 10.255.1.13 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+interface GigabitEthernet1/1/4
+ description EDGE2 Gi0/0/1
+ no switchport
+ ip address 10.255.1.25 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+ip access-list extended STAFF-IN
+ remark staff: never into the security or OT segments
+ deny ip any 10.0.4.0 0.255.0.255
+ deny ip any 10.0.5.0 0.255.0.255
+ deny ip any 10.0.8.0 0.255.0.255
+ deny ip any 10.0.9.0 0.255.0.255
+ deny ip any 10.0.15.0 0.255.0.255
+ permit ip any any
+ip access-list extended CCTV-IN
+ remark cameras answer the recorder, nothing else
+ permit tcp 10.0.4.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.4.0 0.255.0.255 host 10.10.12.10 eq 123
+ip access-list extended ACCESS-IN
+ remark door controllers talk to their server only
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 443
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 123
+ip access-list extended VTS-IN
+ remark radar and AIS stay in the tower: time and logs only
+ permit udp 10.40.8.0 0.0.0.255 host 10.10.12.10 eq 123
+ permit udp 10.40.8.0 0.0.0.255 host 10.10.12.10 eq 514
+interface Vlan101
+ description STAFF
+ ip address 10.40.1.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group STAFF-IN in
+ no shutdown
+interface Vlan102
+ description VOICE
+ ip address 10.40.2.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ no shutdown
+interface Vlan104
+ description CCTV
+ ip address 10.40.4.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group CCTV-IN in
+ no shutdown
+interface Vlan105
+ description ACCESS-CTRL
+ ip address 10.40.5.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group ACCESS-IN in
+ no shutdown
+interface Vlan108
+ description VTS
+ ip address 10.40.8.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group VTS-IN in
+ no shutdown
+interface Vlan115
+ description MGMT
+ ip address 10.40.15.1 255.255.255.0
+ no shutdown
+interface GigabitEthernet1/0/1
+ description VTS
+ switchport mode access
+ switchport access vlan 108
+ spanning-tree portfast
+router ospf 1
+ router-id 10.255.0.4
+ log-adjacency-changes
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface GigabitEthernet1/1/1
+ no passive-interface GigabitEthernet1/1/2
+ no passive-interface GigabitEthernet1/1/4
+ network 10.0.0.0 0.255.255.255 area 0
+service timestamps log datetime msec
+ntp server 10.10.12.10
+logging host 10.10.12.10
+end</pre></div></details>
+  <details class="pt-cfg"><summary>YARD <span>IE-3400, fuel yard</span></summary>
+  <div class="term-wrap"><span class="term-label">YARD in Packet Tracer</span><pre class="term"><span class="cmt">! YARD: paste after "configure terminal"</span>
+hostname YARD
+no ip domain-lookup
+ip routing
+vlan 104
+ name CCTV
+vlan 105
+ name ACCESS-CTRL
+vlan 109
+ name FUEL-OT
+vlan 115
+ name MGMT
+interface Loopback0
+ ip address 10.255.0.21 255.255.255.255
+interface GigabitEthernet1/1
+ description UPLINK to CORE-CARGO Gi1/1/4
+ no switchport
+ ip address 10.255.1.30 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ no shutdown
+ip access-list extended CCTV-IN
+ remark cameras answer the recorder, nothing else
+ permit tcp 10.0.4.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.4.0 0.255.0.255 host 10.10.12.10 eq 123
+ip access-list extended ACCESS-IN
+ remark door controllers talk to their server only
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 443
+ permit tcp 10.0.5.0 0.255.0.255 host 10.10.12.10 established
+ permit udp any eq bootpc any eq bootps
+ permit udp 10.0.5.0 0.255.0.255 host 10.10.12.10 eq 123
+ip access-list extended FUEL-IN
+ remark fuel PLCs answer polls, they start nothing
+ permit tcp 10.50.9.0 0.0.0.255 host 10.10.12.10 established
+ permit udp 10.50.9.0 0.0.0.255 host 10.10.12.10 eq 123
+interface Vlan104
+ description CCTV
+ ip address 10.50.4.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group CCTV-IN in
+ no shutdown
+interface Vlan105
+ description ACCESS-CTRL
+ ip address 10.50.5.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group ACCESS-IN in
+ no shutdown
+interface Vlan109
+ description FUEL-OT
+ ip address 10.50.9.1 255.255.255.0
+ ip helper-address 10.10.12.10
+ ip access-group FUEL-IN in
+ no shutdown
+interface Vlan115
+ description MGMT
+ ip address 10.50.15.1 255.255.255.0
+ no shutdown
+interface GigabitEthernet1/8
+ description FUEL-OT
+ switchport mode access
+ switchport access vlan 109
+ spanning-tree portfast
+router ospf 1
+ router-id 10.255.0.21
+ log-adjacency-changes
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface GigabitEthernet1/1
+ network 10.0.0.0 0.255.255.255 area 20
+ area 20 stub
+service timestamps log datetime msec
+ntp server 10.10.12.10
+logging host 10.10.12.10
+end</pre></div></details>
+  <details class="pt-cfg"><summary>EDGE1 <span>PT8200, fibre</span></summary>
+  <div class="term-wrap"><span class="term-label">EDGE1 in Packet Tracer</span><pre class="term"><span class="cmt">! EDGE1: paste after "configure terminal"</span>
+hostname EDGE1
+no ip domain-lookup
+interface Loopback0
+ ip address 10.255.0.11 255.255.255.255
+ ip ospf 1 area 0
+interface GigabitEthernet0/0/1
+ description LAN to CORE-ADMIN Gi1/1/4
+ ip address 10.255.1.22 255.255.255.252
+ ip nat inside
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ ip ospf 1 area 0
+ no shutdown
+interface GigabitEthernet0/0/0
+ description WAN fibre (static /29)
+ ip address 203.0.113.2 255.255.255.248
+ ip nat outside
+ no shutdown
+ip access-list extended NAT-OUT
+ permit ip 10.0.1.0 0.255.0.255 any
+ permit ip 10.0.2.0 0.255.0.255 any
+ permit ip 10.20.3.0 0.0.0.255 any
+ permit ip 10.30.6.0 0.0.0.255 any
+ permit ip 10.10.12.0 0.0.0.255 any
+ip nat inside source list NAT-OUT interface GigabitEthernet0/0/0 overload
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+ip route 10.0.0.0 255.0.0.0 Null0
+router ospf 1
+ router-id 10.255.0.11
+ log-adjacency-changes
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface GigabitEthernet0/0/1
+ default-information originate
+service timestamps log datetime msec
+ntp server 10.10.12.10
+logging host 10.10.12.10
+end</pre></div></details>
+  <details class="pt-cfg"><summary>EDGE2 <span>PT8200, Starlink</span></summary>
+  <div class="term-wrap"><span class="term-label">EDGE2 in Packet Tracer</span><pre class="term"><span class="cmt">! EDGE2: paste after "configure terminal"</span>
+hostname EDGE2
+no ip domain-lookup
+interface Loopback0
+ ip address 10.255.0.12 255.255.255.255
+ ip ospf 1 area 0
+interface GigabitEthernet0/0/1
+ description LAN to CORE-TOWER Gi1/1/4
+ ip address 10.255.1.26 255.255.255.252
+ ip nat inside
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 FerryRing1
+ ip ospf 1 area 0
+ no shutdown
+interface GigabitEthernet0/0/0
+ description WAN Starlink (bypass, DHCP)
+ ip address dhcp
+ ip nat outside
+ no shutdown
+ip access-list extended NAT-OUT
+ permit ip 10.0.1.0 0.255.0.255 any
+ permit ip 10.0.2.0 0.255.0.255 any
+ permit ip 10.20.3.0 0.0.0.255 any
+ permit ip 10.30.6.0 0.0.0.255 any
+ permit ip 10.10.12.0 0.0.0.255 any
+ip nat inside source list NAT-OUT interface GigabitEthernet0/0/0 overload
+ip route 10.0.0.0 255.0.0.0 Null0
+router ospf 1
+ router-id 10.255.0.12
+ log-adjacency-changes
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface GigabitEthernet0/0/1
+service timestamps log datetime msec
+ntp server 10.10.12.10
+logging host 10.10.12.10
+end</pre></div></details>
+  <details class="pt-cfg"><summary>INTERNET <span>2911, plays the fibre provider, Starlink and the internet</span></summary>
+  <div class="term-wrap"><span class="term-label">INTERNET in Packet Tracer</span><pre class="term"><span class="cmt">! INTERNET: paste after "configure terminal"</span>
+hostname INTERNET
+no ip domain-lookup
+interface GigabitEthernet0/0
+ description FIBRE to EDGE1
+ ip address 203.0.113.1 255.255.255.248
+ no shutdown
+interface GigabitEthernet0/1
+ description STARLINK to EDGE2
+ ip address 100.64.0.1 255.192.0.0
+ no shutdown
+interface GigabitEthernet0/2
+ description web server
+ ip address 8.8.8.1 255.255.255.0
+ no shutdown
+ip dhcp excluded-address 100.64.0.1 100.64.0.10
+ip dhcp pool STARLINK
+ network 100.64.0.0 255.192.0.0
+ default-router 100.64.0.1
+end</pre></div></details>
+  <p>Then set the PCs and servers. On DATA-ROOM turn on DHCP with one pool per network (<code>10.20.3.0/24</code> and <code>10.30.6.0/24</code> for these two PCs, gateway <code>.1</code>, DNS <code>10.10.12.10</code>) and add the DNS record <code>booking.ferry.lab</code> for <code>8.8.8.8</code>.</p>
+<table class="cheat">
+    <thead><tr><th>Host</th><th>Address</th><th>Gateway</th><th>DNS</th></tr></thead>
+    <tbody><tr><td>WEB-8.8.8.8</td><td><code>8.8.8.8</code></td><td><code>8.8.8.1</code></td><td><code>8.8.8.8</code></td></tr><tr><td>DATA-ROOM</td><td><code>10.10.12.10</code></td><td><code>10.10.12.1</code></td><td><code>10.10.12.10</code></td></tr><tr><td>TICKET-DESK</td><td>DHCP</td><td></td><td></td></tr><tr><td>CUSTOMS</td><td>DHCP</td><td></td><td></td></tr><tr><td>VTS</td><td><code>10.40.8.10</code></td><td><code>10.40.8.1</code></td><td><code>10.10.12.10</code></td></tr><tr><td>FUEL-PLC</td><td><code>10.50.9.10</code></td><td><code>10.50.9.1</code></td><td><code>10.10.12.10</code></td></tr></tbody>
+  </table>
+
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: the drill in Packet Tracer</span>
+    <ul class="prereqs-list"><li><code>show ip ospf neighbor</code>: CORE-ADMIN and CORE-CARGO have four neighbours in FULL, CORE-TOWER three, CORE-TERM two, the edges and YARD one.</li><li><code>show ip route</code> on YARD: one OSPF route, the default. On CORE-ADMIN the yard&rsquo;s networks are a single <code>10.50.0.0/20</code>.</li><li>From DATA-ROOM, <code>ping 8.8.8.8</code> answers. From TICKET-DESK, <code>nslookup booking.ferry.lab</code> answers but <code>ping 10.10.12.10</code> doesn&rsquo;t: that is TICKET-IN working.</li><li>Shut <code>Gi1/1/1</code> on CORE-ADMIN. CORE-TERM keeps its default, now through CORE-CARGO.</li><li>Shut <code>Gi0/0/0</code> on EDGE1. The cores switch to <code>S* 0.0.0.0/0 [200/0] via 10.255.1.26</code>, and <code>show ip nat translations</code> on EDGE2 shows the traffic leaving through Starlink. Open the port and the fibre takes over again.</li></ul>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">&#9888; Lab only</span>
+    <p>The floating statics, the plain default and the MD5 password work around Packet Tracer. On real equipment keep steps 3 and 5 as written: SHA-256 key chains, and tracked defaults with metrics.</p>
+  </div>
 
   <!-- 19 -->
   <p class="section-num" id="sec-19">19</p>
