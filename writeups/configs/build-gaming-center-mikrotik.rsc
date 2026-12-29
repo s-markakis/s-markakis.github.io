@@ -147,9 +147,11 @@ add chain=forward action=accept in-interface=v99-mgmt
 add chain=forward action=drop log=yes log-prefix=FWD-DROP
 # ===== R1 — seats use the cache's DNS, nothing else =====
 /ip firewall filter
-add chain=forward action=drop in-interface=v10-seats protocol=udp dst-port=53,853 \
+add chain=forward action=drop in-interface=v10-seats src-address-list=!CACHE \
+    protocol=udp dst-port=53,853 \
     place-before=[find comment="seats -> internet"] comment="no DNS bypass"
-add chain=forward action=drop in-interface=v10-seats protocol=tcp dst-port=53,853 \
+add chain=forward action=drop in-interface=v10-seats src-address-list=!CACHE \
+    protocol=tcp dst-port=53,853 \
     place-before=[find comment="seats -> internet"]
 # ===== R1 — WAN1, masquerade, UPnP on the console VLAN only =====
 /interface list member add list=WAN interface=ether1

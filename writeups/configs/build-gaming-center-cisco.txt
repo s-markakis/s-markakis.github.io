@@ -18,6 +18,11 @@ interface range TenGigabitEthernet1/1/1 - 2
  switchport mode trunk
  switchport trunk native vlan 10
  switchport trunk allowed vlan 10,30
+! R1 has the VLAN 99 gateway on this side only: a patch cable takes it on to SW-FRONT
+interface GigabitEthernet1/0/48
+ description management only, to SW-FRONT Gi1/0/12
+ switchport mode trunk
+ switchport trunk allowed vlan 99
 interface TenGigabitEthernet1/1/3
  description uplink to R1
  switchport mode trunk
@@ -67,10 +72,15 @@ interface range GigabitEthernet1/0/22 - 24
  switchport mode trunk
  switchport trunk native vlan 99
  switchport trunk allowed vlan 40,50,99
+! VLAN 99 comes over SW-SEATS, not over the link to R1
+interface GigabitEthernet1/0/12
+ description management only, to SW-SEATS Gi1/0/48
+ switchport mode trunk
+ switchport trunk allowed vlan 99
 interface TenGigabitEthernet1/1/1
  description uplink to R1
  switchport mode trunk
- switchport trunk allowed vlan 20,40,50,60,99
+ switchport trunk allowed vlan 20,40,50,60
 interface Vlan99
  ip address 10.30.99.12 255.255.255.0
 ip default-gateway 10.30.99.1
@@ -103,7 +113,7 @@ interface TenGigabitEthernet0/0/1.50
 interface TenGigabitEthernet0/0/1.60
  encapsulation dot1Q 60
  ip address 10.30.60.1 255.255.255.0
-! VLAN 99 (mgmt) rides both trunks; its gateway sits on the SEATS side above
+! VLAN 99 (mgmt) has its gateway on the SEATS side above; SW-FRONT gets it over SW-SEATS
 ! ===== R1 — DHCP with PXE options for the seats =====
 ! R1 — C8300: IOS DHCP pool with the PXE options
 ip dhcp excluded-address 10.30.10.1 10.30.10.149
@@ -208,13 +218,15 @@ zone-pair security ZP-MGMT-WAN source MGMT destination WAN
 ! ===== R1 — seats use the cache's DNS, nothing else =====
 ! R1 — seats may only use the cache server's DNS; block all other DNS leaving the VLAN
 ip access-list extended ACL-SEATS-NODNS
+ permit udp host 10.30.10.20 any eq 53
+ permit tcp host 10.30.10.20 any eq 53
  deny   udp any any eq 53
  deny   tcp any any eq 53
  deny   tcp any any eq 853
  permit ip any any
 interface Te0/0/0.10
  ip access-group ACL-SEATS-NODNS in
-! the cache resolver is on the seats VLAN itself, so intra-VLAN DNS still works
+! seats reach the cache without R1 (same VLAN); only the cache may ask upstream
 ! ===== R1 — WAN1, masquerade, UPnP on the console VLAN only =====
 ! R1 — IOS has no UPnP. Open NAT for six consoles needs six public addresses:
 ! ask the ISP for a /28 and give each booth a 1:1 static NAT.

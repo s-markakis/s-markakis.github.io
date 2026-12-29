@@ -274,19 +274,26 @@ ip access-list extended SHOPS-IN
 interface Tunnel0
  ip access-group SHOPS-IN in
 ! ===== SHOP-R1 — captive-portal guest Wi-Fi; the tills always win =====
-! SHOP-R1 — MQC gives the tills priority and shares the rest to guests; guest portal is CWA on the EWC.
+! SHOP-R1 — MQC gives the tills priority, everybody else shares the rest; guest portal is CWA on the EWC.
+! NAT runs before the WAN queue, so match what it leaves alone: the acquirer's address
+ip access-list extended TILLS-OUT
+ permit tcp any host <acquirer> eq 443
+ permit ip 10.3.10.0 0.0.0.255 10.0.30.0 0.0.0.255
+! the second line is inside the tunnel: classify it before it is encrypted
+interface Tunnel0
+ qos pre-classify
 class-map match-all CM-TILLS
- match access-group name ACL-POS
-class-map match-all CM-GUEST
- match vlan 50
-policy-map SHOP-WAN
+ match access-group name TILLS-OUT
+policy-map SHOP-WAN-CHILD
  class CM-TILLS
   priority percent 10
- class CM-GUEST
-  bandwidth remaining percent 80
-  fair-queue
  class class-default
   fair-queue
+! 50M is the line: without a shaper the queue never fills and nothing is served first
+policy-map SHOP-WAN
+ class class-default
+  shape average 50000000
+  service-policy SHOP-WAN-CHILD
 interface GigabitEthernet0/0/0
  service-policy output SHOP-WAN
 ! the guest Wi-Fi itself is a Catalyst 9800 EWC WLAN with web-consent (as in the coffee-shop build)

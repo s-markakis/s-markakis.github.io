@@ -205,6 +205,17 @@ router ospf 1
 interface Loopback0
  ip ospf 1 area 0
 ! ===== CORE-ADMIN — the link to EDGE1 (CORE-TOWER does the same towards EDGE2) =====
+interface TenGigabitEthernet1/1/4
+ description EDGE1 Gi0/0/1 (1G optic)
+ no switchport
+ ip address 10.255.1.10 255.255.255.254
+ ip ospf network point-to-point
+ ip ospf 1 area 0
+ ip ospf authentication key-chain OSPF-KEYS
+ no shutdown
+router ospf 1
+ no passive-interface TenGigabitEthernet1/1/4
+! ===== CORE-ADMIN — BFD on every adjacency, faster SPF =====
 interface TenGigabitEthernet1/1/1
 ! 3 x 100 ms: a dead neighbour is declared in 300 ms, not 40 s
  bfd interval 100 min_rx 100 multiplier 3
@@ -335,6 +346,24 @@ interface Vlan104
 interface Vlan105
  ip access-group ACCESS-IN in
 ! ===== CORE-TOWER, CORE-CARGO, YARD — the segment-specific ACLs =====
+! CORE-TOWER Vlan108
+ip access-list extended VTS-IN
+ remark radar, AIS and VHF: local to the tower; time and logs only
+ permit udp 10.40.8.0 0.0.0.255 host 10.10.12.5 eq ntp
+ permit udp 10.40.8.0 0.0.0.255 host 10.10.12.20 eq syslog
+! CORE-CARGO Vlan106
+ip access-list extended CUSTOMS-IN
+ remark customs: own circuit to their systems; here only DNS, time and HTTPS out
+ permit udp any host 10.10.12.10 eq domain
+ permit udp any host 10.10.12.5 eq ntp
+ deny   ip any 10.0.0.0 0.255.255.255
+ permit tcp any any eq 443
+! YARD Vlan109
+ip access-list extended FUEL-IN
+ remark fuel PLCs answer the fuel-management server's polls; nothing they start
+ permit tcp 10.50.9.0 0.0.0.255 host 10.10.12.50 established
+ permit udp 10.50.9.0 0.0.0.255 host 10.10.12.5 eq ntp
+! ===== EDGE2 — zones, inspection, and a self zone that answers only its own probes =====
 zone security INSIDE
 zone security OUTSIDE
 class-map type inspect match-any INSIDE-TO-INET

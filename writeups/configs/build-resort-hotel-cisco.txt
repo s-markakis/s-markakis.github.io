@@ -1,0 +1,673 @@
+! Build: The Resort Hotel Network — full Cisco IOS config
+! s-markakis.github.io/writeups/build-resort-hotel.html  ·  illustrative / lab reference, review before use
+! secrets shown as ******** — replace them.
+
+! ===== SW-RECEPTION — 2960-24TT (ranges collapsed for reading; the explorer shows every port) =====
+! role + location in every name, so a log line says which box
+hostname SW-RECEPTION
+! VTP cannot add or delete VLANs behind your back
+vtp mode transparent
+! the VLAN database: only the VLANs this device carries
+vlan 10
+ name MGMT
+vlan 20
+ name STAFF
+vlan 40
+ name VOICE
+vlan 60
+ name PRINTERS
+vlan 999
+ name UNUSED-NATIVE
+! DHCP snooping: rogue DHCP servers on access ports are ignored
+ip dhcp snooping
+! snoop the client VLANs
+ip dhcp snooping vlan 20,40,60
+! no option 82: the core DHCP server would drop the requests
+no ip dhcp snooping information option
+! rapid STP: reconverges in about a second, not 30-50
+spanning-tree mode rapid-pvst
+interface FastEthernet0/1
+ description UNUSED
+ ! unused: parked in VLAN 999 and shut down
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface range FastEthernet0/2 - 3
+ ! an edge port in exactly one data VLAN
+ switchport access vlan 20
+ switchport mode access
+ ! edge port: forwards immediately instead of waiting 30 s
+ spanning-tree portfast
+ ! a BPDU here means someone plugged in a switch: err-disable the port
+ spanning-tree bpduguard enable
+interface range FastEthernet0/4 - 5
+ switchport access vlan 60
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface range FastEthernet0/6 - 7
+ switchport access vlan 20
+ ! phones tag voice into VLAN 40 (learned via CDP); a PC behind the phone stays in the data VLAN
+ switchport voice vlan 40
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface range FastEthernet0/8 - 24
+ description UNUSED
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface GigabitEthernet0/1
+ description UPLINK to CORE-SW
+ ! native VLAN 999: untagged frames land in a VLAN nothing uses
+ switchport trunk native vlan 999
+ ! prune: only the VLANs this link actually carries
+ switchport trunk allowed vlan 10,20,40,60
+ ! a trunk carries several VLANs, tagged
+ switchport mode trunk
+ ! no DTP: nothing can talk this port into a different mode
+ switchport nonegotiate
+ ! the only port allowed to send DHCP offers
+ ip dhcp snooping trust
+interface GigabitEthernet0/2
+ description UNUSED
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+! nobody uses VLAN 1: its SVI stays shut
+interface Vlan1
+ no ip address
+ shutdown
+interface Vlan10
+ description MGMT
+ ip address 10.10.10.11 255.255.255.0
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+! a layer-2 switch needs this to be managed from another subnet
+ip default-gateway 10.10.10.1
+! ===== SW-ACCOUNTING — the parts that differ from step 1 =====
+! role + location in every name, so a log line says which box
+hostname SW-ACCOUNTING
+! VTP cannot add or delete VLANs behind your back
+vtp mode transparent
+! the VLAN database: only the VLANs this device carries
+vlan 10
+ name MGMT
+vlan 30
+ name ACCOUNTING
+vlan 40
+ name VOICE
+vlan 60
+ name PRINTERS
+vlan 999
+ name UNUSED-NATIVE
+! DHCP snooping: rogue DHCP servers on access ports are ignored
+ip dhcp snooping
+! snoop the client VLANs
+ip dhcp snooping vlan 30,40,60
+! no option 82: the core DHCP server would drop the requests
+no ip dhcp snooping information option
+! rapid STP: reconverges in about a second, not 30-50
+spanning-tree mode rapid-pvst
+interface FastEthernet0/1
+ description UNUSED
+ ! unused: parked in VLAN 999 and shut down
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface range FastEthernet0/2 - 3
+ ! an edge port in exactly one data VLAN
+ switchport access vlan 30
+ switchport mode access
+ ! edge port: forwards immediately instead of waiting 30 s
+ spanning-tree portfast
+ ! a BPDU here means someone plugged in a switch: err-disable the port
+ spanning-tree bpduguard enable
+interface range FastEthernet0/4 - 5
+ switchport access vlan 30
+ ! phones tag voice into VLAN 40 (learned via CDP); a PC behind the phone stays in the data VLAN
+ switchport voice vlan 40
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface FastEthernet0/6
+ description PRN-ACCOUNTING
+ switchport access vlan 60
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface range FastEthernet0/7 - 24
+ description UNUSED
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface GigabitEthernet0/1
+ description UPLINK to CORE-SW
+ ! native VLAN 999: untagged frames land in a VLAN nothing uses
+ switchport trunk native vlan 999
+ ! prune: only the VLANs this link actually carries
+ switchport trunk allowed vlan 10,30,40,60
+ ! a trunk carries several VLANs, tagged
+ switchport mode trunk
+ ! no DTP: nothing can talk this port into a different mode
+ switchport nonegotiate
+ ! the only port allowed to send DHCP offers
+ ip dhcp snooping trust
+interface GigabitEthernet0/2
+ description UNUSED
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+! nobody uses VLAN 1: its SVI stays shut
+interface Vlan1
+ no ip address
+ shutdown
+interface Vlan10
+ description MGMT
+ ip address 10.10.10.12 255.255.255.0
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+! a layer-2 switch needs this to be managed from another subnet
+ip default-gateway 10.10.10.1
+! ===== SW-MINIMARKET — edge ports =====
+! role + location in every name, so a log line says which box
+hostname SW-MINIMARKET
+! VTP cannot add or delete VLANs behind your back
+vtp mode transparent
+! the VLAN database: only the VLANs this device carries
+vlan 10
+ name MGMT
+vlan 40
+ name VOICE
+vlan 50
+ name POS
+vlan 999
+ name UNUSED-NATIVE
+! DHCP snooping: rogue DHCP servers on access ports are ignored
+ip dhcp snooping
+! snoop the client VLANs
+ip dhcp snooping vlan 40,50
+! no option 82: the core DHCP server would drop the requests
+no ip dhcp snooping information option
+! rapid STP: reconverges in about a second, not 30-50
+spanning-tree mode rapid-pvst
+interface range FastEthernet0/1 - 2
+ ! an edge port in exactly one data VLAN
+ switchport access vlan 50
+ switchport mode access
+ ! edge port: forwards immediately instead of waiting 30 s
+ spanning-tree portfast
+ ! a BPDU here means someone plugged in a switch: err-disable the port
+ spanning-tree bpduguard enable
+interface FastEthernet0/3
+ description PHONE-MINIMARKET
+ switchport access vlan 50
+ ! phones tag voice into VLAN 40 (learned via CDP); a PC behind the phone stays in the data VLAN
+ switchport voice vlan 40
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+interface range FastEthernet0/4 - 24
+ description UNUSED
+ ! unused: parked in VLAN 999 and shut down
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface GigabitEthernet0/1
+ description UPLINK to CORE-SW
+ ! native VLAN 999: untagged frames land in a VLAN nothing uses
+ switchport trunk native vlan 999
+ ! prune: only the VLANs this link actually carries
+ switchport trunk allowed vlan 10,40,50
+ ! a trunk carries several VLANs, tagged
+ switchport mode trunk
+ ! no DTP: nothing can talk this port into a different mode
+ switchport nonegotiate
+ ! the only port allowed to send DHCP offers
+ ip dhcp snooping trust
+interface GigabitEthernet0/2
+ description UNUSED
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+! nobody uses VLAN 1: its SVI stays shut
+interface Vlan1
+ no ip address
+ shutdown
+interface Vlan10
+ description MGMT
+ ip address 10.10.10.13 255.255.255.0
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+! a layer-2 switch needs this to be managed from another subnet
+ip default-gateway 10.10.10.1
+! ===== SW-FLOOR-2 — 20 rooms, one AP each =====
+! role + location in every name, so a log line says which box
+hostname SW-FLOOR-2
+! VTP cannot add or delete VLANs behind your back
+vtp mode transparent
+! the VLAN database: only the VLANs this device carries
+vlan 10
+ name MGMT
+vlan 80
+ name AP-MGMT
+vlan 999
+ name UNUSED-NATIVE
+! DHCP snooping: rogue DHCP servers on access ports are ignored
+ip dhcp snooping
+! snoop the client VLANs
+ip dhcp snooping vlan 80
+! no option 82: the core DHCP server would drop the requests
+no ip dhcp snooping information option
+! rapid STP: reconverges in about a second, not 30-50
+spanning-tree mode rapid-pvst
+interface range FastEthernet0/1 - 20
+ ! AP ports sit in the AP VLAN; client traffic is tunnelled to the WLC
+ switchport access vlan 80
+ switchport mode access
+ ! edge port: forwards immediately instead of waiting 30 s
+ spanning-tree portfast
+ ! a BPDU here means someone plugged in a switch: err-disable the port
+ spanning-tree bpduguard enable
+interface range FastEthernet0/21 - 24
+ description UNUSED
+ ! unused: parked in VLAN 999 and shut down
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+interface GigabitEthernet0/1
+ description UPLINK to CORE-SW
+ ! native VLAN 999: untagged frames land in a VLAN nothing uses
+ switchport trunk native vlan 999
+ ! prune: only the VLANs this link actually carries
+ switchport trunk allowed vlan 10,80
+ ! a trunk carries several VLANs, tagged
+ switchport mode trunk
+ ! no DTP: nothing can talk this port into a different mode
+ switchport nonegotiate
+ ! the only port allowed to send DHCP offers
+ ip dhcp snooping trust
+interface GigabitEthernet0/2
+ description UNUSED
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+! nobody uses VLAN 1: its SVI stays shut
+interface Vlan1
+ no ip address
+ shutdown
+interface Vlan10
+ description MGMT
+ ip address 10.10.10.18 255.255.255.0
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+! a layer-2 switch needs this to be managed from another subnet
+ip default-gateway 10.10.10.1
+! ===== CORE-SW — the parts that matter (trunk and unused-port blocks repeat the access pattern) =====
+! role + location in every name, so a log line says which box
+hostname CORE-SW
+! the 3560 routes between the VLANs (SVIs below)
+ip routing
+! VTP cannot add or delete VLANs behind your back
+vtp mode transparent
+! the VLAN database: only the VLANs this device carries
+vlan 10
+ name MGMT
+! ... vlans 20-90 likewise
+vlan 100
+ name GUEST-WIFI
+! .1-.20 in every scope stay free for static addresses
+ip dhcp excluded-address 10.10.20.1 10.10.20.20
+ip dhcp excluded-address 10.10.30.1 10.10.30.20
+ip dhcp excluded-address 10.10.40.1 10.10.40.20
+ip dhcp excluded-address 10.10.50.1 10.10.50.20
+ip dhcp excluded-address 10.10.80.1 10.10.80.20
+ip dhcp excluded-address 10.10.90.1 10.10.90.20
+ip dhcp excluded-address 10.10.100.1 10.10.100.20
+! one pool per dynamic VLAN; the gateway is the core SVI
+ip dhcp pool STAFF
+ network 10.10.20.0 255.255.255.0
+ default-router 10.10.20.1
+ dns-server 8.8.8.8
+ip dhcp pool ACCOUNTING
+ network 10.10.30.0 255.255.255.0
+ default-router 10.10.30.1
+ dns-server 8.8.8.8
+ip dhcp pool POS
+ network 10.10.50.0 255.255.255.0
+ default-router 10.10.50.1
+ dns-server 8.8.8.8
+ip dhcp pool AP-MGMT
+ network 10.10.80.0 255.255.255.0
+ default-router 10.10.80.1
+ dns-server 8.8.8.8
+ip dhcp pool STAFF-WIFI
+ network 10.10.90.0 255.255.255.0
+ default-router 10.10.90.1
+ dns-server 8.8.8.8
+ip dhcp pool GUEST-WIFI
+ network 10.10.100.0 255.255.252.0
+ default-router 10.10.100.1
+ dns-server 8.8.8.8
+! rapid STP: reconverges in about a second, not 30-50
+spanning-tree mode rapid-pvst
+! the core is the STP root on every VLAN, on purpose
+spanning-tree vlan 1-1005 priority 4096
+interface FastEthernet0/1
+ description SW-ACCOUNTING
+ ! the 3560 also speaks ISL: say dot1q explicitly
+ switchport trunk encapsulation dot1q
+ ! native VLAN 999: untagged frames land in a VLAN nothing uses
+ switchport trunk native vlan 999
+ ! prune: only the VLANs this link actually carries
+ switchport trunk allowed vlan 10,30,40,60
+ ! a trunk carries several VLANs, tagged
+ switchport mode trunk
+ ! no DTP: nothing can talk this port into a different mode
+ switchport nonegotiate
+! Fa0/2-7 and Gi0/2: same shape, allowed list per closet
+! unused ports: description UNUSED, access vlan 999, shutdown
+interface GigabitEthernet0/1
+ description EDGE-RTR
+ ! routed port: the core-edge link is a /30, not a trunk
+ no switchport
+ ip address 10.255.0.2 255.255.255.252
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+! interface Vlan20-90: same shape, 10.10.<vlan>.1/24
+! nobody uses VLAN 1: its SVI stays shut
+interface Vlan10
+ description MGMT
+ ip address 10.10.10.1 255.255.255.0
+ no shutdown
+interface Vlan100
+ description GUEST-WIFI
+ ip address 10.10.100.1 255.255.252.0
+ no shutdown
+! anything not local goes to the edge router
+ip route 0.0.0.0 0.0.0.0 10.255.0.1
+! ===== CORE-SW — server port =====
+interface FastEthernet0/20
+ description PMS-SRV
+ ! an edge port in exactly one data VLAN
+ switchport access vlan 70
+ switchport mode access
+ ! edge port: forwards immediately instead of waiting 30 s
+ spanning-tree portfast
+ ! a BPDU here means someone plugged in a switch: err-disable the port
+ spanning-tree bpduguard enable
+! ===== CORE-SW — the WLC trunk =====
+interface FastEthernet0/21
+ description WLC-01
+ ! the 3560 also speaks ISL: say dot1q explicitly
+ switchport trunk encapsulation dot1q
+ ! WLC management is untagged, so this trunk's native VLAN is 80
+ switchport trunk native vlan 80
+ ! prune: only the VLANs this link actually carries
+ switchport trunk allowed vlan 80,90,100
+ ! a trunk carries several VLANs, tagged
+ switchport mode trunk
+ ! no DTP: nothing can talk this port into a different mode
+ switchport nonegotiate
+! ===== CORE-SW — ACLs and where they're applied =====
+interface Vlan30
+ ! outbound on accounts: replies get in, nothing internal starts a session
+ ip access-group TO-ACCOUNTING out
+interface Vlan50
+ ! policy applied inbound, at the untrusted VLAN's gateway
+ ip access-group POS-IN in
+interface Vlan90
+ ip access-group STAFFWIFI-IN in
+! nobody uses VLAN 1: its SVI stays shut
+interface Vlan100
+ ip access-group GUEST-IN in
+! guests: DHCP, then no private space at all, then the internet
+ip access-list extended GUEST-IN
+ ! keep DHCP renewals working (they are unicast to the gateway)
+ permit udp any any eq bootps
+ ! then deny every private range
+ deny ip any 10.0.0.0 0.255.255.255
+ deny ip any 172.16.0.0 0.15.255.255
+ deny ip any 192.168.0.0 0.0.255.255
+ ! everything else is the internet
+ permit ip any any
+! staff Wi-Fi: printers and the PMS, nothing else internal
+ip access-list extended STAFFWIFI-IN
+ permit udp any any eq bootps
+ permit ip 10.10.90.0 0.0.0.255 10.10.60.0 0.0.0.255
+ permit ip 10.10.90.0 0.0.0.255 10.10.70.0 0.0.0.255
+ deny ip any 10.0.0.0 0.255.255.255
+ permit ip any any
+! the till: HTTPS to the PMS, and the internet
+ip access-list extended POS-IN
+ permit udp any any eq bootps
+ permit tcp 10.10.50.0 0.0.0.255 host 10.10.70.10 eq 443
+ deny ip any 10.0.0.0 0.255.255.255
+ permit ip any any
+! accounts: replies only from inside; the internet as normal
+ip access-list extended TO-ACCOUNTING
+ ! TCP replies to sessions accounts opened
+ permit tcp any any established
+ permit icmp any any echo-reply
+ ! anything internal starting a session to accounts
+ deny ip 10.0.0.0 0.255.255.255 any
+ permit ip any any
+! ===== EDGE-RTR — WAN1, inside, NAT =====
+! role + location in every name, so a log line says which box
+hostname EDGE-RTR
+interface GigabitEthernet0/0
+ description WAN1 to ISP-A (fibre)
+ ip address 203.0.113.2 255.255.255.252
+ ! NAT outside = a WAN
+ ip nat outside
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+interface GigabitEthernet0/1
+ description LAN to CORE-SW
+ ip address 10.255.0.1 255.255.255.252
+ ! NAT inside = the hotel side
+ ip nat inside
+ no shutdown
+! what gets translated: the whole hotel range
+ip access-list standard NAT-INSIDE
+ permit 10.10.0.0 0.0.255.255
+! NAT by exit interface, so each WAN translates its own traffic
+route-map NAT-ISPA permit 10
+ match ip address NAT-INSIDE
+ match interface GigabitEthernet0/0
+! PAT to WAN1's address
+ip nat inside source route-map NAT-ISPA interface GigabitEthernet0/0 overload
+! the whole inside, summarised, via the core
+ip route 10.10.0.0 255.255.0.0 10.255.0.2
+! default to ISP-A (made tracked in step 10)
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+! ===== ISP-A — the lab's stand-in for the fibre provider =====
+! role + location in every name, so a log line says which box
+hostname ISP-A
+! the probe target: stands in for "the internet behind ISP-A"
+interface Loopback0
+ description upstream probe target
+ ip address 4.2.2.2 255.255.255.255
+interface GigabitEthernet0/0
+ description to hotel EDGE-RTR
+ ip address 203.0.113.1 255.255.255.252
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+interface GigabitEthernet0/1
+ description INTERNET-SRV segment
+ ip address 8.8.8.1 255.255.255.0
+ no shutdown
+! ===== EDGE-RTR — WAN2, IP SLA, tracked default =====
+! swap step 9's plain default for the tracked one
+no ip route 0.0.0.0 0.0.0.0 203.0.113.1
+interface GigabitEthernet0/2
+ description WAN2 to ISP-B (backup)
+ ip address 198.51.100.2 255.255.255.252
+ ! NAT outside = a WAN
+ ip nat outside
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+! the same for WAN2
+route-map NAT-ISPB permit 10
+ match ip address NAT-INSIDE
+ match interface GigabitEthernet0/2
+! PAT to WAN2's address
+ip nat inside source route-map NAT-ISPB interface GigabitEthernet0/2 overload
+! pin the probe to ISP-A, or it succeeds via ISP-B and the WANs flap
+ip route 4.2.2.2 255.255.255.255 203.0.113.1
+! probe a host beyond ISP-A every 5 seconds
+ip sla 1
+ icmp-echo 4.2.2.2 source-interface GigabitEthernet0/0
+ frequency 5
+! start the probe now and run it forever
+ip sla schedule 1 life forever start-time now
+! up while the probe gets replies
+track 1 ip sla 1 reachability
+! primary default: exists only while track 1 is up
+ip route 0.0.0.0 0.0.0.0 203.0.113.1 track 1
+! floating backup default (AD 10): used only when the primary is gone
+ip route 0.0.0.0 0.0.0.0 198.51.100.1 10
+! ===== ISP-B =====
+! role + location in every name, so a log line says which box
+hostname ISP-B
+interface GigabitEthernet0/0
+ description to hotel EDGE-RTR
+ ip address 198.51.100.1 255.255.255.252
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+interface GigabitEthernet0/1
+ shutdown
+interface GigabitEthernet0/2
+ description peering to ISP-A
+ ip address 192.0.2.2 255.255.255.252
+ no shutdown
+! reach INTERNET-SRV over the peering link
+ip route 8.8.8.0 255.255.255.0 192.0.2.1
+! ===== ISP-A — peering to ISP-B, so traffic NATed to WAN2 still reaches INTERNET-SRV =====
+interface GigabitEthernet0/2
+ description peering to ISP-B
+ ip address 192.0.2.1 255.255.255.252
+ ! bring it up explicitly, never rely on the default state
+ no shutdown
+! return path for traffic NATed to the hotel's WAN2
+ip route 198.51.100.0 255.255.255.252 192.0.2.2
+! ===== EDGE-RTR in the .pkt — the Packet Tracer stand-in for steps 9–10 =====
+! phones: DHCP plus the TFTP server they boot from
+ip dhcp pool VOICE
+ network 10.10.40.0 255.255.255.0
+ default-router 10.10.40.1
+ ! TFTP server for the phones = CME on the edge router
+ option 150 ip 10.255.0.1
+! ===== EDGE-RTR — call control =====
+! CME needs the UC licence: then copy run start + reload
+license boot module c2900 technology-package uck9
+! CME: this router is the call-control server
+telephony-service
+ ! room for 10 phones and 10 numbers
+ max-ephones 10
+ max-dn 10
+ ! phones register to this address (SCCP, port 2000)
+ ip source-address 10.255.0.1 port 2000
+ ! hand numbers out to phones as they register
+ auto assign 1 to 10
+! extensions 101-105
+ephone-dn 1
+ number 101
+ephone-dn 2
+ number 102
+ephone-dn 3
+ number 103
+ephone-dn 4
+ number 104
+ephone-dn 5
+ number 105
+! ===== EDGE-RTR — once, after the block above (not stored in the running-config) =====
+telephony-service
+ ! build the phones' config files on the TFTP server
+ create cnf-files
+! ===== Every IOS device =====
+! hide plain passwords in the config (obfuscation, not real security)
+service password-encryption
+! a typo at the CLI is not treated as a hostname to resolve
+no ip domain-lookup
+! needed before the RSA key for SSH can be generated
+ip domain-name hotel.lab
+! hashed privileged-mode password (lab value: change it)
+enable secret Lab-ChangeMe-1
+! a named admin account, so every login is attributable
+username netadmin privilege 15 secret Lab-ChangeMe-1
+! console and SSH both log in with the named account
+line con 0
+ logging synchronous
+ login local
+line vty 0 4
+ login local
+ ! SSH only, no Telnet (first: crypto key generate rsa modulus 2048)
+ transport input ssh
+! switches have 16 VTY lines: lock down all of them, not just 0-4
+line vty 5 15
+ login local
+ transport input ssh
+! ===== Every IOS device — once, at the CLI (keys are not part of the running-config) =====
+! needs the hostname and ip domain-name above
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+! ===== Every IOS device — not in the .pkt: who may log in, one clock, one log =====
+! only the management VLAN, plus a hop from the core or the edge
+ip access-list standard MGMT-IN
+ permit 10.10.10.0 0.0.0.255
+ permit 10.255.0.0 0.0.0.3
+line vty 0 4
+ access-class MGMT-IN in
+ exec-timeout 10 0
+! the switches have lines 5-15 too
+line vty 5 15
+ access-class MGMT-IN in
+ exec-timeout 10 0
+no ip http server
+no ip http secure-server
+! logs are evidence only if every clock agrees
+ntp server 10.10.70.20
+service timestamps log datetime msec localtime show-timezone
+logging host 10.10.70.20
+logging trap informational
+! each change with its user, never the keys typed in it; a copy after every "write memory"
+archive
+ ! upload-only account: its password is readable in this config
+ path scp://backup:********@10.10.70.20/$h
+ write-memory
+ log config
+  logging enable
+  notify syslog contenttype plaintext
+  hidekeys
+! ===== EDGE-RTR — not in the .pkt: close the internet side =====
+ip access-list extended WAN-IN
+ ! private sources never arrive from the internet
+ deny   ip 10.0.0.0 0.255.255.255 any
+ deny   ip 172.16.0.0 0.15.255.255 any
+ deny   ip 192.168.0.0 0.0.255.255 any
+ ! TCP: replies only, nothing starts from outside
+ permit tcp any any established
+ deny   tcp any any log
+ ! the probe from step 10, and the errors that keep connections healthy
+ permit icmp any any echo-reply
+ permit icmp any any unreachable
+ permit icmp any any time-exceeded
+ deny   icmp any any
+ ! UDP: close what the router itself runs; the rest is replies to the guests
+ permit udp any eq ntp any
+ deny   udp any any eq ntp
+ deny   udp any any eq tftp log
+ deny   udp any any eq snmp log
+ deny   udp any any eq 5060 log
+ permit udp any any
+interface GigabitEthernet0/0
+ ip access-group WAN-IN in
+ no cdp enable
+interface GigabitEthernet0/2
+ ip access-group WAN-IN in
+ no cdp enable
+! a private address with no route here ends here: it never leaves by a WAN
+ip route 10.0.0.0 255.0.0.0 Null0 250
+ip route 172.16.0.0 255.240.0.0 Null0 250
+ip route 192.168.0.0 255.255.0.0 Null0 250

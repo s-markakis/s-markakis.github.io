@@ -16,8 +16,12 @@ add bridge=bridge interface=ether7 pvid=20 comment="reception 1 (PC behind phone
 add bridge=bridge interface=ether10 pvid=45 comment="printer 1"
 # … ether14-18
 add bridge=bridge interface=ether13 pvid=60 comment="camera 1"
+add bridge=bridge interface=ether20 pvid=99 comment="cAP 1 (trunk)"
+add bridge=bridge interface=ether21 pvid=99 comment="cAP 2 (trunk)"
+add bridge=bridge interface=ether22 pvid=99 comment="cAP 3 (trunk)"
 /interface bridge vlan
-add bridge=bridge vlan-ids=10,20,45,60 tagged=ether24
+add bridge=bridge vlan-ids=10,50 tagged=ether24,ether20,ether21,ether22
+add bridge=bridge vlan-ids=20,45,60 tagged=ether24
 add bridge=bridge vlan-ids=40 tagged=ether24,ether1,ether2,ether3,ether4,ether5,ether6,ether7,ether8,ether9
 add bridge=bridge vlan-ids=99 tagged=bridge,ether24
 # phones learn their voice VLAN

@@ -5,7 +5,7 @@
 ! ===== SW-CLINIC — CRS328-24P-4S+ =====
 ! SW-CLINIC — Catalyst 9200L-48P: consult rooms, reception, printers, cameras
 vtp mode transparent
-vlan 10,20,40,45,60,99
+vlan 10,20,40,45,50,60,99
 ! LLDP-MED tells each phone its voice VLAN; the PC behind it stays on data
 network-policy profile 1
  voice vlan 40
@@ -27,10 +27,20 @@ interface range GigabitEthernet1/0/13 - 18
  description cameras
  switchport access vlan 60
  spanning-tree portfast
+interface range GigabitEthernet1/0/20 - 22
+ description APs (trunk: staff + patients, mgmt native)
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 10,50,99
+! R1 has the VLAN 99 gateway on this side only: a patch cable takes it on to SW-MED
+interface GigabitEthernet1/0/47
+ description management only, to SW-MED Gi1/0/22
+ switchport mode trunk
+ switchport trunk allowed vlan 99
 interface GigabitEthernet1/0/48
  description uplink to R1
  switchport mode trunk
- switchport trunk allowed vlan 10,20,40,45,60,99
+ switchport trunk allowed vlan 10,20,40,45,50,60,99
 interface Vlan99
  ip address 10.60.99.11 255.255.255.0
 ip default-gateway 10.60.99.1
@@ -53,10 +63,15 @@ interface range GigabitEthernet1/0/23 - 24
  description PACS + LIS / NAS
  switchport mode access
  switchport access vlan 35
+! VLAN 99 comes over SW-CLINIC, not over the 10G link
+interface GigabitEthernet1/0/22
+ description management only, to SW-CLINIC Gi1/0/47
+ switchport mode trunk
+ switchport trunk allowed vlan 99
 interface TenGigabitEthernet1/1/1
  description R1 (10G)
  switchport mode trunk
- switchport trunk allowed vlan 30,35,99
+ switchport trunk allowed vlan 30,35
 interface Vlan99
  ip address 10.60.99.12 255.255.255.0
 ip default-gateway 10.60.99.1
@@ -314,12 +329,19 @@ zone-pair security ZP-SRV-WAN source SERVERS destination WAN
  service-policy type inspect PM-ARCHIVE
 ! ===== R1 — mark real-time traffic, queue tree on the fibre =====
 ! R1 — C8200L: LLQ under a shaper on the fibre
-! read top-down, first match wins; wildcard masks inverted. Deny RFC1918, then permit internet
+! NAT runs before the WAN queue, so the consulting rooms are marked on the way in
 ip access-list extended TELEMED
  permit udp 10.60.10.0 0.0.0.255 any
+class-map match-all CM-TELEMED
+ match access-group name TELEMED
+policy-map MARK-IN
+ class CM-TELEMED
+  set qos-group 1
+interface GigabitEthernet0/0/1.10
+ service-policy input MARK-IN
 class-map match-any REALTIME
  match dscp ef
- match access-group name TELEMED
+ match qos-group 1
 policy-map WAN-CHILD
  class REALTIME
   priority 20000
@@ -425,7 +447,7 @@ interface GigabitEthernet0/0/0
  no lldp transmit
  no lldp receive
 ! on SW-CLINIC (SW-MED has static addresses only, so nothing to snoop): only the uplink may answer DHCP
-ip dhcp snooping vlan 10,20,40,45
+ip dhcp snooping vlan 10,20,40,45,50
 ! no option 82: an IOS DHCP server drops requests that carry it without a relay address
 no ip dhcp snooping information option
 ip dhcp snooping
