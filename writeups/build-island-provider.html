@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>.writeup-back-link:hover{transform:translateX(-2px);background:rgba(26,26,24,1)!important;}  .xp{font:inherit;color:inherit;letter-spacing:inherit;text-align:inherit;background:none;border:0;border-bottom:1.5px dotted var(--accent);border-radius:0;padding:0;margin:0;cursor:pointer;}
+  .xp::after{content:"?" / "";display:inline-block;width:1.25em;height:1.25em;margin-left:.3em;border-radius:50%;background:var(--accent);color:#fff;font:700 .62em/1.25em var(--font-body);text-align:center;vertical-align:.35em;}
+  .xp-q{display:inline-block;width:1.25em;height:1.25em;border-radius:50%;background:var(--accent);color:#fff;font:700 .72em/1.25em var(--font-body);text-align:center;vertical-align:.12em;}
+  .xp:hover,.xp:focus-visible,.xp[aria-expanded="true"]{background:var(--code-bg);}
+  .xp:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+  .xp-box{width:min(27rem,calc(100vw - 2rem));max-height:75vh;overflow:auto;background:var(--card);color:var(--body);border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:8px;padding:1rem 1.2rem 1.1rem;box-shadow:0 12px 40px rgba(0,0,0,.28);}
+  .xp-box p{margin:0 0 .6rem;font-size:.9rem;line-height:1.6;color:var(--mid);}
+  .xp-box p.xp-t{font-family:var(--font-disp);font-weight:700;font-size:1.1rem;letter-spacing:.03em;color:var(--head);margin-right:2rem;}
+  .xp-box p.xp-h{margin:0;padding:.55rem .8rem;border-left:3px solid var(--defender);background:var(--code-bg);color:var(--mid);}
+  .xp-x{position:absolute;top:.55rem;right:.6rem;width:2rem;height:2rem;border:0;border-radius:50%;background:none;color:var(--body);font-size:1.3rem;line-height:1;cursor:pointer;}
+  .xp-x:hover,.xp-x:focus-visible{background:var(--code-bg);color:var(--head);}
+  @supports (position-area:bottom){@media (min-width:601px){.xp-box{inset:auto;margin:.5rem 0;position-area:bottom span-right;position-try-fallbacks:flip-inline,flip-block,flip-block flip-inline;}}}
+  @media (max-width:600px){.xp-box{inset:auto 0 0 0;margin:0;width:100%;max-width:100%;border-radius:14px 14px 0 0;padding-bottom:calc(1.2rem + env(safe-area-inset-bottom));}.xp-box::backdrop{background:rgba(0,0,0,.35);}}
+  @media print{.xp{border:0;}.xp::after{display:none;}}
+</style>
+<title>Build: The Island Internet Provider — S. Markakis</title>
+<meta name="description" content="A small internet provider in 7 steps on MikroTik RouterOS: BGP with two carriers and RPKI, two PPPoE servers that replace each other, a fixed IPv6 prefix for every home, shared IPv4 addresses that need no connection log, and closed doors towards the world.">
+<meta property="og:title" content="Build: The Island Internet Provider — S. Markakis">
+<meta property="og:description" content="A small internet provider in 7 steps on MikroTik RouterOS: BGP with two carriers and RPKI, two PPPoE servers that replace each other, a fixed IPv6 prefix for every home, shared IPv4 addresses that need no connection log, and closed doors towards the world.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://s-markakis.github.io/writeups/build-island-provider.html">
+<meta property="og:image" content="https://s-markakis.github.io/writeups/assets/og/build-island-provider.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://s-markakis.github.io/writeups/assets/og/build-island-provider.png">
+<link rel="canonical" href="https://s-markakis.github.io/writeups/build-island-provider.html">
+
+<link rel="stylesheet" href="../fonts/inter.css">
+<link rel="stylesheet" href="../fonts/display.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root{--bg:#f0efe9;--card:#fff;--code-bg:#e8e6e0;--term-bg:#e8e6e0;--rule:#e0deda;--body:#5e5a52;--mid:#0f0f0f;--head:#0f0f0f;--accent:#c63d1f;--gotcha:#c08020;--defender:#3a5a78;--font-disp:'Barlow Condensed',sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',monospace;}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  html{font-size:16px;background:var(--bg);color:var(--body);}
+  body{font-family:var(--font-body);font-weight:400;line-height:1.7;background:var(--bg);min-height:100vh;}
+  a{color:var(--accent);text-decoration:none;}a:hover{text-decoration:underline;}
+  .wrap{position:relative;z-index:1;width:100%;max-width:760px;margin:0 auto;padding:3rem 1.5rem 5rem;}
+  .post-meta{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--body);margin-bottom:.8rem;}
+  .post-meta span{color:var(--accent);font-weight:600;}
+  h1.post-title{font-family:var(--font-disp);font-weight:900;font-size:3rem;line-height:1.05;color:var(--head);text-transform:uppercase;letter-spacing:.02em;margin-bottom:1rem;}
+  .post-subtitle{font-size:1.05rem;color:var(--mid);font-weight:400;margin-bottom:1.4rem;line-height:1.5;}
+  .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:2rem;}
+  .tag{font-family:var(--font-body);font-weight:600;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--head);border-radius:999px;padding:.18em .75em;color:var(--mid);}
+  hr.title-rule{border:none;border-top:1px solid var(--rule);margin-bottom:2rem;}
+  .thesis-card{background:var(--card);border-radius:6px;border-left:3px solid var(--accent);padding:1.6rem 1.8rem;margin-bottom:2.6rem;}
+  .thesis-card p{color:var(--mid);font-size:.98rem;line-height:1.7;}
+  .thesis-card p+p{margin-top:.8rem;}
+  .prereqs-label{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:1.2rem;margin-bottom:.5rem;}
+  .prereqs-list{list-style:none;padding:0;}
+  .prereqs-list li{font-size:.88rem;color:var(--mid);padding:.15rem 0 .15rem 1rem;position:relative;}
+  .prereqs-list li::before{content:"›";position:absolute;left:0;color:var(--accent);font-weight:700;}
+  .section-num{font-family:var(--font-disp);font-weight:700;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem;margin-top:2.8rem;}
+  h2.section-title{font-family:var(--font-disp);font-weight:800;font-size:1.9rem;color:var(--head);text-transform:uppercase;letter-spacing:.03em;line-height:1.1;margin-bottom:.5rem;}
+  .section-thesis{font-style:italic;color:var(--mid);font-size:.95rem;margin-bottom:1.4rem;line-height:1.6;border-bottom:1px solid var(--rule);padding-bottom:.8rem;}
+  h3.sub{font-family:var(--font-disp);font-weight:700;font-size:1.15rem;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:1.6rem 0 .5rem;}
+  p{margin-bottom:1rem;color:var(--body);font-size:.96rem;}
+  strong{color:var(--mid);font-weight:600;}
+  .term-wrap{background:var(--term-bg);border-radius:5px;border:1px solid var(--rule);margin:1.2rem 0;overflow-x:auto;}
+  .term-label{font-family:var(--font-disp);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--body);background:var(--rule);padding:.3rem .9rem;display:block;border-bottom:1px solid var(--rule);}
+  pre.term{font-family:var(--font-mono);font-size:.82rem;line-height:1.75;padding:1rem 1.2rem;white-space:pre;color:var(--mid);background:none;border:none;margin:0;}
+  span.pc{color:var(--accent);font-weight:500;}
+  span.out{color:var(--mid);}
+  span.cmt{color:var(--body);font-style:italic;}
+  span.key{color:var(--accent);font-weight:600;font-style:normal;}
+  code{font-family:var(--font-mono);font-size:.82em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:.1em .4em;color:var(--mid);}
+  .callout{border-radius:5px;padding:1rem 1.2rem;margin:1.4rem 0;font-size:.9rem;}
+  .callout-label{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.4rem;}
+  .callout p{margin:0;font-size:.9rem;}
+  .callout p+p{margin-top:.5rem;}
+  .gotcha{background:var(--card);border-left:3px solid var(--gotcha);}
+  .gotcha .callout-label{color:var(--gotcha);}
+  .didnt-work{background:var(--code-bg);border-left:3px solid var(--rule);}
+  .didnt-work .callout-label{color:var(--body);}
+  .defender{background:var(--card);border-left:3px solid var(--defender);}
+  .defender .callout-label{color:var(--defender);}
+  .diagram-wrap{margin:1.6rem 0;border-radius:6px;border:1px solid var(--rule);overflow:hidden;background:var(--card);}
+  .diagram-wrap svg{display:block;width:100%;height:auto;}
+  kbd{display:inline-block;font-family:var(--font-mono);font-size:.75em;background:var(--head);color:#eae8e3;border-radius:4px;padding:.1em .5em;margin:0 .1em;font-weight:500;letter-spacing:.02em;}
+  .cheat{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.85rem;}
+  .cheat th{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--rule);color:var(--mid);padding:.4rem .8rem;text-align:left;}
+  .cheat td{padding:.4rem .8rem;border-bottom:1px solid var(--rule);vertical-align:top;}
+  .cheat tr:nth-child(even) td{background:var(--card);}
+  .cheat td:first-child{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);white-space:nowrap;}
+  .cheat td:last-child{color:var(--body);font-size:.82rem;}
+  .safe-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:#3a5a78;color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .danger-badge{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.1em .5em;margin-left:.4rem;vertical-align:middle;}
+  .takeaways{background:var(--card);border-radius:6px;padding:1.6rem 1.8rem;margin:2.4rem 0;}
+  .takeaways-title{font-family:var(--font-disp);font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:var(--head);margin-bottom:1rem;}
+  .takeaways ol{padding-left:1.4rem;}
+  .takeaways li{font-size:.92rem;color:var(--mid);margin-bottom:.55rem;line-height:1.55;}
+  .cta-card{background:var(--card);border-radius:6px;border-top:3px solid var(--accent);padding:1.8rem 2rem;margin-top:2.8rem;text-align:center;}
+  .cta-card h3{font-family:var(--font-disp);font-weight:800;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;color:var(--head);margin-bottom:.6rem;}
+  .cta-card p{font-size:.93rem;color:var(--mid);max-width:520px;margin:0 auto 1.2rem;}
+  .cta-btn{display:inline-block;background:var(--accent);color:#fff;font-family:var(--font-disp);font-weight:700;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;padding:.65em 1.8em;border-radius:4px;transition:opacity .15s;}
+  .cta-btn:hover{opacity:.88;text-decoration:none;}
+  footer{border-top:1px solid var(--rule);margin-top:4rem;padding:1.2rem 1.5rem;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--body);letter-spacing:.04em;}
+  footer a{color:var(--body);}footer a:hover{color:var(--accent);}
+  .lf-box{fill:var(--bg);stroke:var(--rule);stroke-width:1.5;}
+  .lf-boxa{fill:var(--bg);stroke:var(--accent);stroke-width:1.8;}
+  .lf-boxd{fill:var(--bg);stroke:var(--defender);stroke-width:1.6;}
+  .lf-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:12.5px;fill:var(--mid);letter-spacing:.02em;}
+  .lf-sm{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:10.5px;fill:var(--mid);}
+  .lf-cap{font-family:var(--font-body),sans-serif;font-size:9.5px;fill:var(--body);}
+  .lf-mono{font-family:var(--font-mono),monospace;font-size:9px;fill:var(--body);}
+  .lf-c{text-anchor:middle;}
+  .lf-e{text-anchor:end;}
+  .lf-link{stroke:var(--body);stroke-width:1.4;fill:none;opacity:.7;}
+  .lf-trunk{stroke:var(--defender);stroke-width:2.6;fill:none;}
+  .lf-dash{stroke:var(--body);stroke-width:1.4;fill:none;stroke-dasharray:5,4;opacity:.8;}
+  .lf-pkt{fill:var(--accent);}
+  .lf-ok{fill:var(--defender);}
+  .lf-no{fill:var(--accent);}
+  .lf-acc{fill:var(--accent);}
+  .lf-def{fill:var(--defender);}
+  .lf-gold{fill:var(--gotcha);}
+  .series-chip{display:inline-block;font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:3px;padding:.15em .6em;margin-right:.5rem;}
+  @media (max-width:600px){.cheat td:first-child{white-space:normal;word-break:normal;}.cheat th,.cheat td{padding:.4rem .5rem;}}
+  :root{--v10:#b0453a;--v20:#3a7ca5;--v30:#4f8f4c;--v40:#8a5bb5;--v45:#2f8f8f;--v50:#d9822b;--v60:#c08020;--v99:#6f7f8f;}
+  .lft-port{font-family:var(--font-mono),monospace;font-size:8px;fill:var(--body);paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round;}
+  .lft-name{font-family:var(--font-disp),sans-serif;font-weight:700;font-size:10.5px;fill:var(--mid);}
+  .lft-chip{font-family:var(--font-mono),monospace;font-size:8px;fill:var(--body);}
+  .lft-badge{font-family:var(--font-disp),sans-serif;font-weight:800;font-size:10px;fill:#fff;}
+  .lft-c{text-anchor:middle;}
+  .lft-e{text-anchor:end;}
+  .lft-led{fill:#3fa34d;}
+  .lft-ring{fill:none;stroke:var(--accent);stroke-width:1.6;transform-box:fill-box;transform-origin:center;animation:lftPulse 2.4s ease-out infinite;}
+  .lft-draw{stroke-dasharray:100;animation:lftDraw 6s ease-out infinite;}
+  .lft-blink{animation:lftBlink 2s ease-in-out infinite;}
+  @keyframes lftPulse{0%{transform:scale(.75);opacity:.9;}100%{transform:scale(1.35);opacity:0;}}
+  @keyframes lftDraw{0%{stroke-dashoffset:100;}35%,100%{stroke-dashoffset:0;}}
+  @keyframes lftBlink{0%,100%{opacity:1;}50%{opacity:.35;}}
+  @media (prefers-reduced-motion:reduce){.lft-ring{animation:none;opacity:.6;}.lft-draw{animation:none;stroke-dasharray:none;}.lft-blink{animation:none;}}
+
+  .bx-svg svg .bx-ghost{opacity:.12;}
+  .bx-svg .bx-ring{display:none;}
+  .bx-svg .bx-new .bx-ring{display:block;}
+  .bx-svg .bx-new use{color:var(--accent)!important;}
+  .bx-svg .bx-new .bx-line{stroke:var(--accent)!important;stroke-dasharray:100;animation:lftDraw 6s ease-out infinite;}
+  .bx-svg .bx-new .bx-blink{stroke:var(--accent)!important;animation:lftBlink 2s ease-in-out infinite;}
+  .bx-svg .bx-ghost .bx-led{display:none;}
+  .bx-svg .bx-cfg{cursor:pointer;}
+  .bx-svg .bx-sel{fill:none;stroke:var(--defender);stroke-width:2;stroke-dasharray:3,3;opacity:0;}
+  .bx-svg .bx-cfg:hover .bx-sel,.bx-svg .bx-cfg:focus .bx-sel{opacity:.6;}
+  .bx-svg .bx-cfg.bx-on .bx-sel{opacity:1;}
+  .bx-svg .bx-cfg:focus{outline:none;}
+  .bx-ctl{display:flex;align-items:center;gap:.5rem;margin:.6rem 0;}
+  .bx-ctl input[type=range]{flex:1;accent-color:var(--accent);}
+  .bx-b{font-family:var(--font-disp);font-weight:700;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;background:var(--card);color:var(--mid);border:1px solid var(--rule);border-radius:4px;padding:.35em .8em;cursor:pointer;}
+  .bx-b:hover{border-color:var(--accent);color:var(--accent);}
+  .bx-title{font-family:var(--font-disp);font-weight:700;font-size:1rem;letter-spacing:.04em;text-transform:uppercase;color:var(--head);margin:.4rem 0 .5rem;}
+  .bx-devs{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.6rem;}
+  .bx-devs button{font-family:var(--font-mono);font-size:.75rem;background:var(--card);color:var(--mid);border:1px solid var(--rule);border-radius:999px;padding:.2em .8em;cursor:pointer;}
+  .bx-devs button.on{border-color:var(--accent);color:var(--accent);}
+  .bx-devs button:disabled{opacity:.35;cursor:default;}
+  pre.bx-cfg{max-height:420px;overflow:auto;}
+  pre.bx-cfg .bx-hdr{color:var(--body);font-style:italic;}
+  pre.bx-cfg .bx-add{display:block;background:rgba(198,61,31,.12);border-left:3px solid var(--accent);margin-left:-1.2rem;padding-left:calc(1.2rem - 3px);}
+  .bx-legend{font-size:.8rem;color:var(--body);margin-top:-.6rem;}
+  .bx-add-key{background:rgba(198,61,31,.15);border-left:3px solid var(--accent);padding:0 .4em;}
+  .bx-jump{font-size:.85rem;margin:.2rem 0 1.2rem;}
+  .bx-jump a{font-weight:600;}
+  .bx-jump span{color:var(--body);}
+  details.cfg summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;background:var(--rule);}
+  details.cfg summary::-webkit-details-marker{display:none;}
+  details.cfg summary .term-label{background:none;border:none;}
+  details.cfg .cfg-meta{font-family:var(--font-mono);font-size:.72rem;color:var(--body);padding:.3rem .9rem;}
+  details.cfg[open] .cfg-meta{color:var(--accent);}
+  .vt-bar{display:flex;gap:0;border-bottom:1px solid var(--rule);background:var(--card);}
+  .vt-btn{font-family:var(--font-disp);font-weight:700;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;background:none;border:none;border-bottom:2px solid transparent;color:var(--body);padding:.4rem .9rem;cursor:pointer;}
+  .vt-btn.on{color:var(--accent);border-bottom-color:var(--accent);}
+  .vt-bar{flex-wrap:wrap;}
+  .pt-why{padding:.8rem 1rem .9rem;border-bottom:1px solid var(--rule);background:var(--card);font-size:.86rem;}
+  .pt-why p{margin:0 0 .35rem;font-weight:700;}
+  .pt-why ul{margin:0;padding-left:1.1rem;}
+  .pt-why li{margin:.2rem 0;}
+  .pt-cfg{border:1px solid var(--card-border);border-radius:var(--radius-s);margin:.5rem 0;}
+  .pt-cfg summary{cursor:pointer;padding:.7rem 1rem;font-weight:600;}
+  .pt-cfg .term-wrap,.pt-cfg table{margin:0 1rem 1rem;width:auto;max-width:calc(100% - 2rem);}
+  table.trace td:first-child{white-space:normal;}
+  table.trace td{font-size:.8rem;}
+  table.trace a{white-space:nowrap;}
+  @media (prefers-reduced-motion:reduce){.bx-svg .bx-new .bx-line,.bx-svg .bx-new .bx-blink{animation:none;stroke-dasharray:none;}}
+</style>
+<script src="../js/theme.js"></script>
+<style>
+  body.dark {
+    --bg:#0f0f0f; --card:#1a1a1a; --code-bg:#161616; --term-bg:#161616; --rule:#2a2a2a;
+    --body:#959086; --mid:#f4f3ef; --head:#f4f3ef; --accent:#c63d1f;
+    --gotcha:#d9a441; --defender:#6f9fc9;
+  }
+</style>
+<script id="sp1r4-jsonld" type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Build: The Island Internet Provider",
+  "description": "A small internet provider in 7 steps on MikroTik RouterOS: BGP with two carriers and RPKI, two PPPoE servers that replace each other, a fixed IPv6 prefix for every home, shared IPv4 addresses that need no connection log, and closed doors towards the world.",
+  "datePublished": "2026-12-30",
+  "dateModified": "2026-12-30",
+  "author": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "S. Markakis",
+    "url": "https://s-markakis.github.io/"
+  },
+  "url": "https://s-markakis.github.io/writeups/build-island-provider.html",
+  "image": "https://s-markakis.github.io/writeups/assets/og/build-island-provider.png",
+  "keywords": [
+    "mikrotik",
+    "build",
+    "routing",
+    "security",
+    "architecture"
+  ],
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://s-markakis.github.io/blog.html#build-island-provider"
+  },
+  "timeRequired": "PT38M"
+}
+</script>
+</head>
+<body class="has-nav">
+<nav id="site-nav"></nav>
+<a href="../blog.html" class="writeup-back-link" style="position:fixed;top:66px;left:18px;z-index:51;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(26,26,24,0.92);color:#eae8e3;font-family:'Inter',-apple-system,sans-serif;font-size:12px;font-weight:500;letter-spacing:0.04em;text-decoration:none;border-radius:4px;border:0.5px solid rgba(234,232,227,0.15);backdrop-filter:blur(8px);transition:transform 0.18s,background 0.18s;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Back to blog</a>
+
+<div class="wrap">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="lfi-router" viewBox="-23 -16 46 32"><path d="M-20 -6 V6 A20 7 0 0 0 20 6 V-6" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><ellipse cx="0" cy="-6" rx="20" ry="7" style="fill:currentColor;fill-opacity:.22;stroke:currentColor;stroke-width:1.6;"/><path d="M-11 -9 L-3 -6 M11 -3 L3 -6 M-6 -2 L-1 -5 M6 -10 L1 -7" style="stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-l3" viewBox="-19 -19 38 38"><rect x="-17" y="-17" width="34" height="34" rx="4" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><rect x="-17" y="-17" width="34" height="34" rx="4" style="fill:currentColor;fill-opacity:.16;"/><path d="M-10 -10 L-3 -3 M10 10 L3 3 M10 -10 L3 -3 M-10 10 L-3 3 M-10 -10 h4 M-10 -10 v4 M10 10 h-4 M10 10 v-4 M10 -10 h-4 M10 -10 v4 M-10 10 h4 M-10 10 v-4" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-l2" viewBox="-25 -11 50 22"><rect x="-23" y="-9" width="46" height="18" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><rect x="-23" y="-9" width="46" height="18" rx="3" style="fill:currentColor;fill-opacity:.16;"/><path d="M-12 -3 H12 M8 -6 L12 -3 L8 0 M12 3 H-12 M-8 0 L-12 3 L-8 6" style="stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round;"/></symbol>
+<symbol id="lfi-pc" viewBox="-14 -14 28 28"><rect x="-12" y="-12" width="24" height="16" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-9" y="-9" width="18" height="10" style="fill:currentColor;fill-opacity:.22;"/><path d="M-2 4 V8 M2 4 V8 M-7 10 H7" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-laptop" viewBox="-16 -12 32 24"><rect x="-11" y="-11" width="22" height="14" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-8" y="-8" width="16" height="8" style="fill:currentColor;fill-opacity:.22;"/><path d="M-15 5 H15 L12 9 H-12 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/></symbol>
+<symbol id="lfi-phone" viewBox="-11 -11 22 22"><path d="M-9 -2 H9 L8 9 H-8 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;"/><path d="M-9 -6 Q0 -11 9 -6 L8 -3 H-8 Z" style="fill:currentColor;fill-opacity:.35;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;"/><path d="M-4 2 h2 M1 2 h2 M-4 5 h2 M1 5 h2" style="stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-printer" viewBox="-15 -13 30 26"><rect x="-8" y="-11" width="16" height="8" style="fill:var(--card);stroke:currentColor;stroke-width:1.4;"/><rect x="-13" y="-4" width="26" height="12" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-13" y="-4" width="26" height="12" rx="2" style="fill:currentColor;fill-opacity:.18;"/><rect x="-7" y="4" width="14" height="6" style="fill:var(--card);stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-server" viewBox="-11 -16 22 32"><rect x="-9" y="-15" width="18" height="30" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-9" y="-15" width="18" height="30" rx="2" style="fill:currentColor;fill-opacity:.18;"/><path d="M-5 -9 H5 M-5 -5 H5 M-5 -1 H5" style="stroke:currentColor;stroke-width:1.4;"/><circle cx="0" cy="9" r="1.8" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-ap" viewBox="-17 -13 34 26"><path d="M-6 -2 A8 8 0 0 1 6 -2 M-10 -6 A13 13 0 0 1 10 -6" style="stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;"/><rect x="-15" y="2" width="30" height="9" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-15" y="2" width="30" height="9" rx="3" style="fill:currentColor;fill-opacity:.2;"/></symbol>
+<symbol id="lfi-camera" viewBox="-14 -11 28 22"><rect x="-12" y="-7" width="19" height="10" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><path d="M7 -5 L12 -8 V4 L7 1 Z" style="fill:currentColor;fill-opacity:.35;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;"/><path d="M-4 3 V9 M-8 9 H0" style="stroke:currentColor;stroke-width:1.5;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-modem" viewBox="-17 -9 34 18"><rect x="-15" y="-6" width="30" height="12" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><circle cx="-8" cy="0" r="1.6" style="fill:#3fa34d;"/><circle cx="-3" cy="0" r="1.6" style="fill:#3fa34d;"/><circle cx="2" cy="0" r="1.6" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-cloud" viewBox="-52 -24 104 48"><path d="M-36 18 C-52 18 -52 -4 -36 -4 C-36 -20 -12 -24 -4 -12 C4 -26 30 -22 30 -6 C48 -8 50 18 34 18 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.6;"/><path d="M-36 18 C-52 18 -52 -4 -36 -4 C-36 -20 -12 -24 -4 -12 C4 -26 30 -22 30 -6 C48 -8 50 18 34 18 Z" style="fill:currentColor;fill-opacity:.12;"/></symbol>
+<symbol id="lfi-pinpad" viewBox="-10 -14 20 28"><rect x="-8" y="-12" width="16" height="24" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-5" y="-9" width="10" height="6" style="fill:currentColor;fill-opacity:.3;"/><path d="M-4 0 h2 M1 0 h2 M-4 3 h2 M1 3 h2 M-4 6 h2 M1 6 h2" style="stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-console" viewBox="-16 -10 32 20"><path d="M-12 -6 H12 Q16 -6 15 0 L13 6 Q11 9 8 6 L5 3 H-5 L-8 6 Q-11 9 -13 6 L-15 0 Q-16 -6 -12 -6 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><path d="M-9 -2 h5 M-6.5 -4.5 v5" style="stroke:currentColor;stroke-width:1.4;"/><circle cx="6" cy="-3" r="1.4" style="fill:currentColor;"/><circle cx="9" cy="-1" r="1.4" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-tablet" viewBox="-12 -15 24 30"><rect x="-10" y="-13" width="20" height="26" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-7" y="-10" width="14" height="18" style="fill:currentColor;fill-opacity:.22;"/><circle cx="0" cy="10.5" r="1.2" style="fill:currentColor;"/></symbol>
+<symbol id="lfi-display" viewBox="-19 -14 38 28"><rect x="-17" y="-12" width="34" height="20" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-14" y="-9" width="28" height="14" style="fill:currentColor;fill-opacity:.25;"/><path d="M-5 12 H5 M0 8 V12" style="stroke:currentColor;stroke-width:1.6;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-iot" viewBox="-12 -12 24 24"><rect x="-8" y="-8" width="16" height="16" rx="3" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-4" y="-4" width="8" height="8" style="fill:currentColor;fill-opacity:.35;"/><path d="M-4 -11 v3 M0 -11 v3 M4 -11 v3 M-4 8 v3 M0 8 v3 M4 8 v3 M-11 -4 h3 M-11 0 h3 M-11 4 h3 M8 -4 h3 M8 0 h3 M8 4 h3" style="stroke:currentColor;stroke-width:1.2;"/></symbol>
+<symbol id="lfi-scanner" viewBox="-12 -14 24 28"><path d="M-6 -12 H8 L9 -2 L4 -1 L3 12 H-3 L-4 -1 H-7 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><rect x="-3" y="-9" width="9" height="5" style="fill:currentColor;fill-opacity:.3;"/><path d="M9 -10 L14 -12 M9 -7 L14 -7" style="stroke:var(--accent);stroke-width:1.2;"/></symbol>
+<symbol id="lfi-pos" viewBox="-16 -15 32 30"><rect x="-8" y="-13" width="16" height="12" rx="1.5" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-6" y="-11" width="12" height="7" style="fill:currentColor;fill-opacity:.25;"/><path d="M0 -1 V3" style="stroke:currentColor;stroke-width:1.6;"/><rect x="-14" y="3" width="28" height="9" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><path d="M-8 7.5 H8" style="stroke:currentColor;stroke-width:1.3;"/></symbol>
+<symbol id="lfi-lte" viewBox="-14 -16 28 32"><path d="M0 -6 L-7 14 M0 -6 L7 14 M-4 6 H4" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/><circle cx="0" cy="-7" r="2.4" style="fill:currentColor;"/><path d="M-6 -12 A8 8 0 0 0 -6 -2 M6 -12 A8 8 0 0 1 6 -2" style="stroke:currentColor;stroke-width:1.4;fill:none;stroke-linecap:round;"/></symbol>
+<symbol id="lfi-speaker" viewBox="-12 -12 24 24"><path d="M-8 -4 H-3 L4 -10 V10 L-3 4 H-8 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><path d="M7 -5 A7 7 0 0 1 7 5" style="stroke:currentColor;stroke-width:1.4;fill:none;"/></symbol>
+<symbol id="lfi-scale" viewBox="-15 -12 30 24"><rect x="-13" y="-4" width="26" height="12" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><path d="M-11 -8 H11" style="stroke:currentColor;stroke-width:2;stroke-linecap:round;"/><rect x="2" y="-1" width="8" height="5" style="fill:currentColor;fill-opacity:.3;"/></symbol>
+<symbol id="lfi-dish" viewBox="-14 -14 28 28"><ellipse cx="-1" cy="-3" rx="10" ry="6" transform="rotate(-25)" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><ellipse cx="-1" cy="-3" rx="10" ry="6" transform="rotate(-25)" style="fill:currentColor;fill-opacity:.2;"/><path d="M0 2 V12 M-5 12 H5" style="stroke:currentColor;stroke-width:1.6;stroke-linecap:round;"/></symbol><symbol id="lfi-radar" viewBox="-14 -14 28 28"><path d="M-11 -6 H11 L9 -2 H-9 Z" style="fill:currentColor;fill-opacity:.3;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;"/><path d="M0 -2 V8 M-6 12 L0 8 L6 12" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;"/></symbol><symbol id="lfi-ship" viewBox="-18 -12 36 24"><path d="M-16 2 H16 L11 9 H-11 Z" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;"/><rect x="-8" y="-6" width="14" height="8" style="fill:currentColor;fill-opacity:.25;stroke:currentColor;stroke-width:1.3;"/><path d="M-2 -6 V-10" style="stroke:currentColor;stroke-width:1.5;"/></symbol><symbol id="lfi-fuel" viewBox="-12 -14 24 28"><rect x="-8" y="-11" width="12" height="22" rx="2" style="fill:var(--card);stroke:currentColor;stroke-width:1.5;"/><rect x="-5" y="-8" width="6" height="5" style="fill:currentColor;fill-opacity:.3;"/><path d="M4 -6 H8 V6 Q8 9 5 9" style="stroke:currentColor;stroke-width:1.4;fill:none;"/></symbol></defs></svg>
+  <p class="post-meta"><span>Build Series</span> &nbsp;·&nbsp; MikroTik RouterOS &nbsp;·&nbsp; December 2026</p>
+  <h1 class="post-title">Build: The Island<br>Internet Provider</h1>
+  <p class="post-subtitle">Four hundred homes, three towers and one small provider. The internet arrives by a cable on the sea floor and, more slowly, by radio from the next island. Then the cable breaks, one of the servers dies, and somebody asks who used one address last Tuesday. Nobody on the island should notice the first two.</p>
+  <div class="tags">
+    <span class="tag">Build Series</span>
+    <span class="tag">MikroTik RouterOS</span>
+    <span class="tag">BGP</span>
+    <span class="tag">RPKI</span>
+    <span class="tag">PPPoE</span>
+    <span class="tag">RADIUS</span>
+    <span class="tag">CGNAT</span>
+    <span class="tag">IPv6</span>
+  </div>
+  <hr class="title-rule">
+
+  <div style="margin-bottom:2rem;">
+<div class="bx" id="bx">
+<div class="diagram-wrap bx-svg">
+<svg viewBox="0 0 760 730" role="img" aria-label="Interactive topology of the island provider: use the step slider to build it up, select a router to see its configuration">
+<g class="bx-el" data-step="1"><rect x="16" y="176" width="728" height="530" rx="12" style="fill:var(--mid);fill-opacity:.05;stroke:var(--mid);stroke-width:1.3;stroke-dasharray:6,5;"/><text class="lft-name" x="28" y="192" style="fill:var(--mid);">THE ISLAND</text></g>
+<g class="bx-el" data-step="3"><line class="bx-line" pathLength="100" x1="380" y1="52" x2="170" y2="122" style="stroke:var(--body);stroke-width:1.4;"/><circle class="lft-led bx-led" cx="344.3" cy="63.9" r="2.2"/><circle class="lft-led bx-led" cx="205.7" cy="110.1" r="2.2"/></g>
+<g class="bx-el" data-step="3"><line class="bx-line" pathLength="100" x1="380" y1="52" x2="590" y2="122" style="stroke:var(--body);stroke-width:1.4;"/><circle class="lft-led bx-led" cx="415.7" cy="63.9" r="2.2"/><circle class="lft-led bx-led" cx="554.3" cy="110.1" r="2.2"/></g>
+<g class="bx-el" data-step="3"><line class="bx-line" pathLength="100" x1="170" y1="122" x2="170" y2="240" style="stroke:var(--defender);stroke-width:2.4;"/><circle class="lft-led bx-led" cx="170.0" cy="142.1" r="2.2"/><circle class="lft-led bx-led" cx="170.0" cy="219.9" r="2.2"/></g>
+<g class="bx-el" data-step="3"><line x1="590" y1="122" x2="590" y2="240" style="stroke:var(--defender);stroke-width:1.6;stroke-dasharray:3,5;"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="170" y1="240" x2="380" y2="306" style="stroke:var(--body);stroke-width:2;"/><circle class="lft-led bx-led" cx="205.7" cy="251.2" r="2.2"/><circle class="lft-led bx-led" cx="344.3" cy="294.8" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="590" y1="240" x2="380" y2="306" style="stroke:var(--body);stroke-width:2;"/><circle class="lft-led bx-led" cx="554.3" cy="251.2" r="2.2"/><circle class="lft-led bx-led" cx="415.7" cy="294.8" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="380" y1="206" x2="380" y2="306" style="stroke:var(--body);stroke-width:2;"/><circle class="lft-led bx-led" cx="380.0" cy="223.0" r="2.2"/><circle class="lft-led bx-led" cx="380.0" cy="289.0" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="170" y1="372" x2="380" y2="306" style="stroke:var(--body);stroke-width:2;"/><circle class="lft-led bx-led" cx="205.7" cy="360.8" r="2.2"/><circle class="lft-led bx-led" cx="344.3" cy="317.2" r="2.2"/></g>
+<g class="bx-el" data-step="1"><line class="bx-line" pathLength="100" x1="590" y1="372" x2="380" y2="306" style="stroke:var(--body);stroke-width:2;"/><circle class="lft-led bx-led" cx="554.3" cy="360.8" r="2.2"/><circle class="lft-led bx-led" cx="415.7" cy="317.2" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="170" y1="372" x2="380" y2="440" style="stroke:var(--v45);stroke-width:2;"/><circle class="lft-led bx-led" cx="205.7" cy="383.6" r="2.2"/><circle class="lft-led bx-led" cx="344.3" cy="428.4" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="590" y1="372" x2="380" y2="440" style="stroke:var(--v45);stroke-width:2;"/><circle class="lft-led bx-led" cx="554.3" cy="383.6" r="2.2"/><circle class="lft-led bx-led" cx="415.7" cy="428.4" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="380" y1="440" x2="104" y2="530" style="stroke:var(--v45);stroke-width:1.6;"/><circle class="lft-led bx-led" cx="333.1" cy="455.3" r="2.2"/><circle class="lft-led bx-led" cx="150.9" cy="514.7" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="380" y1="440" x2="356" y2="530" style="stroke:var(--v45);stroke-width:1.6;"/><circle class="lft-led bx-led" cx="375.9" cy="455.3" r="2.2"/><circle class="lft-led bx-led" cx="360.1" cy="514.7" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="380" y1="440" x2="604" y2="530" style="stroke:var(--v45);stroke-width:1.6;"/><circle class="lft-led bx-led" cx="418.1" cy="455.3" r="2.2"/><circle class="lft-led bx-led" cx="565.9" cy="514.7" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="104" y1="530" x2="104" y2="588" style="stroke:var(--v45);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="104.0" cy="539.9" r="2.2"/><circle class="lft-led bx-led" cx="104.0" cy="578.1" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="356" y1="530" x2="356" y2="588" style="stroke:var(--v45);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="356.0" cy="539.9" r="2.2"/><circle class="lft-led bx-led" cx="356.0" cy="578.1" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line class="bx-line" pathLength="100" x1="604" y1="530" x2="604" y2="588" style="stroke:var(--v45);stroke-width:1.2;"/><circle class="lft-led bx-led" cx="604.0" cy="539.9" r="2.2"/><circle class="lft-led bx-led" cx="604.0" cy="578.1" r="2.2"/></g>
+<g class="bx-el" data-step="4"><line x1="104" y1="588" x2="104" y2="652" style="stroke:var(--v45);stroke-width:1.6;stroke-dasharray:3,5;"/></g>
+<g class="bx-el" data-step="4"><line x1="356" y1="588" x2="356" y2="652" style="stroke:var(--v45);stroke-width:1.6;stroke-dasharray:3,5;"/></g>
+<g class="bx-el" data-step="4"><line x1="604" y1="588" x2="604" y2="652" style="stroke:var(--v45);stroke-width:1.6;stroke-dasharray:3,5;"/></g>
+<g class="bx-el bx-dev" data-step="3"><circle class="bx-ring lft-ring" cx="380" cy="52" r="50"/><use href="#lfi-cloud" x="328" y="28" width="104" height="48" style="color:var(--defender);"/><text class="lft-name lft-c" x="380" y="58" style="fill:var(--defender);">Internet</text></g>
+<g class="bx-el bx-dev" data-step="3"><circle class="bx-ring lft-ring" cx="170" cy="118" r="50"/><use href="#lfi-cloud" x="118" y="94" width="104" height="48" style="color:var(--defender);"/><text class="lft-name lft-c" x="170" y="124" style="fill:var(--defender);">Carrier A</text></g>
+<g class="bx-el bx-dev" data-step="3"><circle class="bx-ring lft-ring" cx="590" cy="118" r="50"/><use href="#lfi-cloud" x="538" y="94" width="104" height="48" style="color:var(--defender);"/><text class="lft-name lft-c" x="590" y="124" style="fill:var(--defender);">Carrier B</text></g>
+<g class="bx-el" data-step="3"><text class="lft-chip lft-e" x="110" y="116">sea cable</text><text class="lft-chip lft-e" x="110" y="127">AS 64501</text></g>
+<g class="bx-el" data-step="3"><text class="lft-chip " x="650" y="116">radio link</text><text class="lft-chip " x="650" y="127">AS 64502</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="e1" tabindex="0" role="button" aria-label="Show the configuration of EDGE1"><circle class="bx-ring lft-ring" cx="170" cy="240" r="32.0"/><circle class="bx-sel" cx="170" cy="240" r="28.0"/><use href="#lfi-router" x="147.0" y="224.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-e" x="134" y="234">EDGE1</text><text class="lft-chip lft-e" x="134" y="244" style="fill:var(--body);">10.255.0.1</text><text data-model="" class="lft-chip lft-e" x="134" y="254">CCR2116-12G-4S+</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="e2" tabindex="0" role="button" aria-label="Show the configuration of EDGE2"><circle class="bx-ring lft-ring" cx="590" cy="240" r="32.0"/><circle class="bx-sel" cx="590" cy="240" r="28.0"/><use href="#lfi-router" x="567.0" y="224.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name " x="626" y="234">EDGE2</text><text class="lft-chip " x="626" y="244" style="fill:var(--body);">10.255.0.2</text><text data-model="" class="lft-chip " x="626" y="254">CCR2116-12G-4S+</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="380" cy="206" r="25.0"/><use href="#lfi-server" x="369.0" y="190.0" width="22" height="32" style="color:var(--mid);"/><text class="lft-name " x="402" y="200">OFFICE</text><text class="lft-chip " x="402" y="210" style="fill:var(--body);">customer list, RPKI, clock</text><text data-model="" class="lft-chip " x="402" y="220">any small x86 server</text></g>
+<g class="bx-el bx-dev" data-step="1"><circle class="bx-ring lft-ring" cx="380" cy="306" r="34.0"/><use href="#lfi-l2" x="355.0" y="295.0" width="50" height="22" style="color:var(--mid);"/><text class="lft-name lft-c" x="380" y="333">CORE-SW</text><text data-model="" class="lft-chip lft-c" x="380" y="343">CRS309-1G-8S+IN</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="b1" tabindex="0" role="button" aria-label="Show the configuration of BNG1"><circle class="bx-ring lft-ring" cx="170" cy="372" r="32.0"/><circle class="bx-sel" cx="170" cy="372" r="28.0"/><use href="#lfi-router" x="147.0" y="356.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-e" x="134" y="366">BNG1</text><text class="lft-chip lft-e" x="134" y="376" style="fill:var(--body);">10.255.0.11</text><text data-model="" class="lft-chip lft-e" x="134" y="386">CCR2004-16G-2S+</text></g>
+<g class="bx-el bx-dev bx-cfg" data-step="1" data-dev="b2" tabindex="0" role="button" aria-label="Show the configuration of BNG2"><circle class="bx-ring lft-ring" cx="590" cy="372" r="32.0"/><circle class="bx-sel" cx="590" cy="372" r="28.0"/><use href="#lfi-router" x="567.0" y="356.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name " x="626" y="366">BNG2</text><text class="lft-chip " x="626" y="376" style="fill:var(--body);">10.255.0.12</text><text data-model="" class="lft-chip " x="626" y="386">CCR2004-16G-2S+</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="380" cy="440" r="34.0"/><use href="#lfi-l2" x="355.0" y="429.0" width="50" height="22" style="color:var(--mid);"/><text class="lft-name " x="452" y="431">TOWER-SW</text><text class="lft-chip " x="452" y="441" style="fill:var(--body);">keeps the towers apart</text><text data-model="" class="lft-chip " x="452" y="451">CRS309-1G-8S+IN</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="104" cy="530" r="34.0"/><use href="#lfi-l2" x="79.0" y="519.0" width="50" height="22" style="color:var(--mid);"/><text class="lft-name " x="138" y="528">TOWER 1</text><text data-model="" class="lft-chip " x="138" y="538">CRS318-16P-2S+OUT</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="104" cy="588" r="26.0"/><use href="#lfi-ap" x="87.0" y="575.0" width="34" height="26" style="color:var(--mid);"/><text class="lft-chip " x="130" y="585" style="fill:var(--body);">sector antennas</text><text data-model="" class="lft-chip " x="130" y="595">mANTBox ax 15s</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="104" cy="652" r="23.0"/><use href="#lfi-dish" x="90.0" y="638.0" width="28" height="28" style="color:var(--mid);"/><text class="lft-name " x="130" y="645">HOMES</text><text class="lft-chip " x="130" y="655" style="fill:var(--body);">on the roof: LHG 5 ax</text><text data-model="" class="lft-chip " x="130" y="665">inside: hAP ax lite</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="356" cy="530" r="34.0"/><use href="#lfi-l2" x="331.0" y="519.0" width="50" height="22" style="color:var(--mid);"/><text class="lft-name " x="390" y="528">TOWER 2</text><text data-model="" class="lft-chip " x="390" y="538">CRS318-16P-2S+OUT</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="356" cy="588" r="26.0"/><use href="#lfi-ap" x="339.0" y="575.0" width="34" height="26" style="color:var(--mid);"/><text class="lft-chip " x="382" y="585" style="fill:var(--body);">sector antennas</text><text data-model="" class="lft-chip " x="382" y="595">mANTBox ax 15s</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="356" cy="652" r="23.0"/><use href="#lfi-dish" x="342.0" y="638.0" width="28" height="28" style="color:var(--mid);"/><text class="lft-name " x="382" y="645">HOMES</text><text class="lft-chip " x="382" y="655" style="fill:var(--body);">on the roof: LHG 5 ax</text><text data-model="" class="lft-chip " x="382" y="665">inside: hAP ax lite</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="604" cy="530" r="34.0"/><use href="#lfi-l2" x="579.0" y="519.0" width="50" height="22" style="color:var(--mid);"/><text class="lft-name " x="638" y="528">TOWER 3</text><text data-model="" class="lft-chip " x="638" y="538">CRS318-16P-2S+OUT</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="604" cy="588" r="26.0"/><use href="#lfi-ap" x="587.0" y="575.0" width="34" height="26" style="color:var(--mid);"/><text class="lft-chip " x="630" y="585" style="fill:var(--body);">sector antennas</text><text data-model="" class="lft-chip " x="630" y="595">mANTBox ax 15s</text></g>
+<g class="bx-el bx-dev" data-step="4"><circle class="bx-ring lft-ring" cx="604" cy="652" r="23.0"/><use href="#lfi-dish" x="590.0" y="638.0" width="28" height="28" style="color:var(--mid);"/><text class="lft-name " x="630" y="645">HOMES</text><text class="lft-chip " x="630" y="655" style="fill:var(--body);">on the roof: LHG 5 ax</text><text data-model="" class="lft-chip " x="630" y="665">inside: hAP ax lite</text></g>
+<text id="bx-steplabel" class="lft-name" x="20" y="20" style="fill:var(--accent);">FULL NETWORK</text>
+<text id="bx-adds" class="lft-chip" x="20" y="34">all 7 steps built</text>
+<text class="lft-chip" x="20" y="722">Drag the slider to build the network step by step. Devices with a config are clickable.</text>
+</svg>
+</div>
+<div class="bx-ctl"><button type="button" class="bx-b" data-bx="prev" aria-label="Previous step">◀</button><input type="range" id="bx-range" min="1" max="7" value="7" aria-label="Build step"><button type="button" class="bx-b" data-bx="next" aria-label="Next step">▶</button><button type="button" class="bx-b bx-all" data-bx="all">Full network</button></div>
+<div class="bx-panel"><p class="bx-title" id="bx-title">Full network · all steps built</p><div class="bx-devs" id="bx-devs"></div><div class="term-wrap"><span class="term-label" id="bx-cfglabel">Select a device to see its configuration</span><pre class="term bx-cfg" id="bx-cfg"></pre></div><p class="bx-legend"><span class="bx-add-key">highlighted</span> = lines added in the selected step · earlier steps shown plain · later steps hidden</p></div>
+<script type="application/json" id="bx-data" data-full="1">{"steps": [{"n": 1, "title": "Four Routers, One Network", "adds": "names, addresses, one clock, closed services"}, {"n": 2, "title": "Who Serves Which Home", "adds": "BGP inside: servers announce, edges lead out"}, {"n": 3, "title": "Two Carriers, No Shortcut", "adds": "full table in, two prefixes out, bad origins refused"}, {"n": 4, "title": "Four Hundred Front Doors", "adds": "PPPoE: address, speed and IPv6 come from one list"}, {"n": 5, "title": "Fences Between Neighbours", "adds": "a home reaches the internet and nothing else"}, {"n": 6, "title": "One Address for 32 Homes", "adds": "the port number says who it was"}, {"n": 7, "title": "The Provider's Own Doors", "adds": "the edges and the servers close towards the world"}], "devices": {"e1": "EDGE1", "e2": "EDGE2", "b1": "BNG1", "b2": "BNG2"}, "configs": {"e1": [{"step": 1, "title": "Four Routers, One Network", "label": "EDGE1", "text": "/system identity set name=EDGE1\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/interface vlan add name=mgmt vlan-id=99 interface=core\n/ip address\nadd address=10.255.0.1/24 interface=core\nadd address=10.255.99.1/24 interface=mgmt\n/ipv6 address add address=2001:db8:0:1::1/64 interface=core advertise=no\n/system ntp client set enabled=yes\n/system ntp client servers add address=10.255.99.20", "mikrotik": "/system identity set name=EDGE1\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/interface vlan add name=mgmt vlan-id=99 interface=core\n/ip address\nadd address=10.255.0.1/24 interface=core\nadd address=10.255.99.1/24 interface=mgmt\n/ipv6 address add address=2001:db8:0:1::1/64 interface=core advertise=no\n/system ntp client set enabled=yes\n/system ntp client servers add address=10.255.99.20"}, {"step": 2, "title": "Who Serves Which Home", "label": "EDGE1", "text": "/routing bfd configuration add interfaces=core min-rx=300ms min-tx=300ms multiplier=3\n/routing bgp instance add name=island as=64500 router-id=10.255.0.1\n\n/routing filter rule\nadd chain=to-servers rule=\"if (dst == 0.0.0.0/0 || dst == ::/0) { accept }\" \\\n    comment=\"the servers need one way out, not the table\"\nadd chain=to-servers rule=\"reject\"\n/routing bgp connection\nadd name=EDGE2-v4 instance=island local.role=ibgp local.address=10.255.0.1 \\\n    remote.address=10.255.0.2 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self\nadd name=EDGE2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::1 \\\n    remote.address=2001:db8:0:1::2 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self\nadd name=BNG1-v4 instance=island local.role=ibgp local.address=10.255.0.1 \\\n    remote.address=10.255.0.11 remote.as=64500 afi=ip use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::1 \\\n    remote.address=2001:db8:0:1::11 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG2-v4 instance=island local.role=ibgp local.address=10.255.0.1 \\\n    remote.address=10.255.0.12 remote.as=64500 afi=ip use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::1 \\\n    remote.address=2001:db8:0:1::12 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers", "mikrotik": "/routing bfd configuration add interfaces=core min-rx=300ms min-tx=300ms multiplier=3\n/routing bgp instance add name=island as=64500 router-id=10.255.0.1\n\n/routing filter rule\nadd chain=to-servers rule=\"if (dst == 0.0.0.0/0 || dst == ::/0) { accept }\" \\\n    comment=\"the servers need one way out, not the table\"\nadd chain=to-servers rule=\"reject\"\n/routing bgp connection\nadd name=EDGE2-v4 instance=island local.role=ibgp local.address=10.255.0.1 \\\n    remote.address=10.255.0.2 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self\nadd name=EDGE2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::1 \\\n    remote.address=2001:db8:0:1::2 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self\nadd name=BNG1-v4 instance=island local.role=ibgp local.address=10.255.0.1 \\\n    remote.address=10.255.0.11 remote.as=64500 afi=ip use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::1 \\\n    remote.address=2001:db8:0:1::11 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG2-v4 instance=island local.role=ibgp local.address=10.255.0.1 \\\n    remote.address=10.255.0.12 remote.as=64500 afi=ip use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::1 \\\n    remote.address=2001:db8:0:1::12 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers"}, {"step": 3, "title": "Two Carriers, No Shortcut", "label": "EDGE1", "text": "/ip address add address=100.127.1.2/30 interface=up\n/ipv6 address add address=3fff:1::2/64 interface=up advertise=no\n/routing bfd configuration add interfaces=up min-rx=300ms min-tx=300ms multiplier=3\n/routing rpki add group=roa address=10.255.99.20 port=3323 refresh-interval=300 \\\n    retry-interval=60 expire-interval=172800\n/routing filter rule\nadd chain=carrier-in rule=\"if (dst in 203.0.113.0/24 || dst in 2001:db8::/32) { reject }\" \\\n    comment=\"our own\"\nadd chain=carrier-in rule=\"if (dst == 0.0.0.0/0 || dst == ::/0) { reject }\" \\\n    comment=\"no default\"\nadd chain=carrier-in rule=\"if (dst in 10.0.0.0/8 || dst in 100.64.0.0/10) { reject }\"\nadd chain=carrier-in rule=\"if (dst in 172.16.0.0/12 || dst in 192.168.0.0/16) { reject }\"\nadd chain=carrier-in rule=\"if (afi ipv4 && dst-len > 24) { reject }\"\nadd chain=carrier-in rule=\"if (afi ipv6 && dst-len > 64) { reject }\" \\\n    comment=\"48 on the real internet\"\nadd chain=carrier-in rule=\"rpki-verify roa\"\nadd chain=carrier-in rule=\"if (rpki invalid) { reject }\"\nadd chain=carrier-in rule=\"set bgp-local-pref 200; accept\"\nadd chain=carrier-out rule=\"if (dst == 203.0.113.0/24) { accept }\"\nadd chain=carrier-out rule=\"if (dst == 2001:db8::/32) { accept }\"\nadd chain=carrier-out rule=\"reject\" comment=\"never a road between two carriers\"\n/routing bgp connection\nadd name=carrier-v4 instance=island local.role=ebgp local.address=100.127.1.2 \\\n    remote.address=100.127.1.1 remote.as=64501 afi=ip use-bfd=yes input.filter=carrier-in \\\n    output.filter-chain=carrier-out\nadd name=carrier-v6 instance=island local.role=ebgp local.address=3fff:1::2 \\\n    remote.address=3fff:1::1 remote.as=64501 afi=ipv6 use-bfd=yes input.filter=carrier-in \\\n    output.filter-chain=carrier-out", "mikrotik": "/ip address add address=100.127.1.2/30 interface=up\n/ipv6 address add address=3fff:1::2/64 interface=up advertise=no\n/routing bfd configuration add interfaces=up min-rx=300ms min-tx=300ms multiplier=3\n/routing rpki add group=roa address=10.255.99.20 port=3323 refresh-interval=300 \\\n    retry-interval=60 expire-interval=172800\n/routing filter rule\nadd chain=carrier-in rule=\"if (dst in 203.0.113.0/24 || dst in 2001:db8::/32) { reject }\" \\\n    comment=\"our own\"\nadd chain=carrier-in rule=\"if (dst == 0.0.0.0/0 || dst == ::/0) { reject }\" \\\n    comment=\"no default\"\nadd chain=carrier-in rule=\"if (dst in 10.0.0.0/8 || dst in 100.64.0.0/10) { reject }\"\nadd chain=carrier-in rule=\"if (dst in 172.16.0.0/12 || dst in 192.168.0.0/16) { reject }\"\nadd chain=carrier-in rule=\"if (afi ipv4 && dst-len > 24) { reject }\"\nadd chain=carrier-in rule=\"if (afi ipv6 && dst-len > 64) { reject }\" \\\n    comment=\"48 on the real internet\"\nadd chain=carrier-in rule=\"rpki-verify roa\"\nadd chain=carrier-in rule=\"if (rpki invalid) { reject }\"\nadd chain=carrier-in rule=\"set bgp-local-pref 200; accept\"\nadd chain=carrier-out rule=\"if (dst == 203.0.113.0/24) { accept }\"\nadd chain=carrier-out rule=\"if (dst == 2001:db8::/32) { accept }\"\nadd chain=carrier-out rule=\"reject\" comment=\"never a road between two carriers\"\n/routing bgp connection\nadd name=carrier-v4 instance=island local.role=ebgp local.address=100.127.1.2 \\\n    remote.address=100.127.1.1 remote.as=64501 afi=ip use-bfd=yes input.filter=carrier-in \\\n    output.filter-chain=carrier-out\nadd name=carrier-v6 instance=island local.role=ebgp local.address=3fff:1::2 \\\n    remote.address=3fff:1::1 remote.as=64501 afi=ipv6 use-bfd=yes input.filter=carrier-in \\\n    output.filter-chain=carrier-out"}, {"step": 7, "title": "The Provider's Own Doors", "label": "EDGE1", "text": "/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept in-interface=up src-address=100.127.1.1 protocol=tcp \\\n    dst-port=179 comment=\"the carrier's BGP\"\nadd chain=input action=accept in-interface=up src-address=100.127.1.1 protocol=udp \\\n    dst-port=3784,3785 comment=\"and BFD\"\nadd chain=input action=accept in-interface=up protocol=icmp limit=20,20:packet\nadd chain=input action=accept in-interface=core src-address=10.255.0.0/24\nadd chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24\nadd chain=input action=drop\n/ip firewall raw\nadd chain=prerouting action=drop in-interface=up src-address=203.0.113.0/24 \\\n    comment=\"our own address, from outside\"\nadd chain=prerouting action=drop in-interface=up dst-address=!203.0.113.0/24 \\\n    src-address=!100.127.1.1 comment=\"not for us\"\nadd chain=prerouting action=drop in-interface=up dst-address=10.0.0.0/8\n/ip firewall filter\nadd chain=forward action=drop out-interface=up src-address=!203.0.113.0/24 \\\n    comment=\"only our own addresses leave the island\"\nadd chain=forward action=drop in-interface=up out-interface=up\n/ipv6 firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=icmpv6 limit=50,50:packet\nadd chain=input action=accept in-interface=up src-address=3fff:1::1/128 protocol=tcp \\\n    dst-port=179\nadd chain=input action=accept in-interface=up src-address=3fff:1::1/128 protocol=udp \\\n    dst-port=3784,3785\nadd chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop in-interface=up src-address=2001:db8::/32 \\\n    comment=\"our own address, from outside\"\nadd chain=forward action=accept in-interface=up dst-address=2001:db8:1000::/36 \\\n    comment=\"homes: their own router decides\"\nadd chain=forward action=drop in-interface=up comment=\"nothing else on the island\"\nadd chain=forward action=accept out-interface=up src-address=2001:db8:0:1::/64 \\\n    protocol=icmpv6 comment=\"packet too big, from the servers\"\nadd chain=forward action=drop out-interface=up src-address=!2001:db8:1000::/36", "mikrotik": "/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept in-interface=up src-address=100.127.1.1 protocol=tcp \\\n    dst-port=179 comment=\"the carrier's BGP\"\nadd chain=input action=accept in-interface=up src-address=100.127.1.1 protocol=udp \\\n    dst-port=3784,3785 comment=\"and BFD\"\nadd chain=input action=accept in-interface=up protocol=icmp limit=20,20:packet\nadd chain=input action=accept in-interface=core src-address=10.255.0.0/24\nadd chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24\nadd chain=input action=drop\n/ip firewall raw\nadd chain=prerouting action=drop in-interface=up src-address=203.0.113.0/24 \\\n    comment=\"our own address, from outside\"\nadd chain=prerouting action=drop in-interface=up dst-address=!203.0.113.0/24 \\\n    src-address=!100.127.1.1 comment=\"not for us\"\nadd chain=prerouting action=drop in-interface=up dst-address=10.0.0.0/8\n/ip firewall filter\nadd chain=forward action=drop out-interface=up src-address=!203.0.113.0/24 \\\n    comment=\"only our own addresses leave the island\"\nadd chain=forward action=drop in-interface=up out-interface=up\n/ipv6 firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=icmpv6 limit=50,50:packet\nadd chain=input action=accept in-interface=up src-address=3fff:1::1/128 protocol=tcp \\\n    dst-port=179\nadd chain=input action=accept in-interface=up src-address=3fff:1::1/128 protocol=udp \\\n    dst-port=3784,3785\nadd chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop in-interface=up src-address=2001:db8::/32 \\\n    comment=\"our own address, from outside\"\nadd chain=forward action=accept in-interface=up dst-address=2001:db8:1000::/36 \\\n    comment=\"homes: their own router decides\"\nadd chain=forward action=drop in-interface=up comment=\"nothing else on the island\"\nadd chain=forward action=accept out-interface=up src-address=2001:db8:0:1::/64 \\\n    protocol=icmpv6 comment=\"packet too big, from the servers\"\nadd chain=forward action=drop out-interface=up src-address=!2001:db8:1000::/36"}], "e2": [{"step": 1, "title": "Four Routers, One Network", "label": "EDGE2", "text": "/system identity set name=EDGE2\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/interface vlan add name=mgmt vlan-id=99 interface=core\n/ip address\nadd address=10.255.0.2/24 interface=core\nadd address=10.255.99.2/24 interface=mgmt\n/ipv6 address add address=2001:db8:0:1::2/64 interface=core advertise=no\n/system ntp client set enabled=yes\n/system ntp client servers add address=10.255.99.20", "mikrotik": "/system identity set name=EDGE2\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/interface vlan add name=mgmt vlan-id=99 interface=core\n/ip address\nadd address=10.255.0.2/24 interface=core\nadd address=10.255.99.2/24 interface=mgmt\n/ipv6 address add address=2001:db8:0:1::2/64 interface=core advertise=no\n/system ntp client set enabled=yes\n/system ntp client servers add address=10.255.99.20"}, {"step": 2, "title": "Who Serves Which Home", "label": "EDGE2", "text": "/routing bfd configuration add interfaces=core min-rx=300ms min-tx=300ms multiplier=3\n/routing bgp instance add name=island as=64500 router-id=10.255.0.2\n\n/routing filter rule\nadd chain=to-servers rule=\"if (dst == 0.0.0.0/0 || dst == ::/0) { accept }\" \\\n    comment=\"the servers need one way out, not the table\"\nadd chain=to-servers rule=\"reject\"\n/routing bgp connection\nadd name=EDGE1-v4 instance=island local.role=ibgp local.address=10.255.0.2 \\\n    remote.address=10.255.0.1 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self\nadd name=EDGE1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::2 \\\n    remote.address=2001:db8:0:1::1 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self\nadd name=BNG1-v4 instance=island local.role=ibgp local.address=10.255.0.2 \\\n    remote.address=10.255.0.11 remote.as=64500 afi=ip use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::2 \\\n    remote.address=2001:db8:0:1::11 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG2-v4 instance=island local.role=ibgp local.address=10.255.0.2 \\\n    remote.address=10.255.0.12 remote.as=64500 afi=ip use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::2 \\\n    remote.address=2001:db8:0:1::12 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers", "mikrotik": "/routing bfd configuration add interfaces=core min-rx=300ms min-tx=300ms multiplier=3\n/routing bgp instance add name=island as=64500 router-id=10.255.0.2\n\n/routing filter rule\nadd chain=to-servers rule=\"if (dst == 0.0.0.0/0 || dst == ::/0) { accept }\" \\\n    comment=\"the servers need one way out, not the table\"\nadd chain=to-servers rule=\"reject\"\n/routing bgp connection\nadd name=EDGE1-v4 instance=island local.role=ibgp local.address=10.255.0.2 \\\n    remote.address=10.255.0.1 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self\nadd name=EDGE1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::2 \\\n    remote.address=2001:db8:0:1::1 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self\nadd name=BNG1-v4 instance=island local.role=ibgp local.address=10.255.0.2 \\\n    remote.address=10.255.0.11 remote.as=64500 afi=ip use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::2 \\\n    remote.address=2001:db8:0:1::11 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG2-v4 instance=island local.role=ibgp local.address=10.255.0.2 \\\n    remote.address=10.255.0.12 remote.as=64500 afi=ip use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers\nadd name=BNG2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::2 \\\n    remote.address=2001:db8:0:1::12 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers"}, {"step": 3, "title": "Two Carriers, No Shortcut", "label": "EDGE2", "text": "/ip address add address=100.127.2.2/30 interface=up\n/ipv6 address add address=3fff:2::2/64 interface=up advertise=no\n/routing bfd configuration add interfaces=up min-rx=300ms min-tx=300ms multiplier=3\n/routing rpki add group=roa address=10.255.99.20 port=3323 refresh-interval=300 \\\n    retry-interval=60 expire-interval=172800\n/routing filter rule\nadd chain=carrier-in rule=\"if (dst in 203.0.113.0/24 || dst in 2001:db8::/32) { reject }\" \\\n    comment=\"our own\"\nadd chain=carrier-in rule=\"if (dst == 0.0.0.0/0 || dst == ::/0) { reject }\" \\\n    comment=\"no default\"\nadd chain=carrier-in rule=\"if (dst in 10.0.0.0/8 || dst in 100.64.0.0/10) { reject }\"\nadd chain=carrier-in rule=\"if (dst in 172.16.0.0/12 || dst in 192.168.0.0/16) { reject }\"\nadd chain=carrier-in rule=\"if (afi ipv4 && dst-len > 24) { reject }\"\nadd chain=carrier-in rule=\"if (afi ipv6 && dst-len > 64) { reject }\" \\\n    comment=\"48 on the real internet\"\nadd chain=carrier-in rule=\"rpki-verify roa\"\nadd chain=carrier-in rule=\"if (rpki invalid) { reject }\"\nadd chain=carrier-in rule=\"set bgp-local-pref 100; accept\"\nadd chain=carrier-out rule=\"if (dst == 203.0.113.0/24) { set bgp-path-prepend 2; accept }\"\nadd chain=carrier-out rule=\"if (dst == 2001:db8::/32) { set bgp-path-prepend 2; accept }\"\nadd chain=carrier-out rule=\"reject\" comment=\"never a road between two carriers\"\n/routing bgp connection\nadd name=carrier-v4 instance=island local.role=ebgp local.address=100.127.2.2 \\\n    remote.address=100.127.2.1 remote.as=64502 afi=ip use-bfd=yes input.filter=carrier-in \\\n    output.filter-chain=carrier-out\nadd name=carrier-v6 instance=island local.role=ebgp local.address=3fff:2::2 \\\n    remote.address=3fff:2::1 remote.as=64502 afi=ipv6 use-bfd=yes input.filter=carrier-in \\\n    output.filter-chain=carrier-out", "mikrotik": "/ip address add address=100.127.2.2/30 interface=up\n/ipv6 address add address=3fff:2::2/64 interface=up advertise=no\n/routing bfd configuration add interfaces=up min-rx=300ms min-tx=300ms multiplier=3\n/routing rpki add group=roa address=10.255.99.20 port=3323 refresh-interval=300 \\\n    retry-interval=60 expire-interval=172800\n/routing filter rule\nadd chain=carrier-in rule=\"if (dst in 203.0.113.0/24 || dst in 2001:db8::/32) { reject }\" \\\n    comment=\"our own\"\nadd chain=carrier-in rule=\"if (dst == 0.0.0.0/0 || dst == ::/0) { reject }\" \\\n    comment=\"no default\"\nadd chain=carrier-in rule=\"if (dst in 10.0.0.0/8 || dst in 100.64.0.0/10) { reject }\"\nadd chain=carrier-in rule=\"if (dst in 172.16.0.0/12 || dst in 192.168.0.0/16) { reject }\"\nadd chain=carrier-in rule=\"if (afi ipv4 && dst-len > 24) { reject }\"\nadd chain=carrier-in rule=\"if (afi ipv6 && dst-len > 64) { reject }\" \\\n    comment=\"48 on the real internet\"\nadd chain=carrier-in rule=\"rpki-verify roa\"\nadd chain=carrier-in rule=\"if (rpki invalid) { reject }\"\nadd chain=carrier-in rule=\"set bgp-local-pref 100; accept\"\nadd chain=carrier-out rule=\"if (dst == 203.0.113.0/24) { set bgp-path-prepend 2; accept }\"\nadd chain=carrier-out rule=\"if (dst == 2001:db8::/32) { set bgp-path-prepend 2; accept }\"\nadd chain=carrier-out rule=\"reject\" comment=\"never a road between two carriers\"\n/routing bgp connection\nadd name=carrier-v4 instance=island local.role=ebgp local.address=100.127.2.2 \\\n    remote.address=100.127.2.1 remote.as=64502 afi=ip use-bfd=yes input.filter=carrier-in \\\n    output.filter-chain=carrier-out\nadd name=carrier-v6 instance=island local.role=ebgp local.address=3fff:2::2 \\\n    remote.address=3fff:2::1 remote.as=64502 afi=ipv6 use-bfd=yes input.filter=carrier-in \\\n    output.filter-chain=carrier-out"}, {"step": 7, "title": "The Provider's Own Doors", "label": "EDGE2", "text": "/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept in-interface=up src-address=100.127.2.1 protocol=tcp \\\n    dst-port=179 comment=\"the carrier's BGP\"\nadd chain=input action=accept in-interface=up src-address=100.127.2.1 protocol=udp \\\n    dst-port=3784,3785 comment=\"and BFD\"\nadd chain=input action=accept in-interface=up protocol=icmp limit=20,20:packet\nadd chain=input action=accept in-interface=core src-address=10.255.0.0/24\nadd chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24\nadd chain=input action=drop\n/ip firewall raw\nadd chain=prerouting action=drop in-interface=up src-address=203.0.113.0/24 \\\n    comment=\"our own address, from outside\"\nadd chain=prerouting action=drop in-interface=up dst-address=!203.0.113.0/24 \\\n    src-address=!100.127.2.1 comment=\"not for us\"\nadd chain=prerouting action=drop in-interface=up dst-address=10.0.0.0/8\n/ip firewall filter\nadd chain=forward action=drop out-interface=up src-address=!203.0.113.0/24 \\\n    comment=\"only our own addresses leave the island\"\nadd chain=forward action=drop in-interface=up out-interface=up\n/ipv6 firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=icmpv6 limit=50,50:packet\nadd chain=input action=accept in-interface=up src-address=3fff:2::1/128 protocol=tcp \\\n    dst-port=179\nadd chain=input action=accept in-interface=up src-address=3fff:2::1/128 protocol=udp \\\n    dst-port=3784,3785\nadd chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop in-interface=up src-address=2001:db8::/32 \\\n    comment=\"our own address, from outside\"\nadd chain=forward action=accept in-interface=up dst-address=2001:db8:1000::/36 \\\n    comment=\"homes: their own router decides\"\nadd chain=forward action=drop in-interface=up comment=\"nothing else on the island\"\nadd chain=forward action=accept out-interface=up src-address=2001:db8:0:1::/64 \\\n    protocol=icmpv6 comment=\"packet too big, from the servers\"\nadd chain=forward action=drop out-interface=up src-address=!2001:db8:1000::/36", "mikrotik": "/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept in-interface=up src-address=100.127.2.1 protocol=tcp \\\n    dst-port=179 comment=\"the carrier's BGP\"\nadd chain=input action=accept in-interface=up src-address=100.127.2.1 protocol=udp \\\n    dst-port=3784,3785 comment=\"and BFD\"\nadd chain=input action=accept in-interface=up protocol=icmp limit=20,20:packet\nadd chain=input action=accept in-interface=core src-address=10.255.0.0/24\nadd chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24\nadd chain=input action=drop\n/ip firewall raw\nadd chain=prerouting action=drop in-interface=up src-address=203.0.113.0/24 \\\n    comment=\"our own address, from outside\"\nadd chain=prerouting action=drop in-interface=up dst-address=!203.0.113.0/24 \\\n    src-address=!100.127.2.1 comment=\"not for us\"\nadd chain=prerouting action=drop in-interface=up dst-address=10.0.0.0/8\n/ip firewall filter\nadd chain=forward action=drop out-interface=up src-address=!203.0.113.0/24 \\\n    comment=\"only our own addresses leave the island\"\nadd chain=forward action=drop in-interface=up out-interface=up\n/ipv6 firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=icmpv6 limit=50,50:packet\nadd chain=input action=accept in-interface=up src-address=3fff:2::1/128 protocol=tcp \\\n    dst-port=179\nadd chain=input action=accept in-interface=up src-address=3fff:2::1/128 protocol=udp \\\n    dst-port=3784,3785\nadd chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64\nadd chain=input action=drop\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop in-interface=up src-address=2001:db8::/32 \\\n    comment=\"our own address, from outside\"\nadd chain=forward action=accept in-interface=up dst-address=2001:db8:1000::/36 \\\n    comment=\"homes: their own router decides\"\nadd chain=forward action=drop in-interface=up comment=\"nothing else on the island\"\nadd chain=forward action=accept out-interface=up src-address=2001:db8:0:1::/64 \\\n    protocol=icmpv6 comment=\"packet too big, from the servers\"\nadd chain=forward action=drop out-interface=up src-address=!2001:db8:1000::/36"}], "b1": [{"step": 1, "title": "Four Routers, One Network", "label": "BNG1", "text": "/system identity set name=BNG1\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/interface vlan add name=mgmt vlan-id=99 interface=core\n/ip address\nadd address=10.255.0.11/24 interface=core\nadd address=10.255.99.11/24 interface=mgmt\n/ipv6 address add address=2001:db8:0:1::11/64 interface=core advertise=no\n/system ntp client set enabled=yes\n/system ntp client servers add address=10.255.99.20", "mikrotik": "/system identity set name=BNG1\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/interface vlan add name=mgmt vlan-id=99 interface=core\n/ip address\nadd address=10.255.0.11/24 interface=core\nadd address=10.255.99.11/24 interface=mgmt\n/ipv6 address add address=2001:db8:0:1::11/64 interface=core advertise=no\n/system ntp client set enabled=yes\n/system ntp client servers add address=10.255.99.20"}, {"step": 2, "title": "Who Serves Which Home", "label": "BNG1", "text": "/routing bfd configuration add interfaces=core min-rx=300ms min-tx=300ms multiplier=3\n/routing bgp instance add name=island as=64500 router-id=10.255.0.11\n\n/ip route\nadd dst-address=203.0.113.0/24 blackhole comment=\"the island\"\nadd dst-address=203.0.113.0/28 blackhole comment=\"this server's public addresses\"\n/ipv6 route add dst-address=2001:db8::/32 blackhole comment=\"the island\"\n/ip firewall address-list\nadd list=announce address=203.0.113.0/24\nadd list=announce address=203.0.113.0/28\n/ipv6 firewall address-list add list=announce address=2001:db8::/32\n/routing filter rule\nadd chain=homes rule=\"if (dst in 2001:db8:1000::/36 && dst-len == 56) { accept }\"\nadd chain=homes rule=\"if (dst in 203.0.113.0/24 || dst == 2001:db8::/32) { accept }\"\nadd chain=homes rule=\"reject\"\n/routing bgp connection\nadd name=EDGE1-v4 instance=island local.role=ibgp local.address=10.255.0.11 \\\n    remote.address=10.255.0.1 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \\\n    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes\nadd name=EDGE1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::11 \\\n    remote.address=2001:db8:0:1::1 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \\\n    output.filter-chain=homes\nadd name=EDGE2-v4 instance=island local.role=ibgp local.address=10.255.0.11 \\\n    remote.address=10.255.0.2 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \\\n    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes\nadd name=EDGE2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::11 \\\n    remote.address=2001:db8:0:1::2 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \\\n    output.filter-chain=homes", "mikrotik": "/routing bfd configuration add interfaces=core min-rx=300ms min-tx=300ms multiplier=3\n/routing bgp instance add name=island as=64500 router-id=10.255.0.11\n\n/ip route\nadd dst-address=203.0.113.0/24 blackhole comment=\"the island\"\nadd dst-address=203.0.113.0/28 blackhole comment=\"this server's public addresses\"\n/ipv6 route add dst-address=2001:db8::/32 blackhole comment=\"the island\"\n/ip firewall address-list\nadd list=announce address=203.0.113.0/24\nadd list=announce address=203.0.113.0/28\n/ipv6 firewall address-list add list=announce address=2001:db8::/32\n/routing filter rule\nadd chain=homes rule=\"if (dst in 2001:db8:1000::/36 && dst-len == 56) { accept }\"\nadd chain=homes rule=\"if (dst in 203.0.113.0/24 || dst == 2001:db8::/32) { accept }\"\nadd chain=homes rule=\"reject\"\n/routing bgp connection\nadd name=EDGE1-v4 instance=island local.role=ibgp local.address=10.255.0.11 \\\n    remote.address=10.255.0.1 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \\\n    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes\nadd name=EDGE1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::11 \\\n    remote.address=2001:db8:0:1::1 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \\\n    output.filter-chain=homes\nadd name=EDGE2-v4 instance=island local.role=ibgp local.address=10.255.0.11 \\\n    remote.address=10.255.0.2 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \\\n    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes\nadd name=EDGE2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::11 \\\n    remote.address=2001:db8:0:1::2 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \\\n    output.filter-chain=homes"}, {"step": 4, "title": "Four Hundred Front Doors", "label": "BNG1", "text": "/interface list add name=homes\n/ip address add address=100.64.255.1/32 interface=lo \\\n    comment=\"the address every home sees as its gateway\"\n/ppp profile add name=home local-address=100.64.255.1 dns-server=100.64.255.1 \\\n    change-tcp-mss=yes only-one=yes \\\n    interface-list=homes use-ipv6=yes\n/ppp aaa set use-radius=yes accounting=yes interim-update=5m\n/radius add service=ppp address=10.255.99.20 secret=\"********\" timeout=1s\n/interface pppoe-server server add service-name=island interface=acc default-profile=home \\\n    authentication=chap \\\n    max-mtu=1492 max-mru=1492 keepalive-timeout=10 one-session-per-host=yes disabled=no\n/ip dns set servers=9.9.9.9,149.112.112.112 allow-remote-requests=yes\n/ipv6 firewall mangle\nadd chain=forward protocol=tcp tcp-flags=syn in-interface-list=homes tcp-mss=1433-65535 \\\n    action=change-mss new-mss=1432 comment=\"change-tcp-mss does this for IPv4 only\"\nadd chain=forward protocol=tcp tcp-flags=syn out-interface-list=homes tcp-mss=1433-65535 \\\n    action=change-mss new-mss=1432", "mikrotik": "/interface list add name=homes\n/ip address add address=100.64.255.1/32 interface=lo \\\n    comment=\"the address every home sees as its gateway\"\n/ppp profile add name=home local-address=100.64.255.1 dns-server=100.64.255.1 \\\n    change-tcp-mss=yes only-one=yes \\\n    interface-list=homes use-ipv6=yes\n/ppp aaa set use-radius=yes accounting=yes interim-update=5m\n/radius add service=ppp address=10.255.99.20 secret=\"********\" timeout=1s\n/interface pppoe-server server add service-name=island interface=acc default-profile=home \\\n    authentication=chap \\\n    max-mtu=1492 max-mru=1492 keepalive-timeout=10 one-session-per-host=yes disabled=no\n/ip dns set servers=9.9.9.9,149.112.112.112 allow-remote-requests=yes\n/ipv6 firewall mangle\nadd chain=forward protocol=tcp tcp-flags=syn in-interface-list=homes tcp-mss=1433-65535 \\\n    action=change-mss new-mss=1432 comment=\"change-tcp-mss does this for IPv4 only\"\nadd chain=forward protocol=tcp tcp-flags=syn out-interface-list=homes tcp-mss=1433-65535 \\\n    action=change-mss new-mss=1432"}, {"step": 5, "title": "Fences Between Neighbours", "label": "BNG1", "text": "/ip settings set rp-filter=strict\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=drop connection-state=invalid\nadd chain=input action=accept protocol=udp dst-port=53 in-interface-list=homes\nadd chain=input action=accept protocol=tcp dst-port=53 in-interface-list=homes\nadd chain=input action=accept protocol=icmp in-interface-list=homes limit=20,20:packet\nadd chain=input action=drop in-interface-list=homes \\\n    comment=\"a home never reaches the router itself\"\nadd chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24 \\\n    comment=\"the provider's office\"\nadd chain=input action=accept in-interface=core src-address=10.255.0.0/24\nadd chain=input action=drop comment=\"everything else\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=drop in-interface-list=homes out-interface-list=homes \\\n    comment=\"no home reaches another\"\nadd chain=forward action=drop in-interface-list=homes dst-address-list=private \\\n    comment=\"no home reaches the provider\"\nadd chain=forward action=accept in-interface-list=homes out-interface=core\nadd chain=forward action=drop comment=\"everything else\"\n/ip firewall address-list\nadd list=private address=10.0.0.0/8\nadd list=private address=100.64.0.0/10\nadd list=private address=172.16.0.0/12\nadd list=private address=192.168.0.0/16\n/ipv6 firewall filter\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop in-interface-list=homes out-interface-list=homes\nadd chain=forward action=jump jump-target=own in-interface-list=homes \\\n    comment=\"step 6: each home, its own prefix\"\nadd chain=forward action=drop in-interface-list=homes dst-address=2001:db8::/36 \\\n    comment=\"the provider's own\"", "mikrotik": "/ip settings set rp-filter=strict\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=drop connection-state=invalid\nadd chain=input action=accept protocol=udp dst-port=53 in-interface-list=homes\nadd chain=input action=accept protocol=tcp dst-port=53 in-interface-list=homes\nadd chain=input action=accept protocol=icmp in-interface-list=homes limit=20,20:packet\nadd chain=input action=drop in-interface-list=homes \\\n    comment=\"a home never reaches the router itself\"\nadd chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24 \\\n    comment=\"the provider's office\"\nadd chain=input action=accept in-interface=core src-address=10.255.0.0/24\nadd chain=input action=drop comment=\"everything else\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=drop in-interface-list=homes out-interface-list=homes \\\n    comment=\"no home reaches another\"\nadd chain=forward action=drop in-interface-list=homes dst-address-list=private \\\n    comment=\"no home reaches the provider\"\nadd chain=forward action=accept in-interface-list=homes out-interface=core\nadd chain=forward action=drop comment=\"everything else\"\n/ip firewall address-list\nadd list=private address=10.0.0.0/8\nadd list=private address=100.64.0.0/10\nadd list=private address=172.16.0.0/12\nadd list=private address=192.168.0.0/16\n/ipv6 firewall filter\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop in-interface-list=homes out-interface-list=homes\nadd chain=forward action=jump jump-target=own in-interface-list=homes \\\n    comment=\"step 6: each home, its own prefix\"\nadd chain=forward action=drop in-interface-list=homes dst-address=2001:db8::/36 \\\n    comment=\"the provider's own\""}, {"step": 6, "title": "One Address for 32 Homes", "label": "BNG1", "text": "/ip firewall nat\nadd chain=srcnat out-interface=core src-address=100.64.0.10 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=1024-3023\nadd chain=srcnat out-interface=core src-address=100.64.0.10 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=1024-3023\nadd chain=srcnat out-interface=core src-address=100.64.0.11 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=3024-5023\nadd chain=srcnat out-interface=core src-address=100.64.0.11 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=3024-5023\nadd chain=srcnat out-interface=core src-address=100.64.0.12 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=5024-7023\nadd chain=srcnat out-interface=core src-address=100.64.0.12 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=5024-7023\nadd chain=srcnat out-interface=core src-address=100.64.0.0/10 protocol=icmp action=src-nat \\\n    to-addresses=203.0.113.0\nadd chain=srcnat out-interface=core src-address=10.255.0.11 dst-address=!10.0.0.0/8 \\\n    action=src-nat \\\n    to-addresses=203.0.113.15 comment=\"the server itself: names and updates\"\n/interface pppoe-server\nadd name=home1 user=home1 service=island\nadd name=home2 user=home2 service=island\nadd name=home3 user=home3 service=island\n/ipv6 firewall filter\nadd chain=own action=return in-interface=home1 src-address=2001:db8:1000:100::/56\nadd chain=own action=return in-interface=home2 src-address=2001:db8:1000:200::/56\nadd chain=own action=return in-interface=home3 src-address=2001:db8:1000:300::/56\nadd chain=own action=drop comment=\"another home's address\"\n# whoever is online already comes back, under the new name\n/ppp active remove [find]", "mikrotik": "/ip firewall nat\nadd chain=srcnat out-interface=core src-address=100.64.0.10 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=1024-3023\nadd chain=srcnat out-interface=core src-address=100.64.0.10 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=1024-3023\nadd chain=srcnat out-interface=core src-address=100.64.0.11 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=3024-5023\nadd chain=srcnat out-interface=core src-address=100.64.0.11 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=3024-5023\nadd chain=srcnat out-interface=core src-address=100.64.0.12 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=5024-7023\nadd chain=srcnat out-interface=core src-address=100.64.0.12 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.0 to-ports=5024-7023\nadd chain=srcnat out-interface=core src-address=100.64.0.0/10 protocol=icmp action=src-nat \\\n    to-addresses=203.0.113.0\nadd chain=srcnat out-interface=core src-address=10.255.0.11 dst-address=!10.0.0.0/8 \\\n    action=src-nat \\\n    to-addresses=203.0.113.15 comment=\"the server itself: names and updates\"\n/interface pppoe-server\nadd name=home1 user=home1 service=island\nadd name=home2 user=home2 service=island\nadd name=home3 user=home3 service=island\n/ipv6 firewall filter\nadd chain=own action=return in-interface=home1 src-address=2001:db8:1000:100::/56\nadd chain=own action=return in-interface=home2 src-address=2001:db8:1000:200::/56\nadd chain=own action=return in-interface=home3 src-address=2001:db8:1000:300::/56\nadd chain=own action=drop comment=\"another home's address\"\n# whoever is online already comes back, under the new name\n/ppp active remove [find]"}, {"step": 7, "title": "The Provider's Own Doors", "label": "BNG1", "text": "/ipv6 firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=icmpv6 limit=50,50:packet\nadd chain=input action=accept in-interface-list=homes protocol=udp dst-port=547 \\\n    src-address=fe80::/10 comment=\"homes ask for their prefix\"\nadd chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64\nadd chain=input action=drop\nadd chain=forward action=accept in-interface=core out-interface-list=homes \\\n    comment=\"the home router decides\"\nadd chain=forward action=accept in-interface-list=homes out-interface=core\nadd chain=forward action=drop", "mikrotik": "/ipv6 firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=icmpv6 limit=50,50:packet\nadd chain=input action=accept in-interface-list=homes protocol=udp dst-port=547 \\\n    src-address=fe80::/10 comment=\"homes ask for their prefix\"\nadd chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64\nadd chain=input action=drop\nadd chain=forward action=accept in-interface=core out-interface-list=homes \\\n    comment=\"the home router decides\"\nadd chain=forward action=accept in-interface-list=homes out-interface=core\nadd chain=forward action=drop"}], "b2": [{"step": 1, "title": "Four Routers, One Network", "label": "BNG2", "text": "/system identity set name=BNG2\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/interface vlan add name=mgmt vlan-id=99 interface=core\n/ip address\nadd address=10.255.0.12/24 interface=core\nadd address=10.255.99.12/24 interface=mgmt\n/ipv6 address add address=2001:db8:0:1::12/64 interface=core advertise=no\n/system ntp client set enabled=yes\n/system ntp client servers add address=10.255.99.20", "mikrotik": "/system identity set name=BNG2\n/system clock set time-zone-name=UTC\n/ip service disable telnet,ftp,www,api,api-ssl,winbox\n/ip ssh set strong-crypto=yes\n/tool mac-server set allowed-interface-list=none\n/tool mac-server mac-winbox set allowed-interface-list=none\n/tool mac-server ping set enabled=no\n/tool bandwidth-server set enabled=no\n/ip neighbor discovery-settings set discover-interface-list=none\n/interface vlan add name=mgmt vlan-id=99 interface=core\n/ip address\nadd address=10.255.0.12/24 interface=core\nadd address=10.255.99.12/24 interface=mgmt\n/ipv6 address add address=2001:db8:0:1::12/64 interface=core advertise=no\n/system ntp client set enabled=yes\n/system ntp client servers add address=10.255.99.20"}, {"step": 2, "title": "Who Serves Which Home", "label": "BNG2", "text": "/routing bfd configuration add interfaces=core min-rx=300ms min-tx=300ms multiplier=3\n/routing bgp instance add name=island as=64500 router-id=10.255.0.12\n\n/ip route\nadd dst-address=203.0.113.0/24 blackhole comment=\"the island\"\nadd dst-address=203.0.113.16/28 blackhole comment=\"this server's public addresses\"\n/ipv6 route add dst-address=2001:db8::/32 blackhole comment=\"the island\"\n/ip firewall address-list\nadd list=announce address=203.0.113.0/24\nadd list=announce address=203.0.113.16/28\n/ipv6 firewall address-list add list=announce address=2001:db8::/32\n/routing filter rule\nadd chain=homes rule=\"if (dst in 2001:db8:1000::/36 && dst-len == 56) { accept }\"\nadd chain=homes rule=\"if (dst in 203.0.113.0/24 || dst == 2001:db8::/32) { accept }\"\nadd chain=homes rule=\"reject\"\n/routing bgp connection\nadd name=EDGE1-v4 instance=island local.role=ibgp local.address=10.255.0.12 \\\n    remote.address=10.255.0.1 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \\\n    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes\nadd name=EDGE1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::12 \\\n    remote.address=2001:db8:0:1::1 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \\\n    output.filter-chain=homes\nadd name=EDGE2-v4 instance=island local.role=ibgp local.address=10.255.0.12 \\\n    remote.address=10.255.0.2 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \\\n    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes\nadd name=EDGE2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::12 \\\n    remote.address=2001:db8:0:1::2 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \\\n    output.filter-chain=homes", "mikrotik": "/routing bfd configuration add interfaces=core min-rx=300ms min-tx=300ms multiplier=3\n/routing bgp instance add name=island as=64500 router-id=10.255.0.12\n\n/ip route\nadd dst-address=203.0.113.0/24 blackhole comment=\"the island\"\nadd dst-address=203.0.113.16/28 blackhole comment=\"this server's public addresses\"\n/ipv6 route add dst-address=2001:db8::/32 blackhole comment=\"the island\"\n/ip firewall address-list\nadd list=announce address=203.0.113.0/24\nadd list=announce address=203.0.113.16/28\n/ipv6 firewall address-list add list=announce address=2001:db8::/32\n/routing filter rule\nadd chain=homes rule=\"if (dst in 2001:db8:1000::/36 && dst-len == 56) { accept }\"\nadd chain=homes rule=\"if (dst in 203.0.113.0/24 || dst == 2001:db8::/32) { accept }\"\nadd chain=homes rule=\"reject\"\n/routing bgp connection\nadd name=EDGE1-v4 instance=island local.role=ibgp local.address=10.255.0.12 \\\n    remote.address=10.255.0.1 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \\\n    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes\nadd name=EDGE1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::12 \\\n    remote.address=2001:db8:0:1::1 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \\\n    output.filter-chain=homes\nadd name=EDGE2-v4 instance=island local.role=ibgp local.address=10.255.0.12 \\\n    remote.address=10.255.0.2 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \\\n    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes\nadd name=EDGE2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::12 \\\n    remote.address=2001:db8:0:1::2 remote.as=64500 afi=ipv6 use-bfd=yes \\\n    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \\\n    output.filter-chain=homes"}, {"step": 4, "title": "Four Hundred Front Doors", "label": "BNG2", "text": "/interface list add name=homes\n/ip address add address=100.64.255.1/32 interface=lo \\\n    comment=\"the address every home sees as its gateway\"\n/ppp profile add name=home local-address=100.64.255.1 dns-server=100.64.255.1 \\\n    change-tcp-mss=yes only-one=yes \\\n    interface-list=homes use-ipv6=yes\n/ppp aaa set use-radius=yes accounting=yes interim-update=5m\n/radius add service=ppp address=10.255.99.20 secret=\"********\" timeout=1s\n/interface pppoe-server server add service-name=island interface=acc default-profile=home \\\n    authentication=chap \\\n    max-mtu=1492 max-mru=1492 keepalive-timeout=10 one-session-per-host=yes disabled=no\n/ip dns set servers=9.9.9.9,149.112.112.112 allow-remote-requests=yes\n/ipv6 firewall mangle\nadd chain=forward protocol=tcp tcp-flags=syn in-interface-list=homes tcp-mss=1433-65535 \\\n    action=change-mss new-mss=1432 comment=\"change-tcp-mss does this for IPv4 only\"\nadd chain=forward protocol=tcp tcp-flags=syn out-interface-list=homes tcp-mss=1433-65535 \\\n    action=change-mss new-mss=1432", "mikrotik": "/interface list add name=homes\n/ip address add address=100.64.255.1/32 interface=lo \\\n    comment=\"the address every home sees as its gateway\"\n/ppp profile add name=home local-address=100.64.255.1 dns-server=100.64.255.1 \\\n    change-tcp-mss=yes only-one=yes \\\n    interface-list=homes use-ipv6=yes\n/ppp aaa set use-radius=yes accounting=yes interim-update=5m\n/radius add service=ppp address=10.255.99.20 secret=\"********\" timeout=1s\n/interface pppoe-server server add service-name=island interface=acc default-profile=home \\\n    authentication=chap \\\n    max-mtu=1492 max-mru=1492 keepalive-timeout=10 one-session-per-host=yes disabled=no\n/ip dns set servers=9.9.9.9,149.112.112.112 allow-remote-requests=yes\n/ipv6 firewall mangle\nadd chain=forward protocol=tcp tcp-flags=syn in-interface-list=homes tcp-mss=1433-65535 \\\n    action=change-mss new-mss=1432 comment=\"change-tcp-mss does this for IPv4 only\"\nadd chain=forward protocol=tcp tcp-flags=syn out-interface-list=homes tcp-mss=1433-65535 \\\n    action=change-mss new-mss=1432"}, {"step": 5, "title": "Fences Between Neighbours", "label": "BNG2", "text": "/ip settings set rp-filter=strict\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=drop connection-state=invalid\nadd chain=input action=accept protocol=udp dst-port=53 in-interface-list=homes\nadd chain=input action=accept protocol=tcp dst-port=53 in-interface-list=homes\nadd chain=input action=accept protocol=icmp in-interface-list=homes limit=20,20:packet\nadd chain=input action=drop in-interface-list=homes \\\n    comment=\"a home never reaches the router itself\"\nadd chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24 \\\n    comment=\"the provider's office\"\nadd chain=input action=accept in-interface=core src-address=10.255.0.0/24\nadd chain=input action=drop comment=\"everything else\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=drop in-interface-list=homes out-interface-list=homes \\\n    comment=\"no home reaches another\"\nadd chain=forward action=drop in-interface-list=homes dst-address-list=private \\\n    comment=\"no home reaches the provider\"\nadd chain=forward action=accept in-interface-list=homes out-interface=core\nadd chain=forward action=drop comment=\"everything else\"\n/ip firewall address-list\nadd list=private address=10.0.0.0/8\nadd list=private address=100.64.0.0/10\nadd list=private address=172.16.0.0/12\nadd list=private address=192.168.0.0/16\n/ipv6 firewall filter\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop in-interface-list=homes out-interface-list=homes\nadd chain=forward action=jump jump-target=own in-interface-list=homes \\\n    comment=\"step 6: each home, its own prefix\"\nadd chain=forward action=drop in-interface-list=homes dst-address=2001:db8::/36 \\\n    comment=\"the provider's own\"", "mikrotik": "/ip settings set rp-filter=strict\n/ip firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=drop connection-state=invalid\nadd chain=input action=accept protocol=udp dst-port=53 in-interface-list=homes\nadd chain=input action=accept protocol=tcp dst-port=53 in-interface-list=homes\nadd chain=input action=accept protocol=icmp in-interface-list=homes limit=20,20:packet\nadd chain=input action=drop in-interface-list=homes \\\n    comment=\"a home never reaches the router itself\"\nadd chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24 \\\n    comment=\"the provider's office\"\nadd chain=input action=accept in-interface=core src-address=10.255.0.0/24\nadd chain=input action=drop comment=\"everything else\"\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop connection-state=invalid\nadd chain=forward action=drop in-interface-list=homes out-interface-list=homes \\\n    comment=\"no home reaches another\"\nadd chain=forward action=drop in-interface-list=homes dst-address-list=private \\\n    comment=\"no home reaches the provider\"\nadd chain=forward action=accept in-interface-list=homes out-interface=core\nadd chain=forward action=drop comment=\"everything else\"\n/ip firewall address-list\nadd list=private address=10.0.0.0/8\nadd list=private address=100.64.0.0/10\nadd list=private address=172.16.0.0/12\nadd list=private address=192.168.0.0/16\n/ipv6 firewall filter\nadd chain=forward action=accept connection-state=established,related\nadd chain=forward action=drop in-interface-list=homes out-interface-list=homes\nadd chain=forward action=jump jump-target=own in-interface-list=homes \\\n    comment=\"step 6: each home, its own prefix\"\nadd chain=forward action=drop in-interface-list=homes dst-address=2001:db8::/36 \\\n    comment=\"the provider's own\""}, {"step": 6, "title": "One Address for 32 Homes", "label": "BNG2", "text": "/ip firewall nat\nadd chain=srcnat out-interface=core src-address=100.64.0.10 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=1024-3023\nadd chain=srcnat out-interface=core src-address=100.64.0.10 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=1024-3023\nadd chain=srcnat out-interface=core src-address=100.64.0.11 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=3024-5023\nadd chain=srcnat out-interface=core src-address=100.64.0.11 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=3024-5023\nadd chain=srcnat out-interface=core src-address=100.64.0.12 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=5024-7023\nadd chain=srcnat out-interface=core src-address=100.64.0.12 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=5024-7023\nadd chain=srcnat out-interface=core src-address=100.64.0.0/10 protocol=icmp action=src-nat \\\n    to-addresses=203.0.113.16\nadd chain=srcnat out-interface=core src-address=10.255.0.12 dst-address=!10.0.0.0/8 \\\n    action=src-nat \\\n    to-addresses=203.0.113.31 comment=\"the server itself: names and updates\"\n/interface pppoe-server\nadd name=home1 user=home1 service=island\nadd name=home2 user=home2 service=island\nadd name=home3 user=home3 service=island\n/ipv6 firewall filter\nadd chain=own action=return in-interface=home1 src-address=2001:db8:1000:100::/56\nadd chain=own action=return in-interface=home2 src-address=2001:db8:1000:200::/56\nadd chain=own action=return in-interface=home3 src-address=2001:db8:1000:300::/56\nadd chain=own action=drop comment=\"another home's address\"\n# whoever is online already comes back, under the new name\n/ppp active remove [find]", "mikrotik": "/ip firewall nat\nadd chain=srcnat out-interface=core src-address=100.64.0.10 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=1024-3023\nadd chain=srcnat out-interface=core src-address=100.64.0.10 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=1024-3023\nadd chain=srcnat out-interface=core src-address=100.64.0.11 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=3024-5023\nadd chain=srcnat out-interface=core src-address=100.64.0.11 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=3024-5023\nadd chain=srcnat out-interface=core src-address=100.64.0.12 protocol=tcp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=5024-7023\nadd chain=srcnat out-interface=core src-address=100.64.0.12 protocol=udp action=src-nat \\\n    to-addresses=203.0.113.16 to-ports=5024-7023\nadd chain=srcnat out-interface=core src-address=100.64.0.0/10 protocol=icmp action=src-nat \\\n    to-addresses=203.0.113.16\nadd chain=srcnat out-interface=core src-address=10.255.0.12 dst-address=!10.0.0.0/8 \\\n    action=src-nat \\\n    to-addresses=203.0.113.31 comment=\"the server itself: names and updates\"\n/interface pppoe-server\nadd name=home1 user=home1 service=island\nadd name=home2 user=home2 service=island\nadd name=home3 user=home3 service=island\n/ipv6 firewall filter\nadd chain=own action=return in-interface=home1 src-address=2001:db8:1000:100::/56\nadd chain=own action=return in-interface=home2 src-address=2001:db8:1000:200::/56\nadd chain=own action=return in-interface=home3 src-address=2001:db8:1000:300::/56\nadd chain=own action=drop comment=\"another home's address\"\n# whoever is online already comes back, under the new name\n/ppp active remove [find]"}, {"step": 7, "title": "The Provider's Own Doors", "label": "BNG2", "text": "/ipv6 firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=icmpv6 limit=50,50:packet\nadd chain=input action=accept in-interface-list=homes protocol=udp dst-port=547 \\\n    src-address=fe80::/10 comment=\"homes ask for their prefix\"\nadd chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64\nadd chain=input action=drop\nadd chain=forward action=accept in-interface=core out-interface-list=homes \\\n    comment=\"the home router decides\"\nadd chain=forward action=accept in-interface-list=homes out-interface=core\nadd chain=forward action=drop", "mikrotik": "/ipv6 firewall filter\nadd chain=input action=accept connection-state=established,related\nadd chain=input action=accept protocol=icmpv6 limit=50,50:packet\nadd chain=input action=accept in-interface-list=homes protocol=udp dst-port=547 \\\n    src-address=fe80::/10 comment=\"homes ask for their prefix\"\nadd chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64\nadd chain=input action=drop\nadd chain=forward action=accept in-interface=core out-interface-list=homes \\\n    comment=\"the home router decides\"\nadd chain=forward action=accept in-interface-list=homes out-interface=core\nadd chain=forward action=drop"}]}}</script>
+</div>
+  </div>
+
+    <p class="dl-configs" style="font-size:.85rem;margin:-.4rem 0 2rem;"><strong>Download every device:</strong> <a href="configs/build-island-provider-mikrotik.rsc" download>MikroTik .rsc</a> <span style="color:var(--body);">— ran in my lab, review before use</span></p>
+
+<div class="thesis-card">
+  <p>This is part 22 of the <a href="build-index.html">Build series</a>. The other networks buy their internet somewhere. This one sells it, and that changes what "it works" means.</p>  <p>The rule: <strong>everything that breaks in the provider's network is the provider's problem.</strong> The customer reboots nothing and calls nobody.</p>  <p>You don't need an island for this. A valley, a marina, a campsite or a block of flats that shares two lines has the same questions: what happens when one line dies, who is who, and what can one guest do to another.</p>    <div class="prereqs-label">Prerequisites</div>
+    <ul class="prereqs-list">
+      <li><a href="mikrotik-bgp-dual-isp.html">BGP with two providers</a> and a <a href="mikrotik-pppoe-server.html">PPPoE server</a>, at least once in a lab</li>
+      <li>A basic RouterOS firewall, and <a href="ipv6-prefix-delegation.html">how IPv6 prefixes reach a home</a></li>
+      <li>RouterOS 7.24 for the commands as written</li>
+    </ul>
+    <p style="margin:1rem 0 0;font-size:.88rem;">Click any word with a <span class="xp-q">?</span> for a short explanation. If you know it already, read on: you won't miss anything.</p>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">What was run and what wasn't</span>
+    <p>The island, the provider and its customers are invented. The configuration ran on virtual MikroTik routers (CHR 7.24.4), with two pretend carriers, a pretend internet, two homes instead of four hundred, and no radio. A free CHR passes only 1 Mb/s per interface, so speeds are scaled down and only the shares mean something. The hardware is a proposal from data sheets. None of it was on my desk.</p>
+  </div>
+
+  <!-- 01 -->
+  <p class="section-num" id="sec-01">01</p>
+  <h2 class="section-title">The Brief</h2>
+  <p class="section-thesis"><em>Four hundred homes, and no second provider they could switch to.</em></p>
+
+  <p>The island has three hills with a tower on each. Homes have a small dish on the roof that looks at the nearest tower. The internet arrives twice: over a cable on the sea floor, which is fast, and over a radio link from the next island, which isn't. Two people run all of this, and one of them is on the ferry.</p>
+<table class="cheat">
+    <thead><tr><th>Requirement</th><th>What must hold</th></tr></thead>
+    <tbody><tr><td>R1 The cable breaks</td><td>Homes are back over the radio link in seconds, and return by themselves.</td></tr><tr><td>R2 A server dies</td><td>Its homes dial the other one. Nobody touches a home router.</td></tr><tr><td>R3 Not a shortcut</td><td>The island never carries traffic between its two carriers, and announces only its own addresses.</td></tr><tr><td>R4 Stolen routes</td><td>A route with the wrong origin is refused. A dead validator doesn't stop anybody's internet.</td></tr><tr><td>R5 Fences</td><td>A home can't reach another home or the provider's equipment, and can't send under somebody else's address.</td></tr><tr><td>R6 Who was it?</td><td>"Who had 203.0.113.9, port 23417, last Tuesday?" has one answer, without a log of every connection.</td></tr><tr><td>R7 Fixed IPv6</td><td>Every home keeps its prefix, whichever server it dials.</td></tr><tr><td>R8 Whole pages</td><td>PPPoE takes 8 bytes from every packet, and nobody notices.</td></tr><tr><td>R9 Fair speed</td><td>A home gets what it pays for. A busy home doesn't slow the next one.</td></tr></tbody>
+  </table>
+
+  <!-- 02 -->
+  <p class="section-num" id="sec-02">02</p>
+  <h2 class="section-title">One Good Day and Two Bad Ones</h2>
+  <p class="section-thesis"><em>Two carriers, two edges, two servers. Each pair fails on its own.</em></p>
+
+  <div class="diagram-wrap">
+<svg viewBox="0 0 760 536" role="img" aria-label="Three situations: a normal day, the sea cable cut, and one PPPoE server dead, with the way the traffic of one home takes in each">
+<line x1="112" y1="103" x2="292" y2="66" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="112" y1="103" x2="292" y2="140" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="66" x2="470" y2="66" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="66" x2="470" y2="140" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="140" x2="470" y2="66" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="140" x2="470" y2="140" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="470" y1="66" x2="664" y2="66" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="470" y1="140" x2="664" y2="140" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="112" y1="103" x2="292" y2="66" style="stroke:var(--defender);stroke-width:3.4;"/>
+<line x1="292" y1="66" x2="470" y2="66" style="stroke:var(--defender);stroke-width:3.4;"/>
+<line x1="470" y1="66" x2="664" y2="66" style="stroke:var(--defender);stroke-width:3.4;"/>
+<text class="lf-name" x="14" y="36">1 · A normal day</text>
+<text class="lf-name lf-e" x="746" y="36" style="fill:var(--accent);"></text>
+<g class="dev"><rect x="96.0" y="87.0" width="32" height="32" rx="4" style="fill:var(--card);"/><use href="#lfi-dish" x="98.0" y="89.0" width="28" height="28" style="color:var(--defender);"/><text class="lft-name lft-c" x="112" y="128.0">HOME</text><text data-model="" class="lft-chip lft-c" x="112" y="138.0">LHG 5 ax</text></g>
+<g class="dev"><rect x="267.0" y="48.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="269.0" y="50.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="292" y="93.0">BNG1</text><text data-model="" class="lft-chip lft-c" x="292" y="103.0">CCR2004-16G-2S+</text></g>
+<g class="dev"><rect x="267.0" y="122.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="269.0" y="124.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="292" y="167.0">BNG2</text><text data-model="" class="lft-chip lft-c" x="292" y="177.0">CCR2004-16G-2S+</text></g>
+<g class="dev"><rect x="445.0" y="48.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="447.0" y="50.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="470" y="93.0">EDGE1</text><text data-model="" class="lft-chip lft-c" x="470" y="103.0">CCR2116-12G-4S+</text></g>
+<g class="dev"><rect x="445.0" y="122.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="447.0" y="124.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="470" y="167.0">EDGE2</text><text data-model="" class="lft-chip lft-c" x="470" y="177.0">CCR2116-12G-4S+</text></g>
+<use href="#lfi-cloud" x="624" y="48" width="80" height="37" style="color:var(--defender);"/>
+<text class="lft-chip lft-c" x="664" y="95">sea cable</text>
+<use href="#lfi-cloud" x="624" y="122" width="80" height="37" style="color:var(--defender);"/>
+<text class="lft-chip lft-c" x="664" y="169">radio link</text>
+<line x1="112" y1="275" x2="292" y2="238" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="112" y1="275" x2="292" y2="312" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="238" x2="470" y2="238" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="238" x2="470" y2="312" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="312" x2="470" y2="238" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="312" x2="470" y2="312" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="470" y1="238" x2="664" y2="238" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="470" y1="312" x2="664" y2="312" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="112" y1="275" x2="292" y2="238" style="stroke:var(--defender);stroke-width:3.4;"/>
+<line x1="292" y1="238" x2="470" y2="238" style="stroke:var(--defender);stroke-width:3.4;"/>
+<line x1="470" y1="312" x2="664" y2="312" style="stroke:var(--defender);stroke-width:3.4;"/>
+<path d="M490,242 C562,252 562,298 490,308" style="fill:none;stroke:var(--defender);stroke-width:3.4;"/>
+<line x1="12" y1="190" x2="748" y2="190" style="stroke:var(--rule);"/>
+<text class="lf-name" x="14" y="208">2 · The sea cable is cut</text>
+<text class="lf-name lf-e" x="746" y="208" style="fill:var(--accent);">0.8 s of silence</text>
+<g class="dev"><rect x="96.0" y="259.0" width="32" height="32" rx="4" style="fill:var(--card);"/><use href="#lfi-dish" x="98.0" y="261.0" width="28" height="28" style="color:var(--defender);"/><text class="lft-name lft-c" x="112" y="300.0">HOME</text><text data-model="" class="lft-chip lft-c" x="112" y="310.0">LHG 5 ax</text></g>
+<g class="dev"><rect x="267.0" y="220.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="269.0" y="222.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="292" y="265.0">BNG1</text><text data-model="" class="lft-chip lft-c" x="292" y="275.0">CCR2004-16G-2S+</text></g>
+<g class="dev"><rect x="267.0" y="294.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="269.0" y="296.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="292" y="339.0">BNG2</text><text data-model="" class="lft-chip lft-c" x="292" y="349.0">CCR2004-16G-2S+</text></g>
+<g class="dev"><rect x="445.0" y="220.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="447.0" y="222.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="470" y="265.0">EDGE1</text><text data-model="" class="lft-chip lft-c" x="470" y="275.0">CCR2116-12G-4S+</text></g>
+<g class="dev"><rect x="445.0" y="294.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="447.0" y="296.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="470" y="339.0">EDGE2</text><text data-model="" class="lft-chip lft-c" x="470" y="349.0">CCR2116-12G-4S+</text></g>
+<use href="#lfi-cloud" x="624" y="220" width="80" height="37" style="color:var(--rule);"/>
+<text class="lft-chip lft-c" x="664" y="267">sea cable</text>
+<use href="#lfi-cloud" x="624" y="294" width="80" height="37" style="color:var(--defender);"/>
+<text class="lft-chip lft-c" x="664" y="341">radio link</text>
+<path d="M557.0 228 L577.0 248 M577.0 228 L557.0 248" style="stroke:var(--accent);stroke-width:3.5;"/>
+<line x1="112" y1="447" x2="292" y2="410" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="112" y1="447" x2="292" y2="484" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="410" x2="470" y2="410" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="410" x2="470" y2="484" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="484" x2="470" y2="410" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="292" y1="484" x2="470" y2="484" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="470" y1="410" x2="664" y2="410" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="470" y1="484" x2="664" y2="484" style="stroke:var(--body);stroke-width:1;opacity:.35;"/>
+<line x1="112" y1="447" x2="292" y2="484" style="stroke:var(--defender);stroke-width:3.4;"/>
+<line x1="292" y1="484" x2="470" y2="410" style="stroke:var(--defender);stroke-width:3.4;"/>
+<line x1="470" y1="410" x2="664" y2="410" style="stroke:var(--defender);stroke-width:3.4;"/>
+<line x1="12" y1="362" x2="748" y2="362" style="stroke:var(--rule);"/>
+<text class="lf-name" x="14" y="380">3 · BNG1 loses power</text>
+<text class="lf-name lf-e" x="746" y="380" style="fill:var(--accent);">22.6 s of silence</text>
+<g class="dev"><rect x="96.0" y="431.0" width="32" height="32" rx="4" style="fill:var(--card);"/><use href="#lfi-dish" x="98.0" y="433.0" width="28" height="28" style="color:var(--defender);"/><text class="lft-name lft-c" x="112" y="472.0">HOME</text><text data-model="" class="lft-chip lft-c" x="112" y="482.0">LHG 5 ax</text></g>
+<g class="dev"><rect x="267.0" y="392.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="269.0" y="394.0" width="46" height="32" style="color:var(--rule);"/><text class="lft-name lft-c" x="292" y="437.0">BNG1</text><text data-model="" class="lft-chip lft-c" x="292" y="447.0">CCR2004-16G-2S+</text></g>
+<g class="dev"><rect x="267.0" y="466.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="269.0" y="468.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="292" y="511.0">BNG2</text><text data-model="" class="lft-chip lft-c" x="292" y="521.0">CCR2004-16G-2S+</text></g>
+<g class="dev"><rect x="445.0" y="392.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="447.0" y="394.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="470" y="437.0">EDGE1</text><text data-model="" class="lft-chip lft-c" x="470" y="447.0">CCR2116-12G-4S+</text></g>
+<g class="dev"><rect x="445.0" y="466.0" width="50" height="36" rx="4" style="fill:var(--card);"/><use href="#lfi-router" x="447.0" y="468.0" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="470" y="511.0">EDGE2</text><text data-model="" class="lft-chip lft-c" x="470" y="521.0">CCR2116-12G-4S+</text></g>
+<use href="#lfi-cloud" x="624" y="392" width="80" height="37" style="color:var(--defender);"/>
+<text class="lft-chip lft-c" x="664" y="439">sea cable</text>
+<use href="#lfi-cloud" x="624" y="466" width="80" height="37" style="color:var(--defender);"/>
+<text class="lft-chip lft-c" x="664" y="513">radio link</text>
+<path d="M282 400 L302 420 M302 400 L282 420" style="stroke:var(--accent);stroke-width:3.5;"/>
+</svg>
+  </div>
+  <p>The thick line is the way of one home. When the cable breaks, the home still talks to the same server, and EDGE1 passes everything on to EDGE2. When the server dies, the home has to log in again, and that takes longer. The two numbers come from the lab: a ping five times a second, and the longest silence in it.</p>
+  <p>This is why no box has two jobs. If the router with the login sessions also spoke to the carriers, a mistake in the carrier's part could take two hundred homes offline.</p>
+
+  <!-- 03 -->
+  <p class="section-num" id="sec-03">03</p>
+  <h2 class="section-title">Eight Design Decisions</h2>
+  <p class="section-thesis"><em>Most of them move work from the bad day to today.</em></p>
+
+  <ul class="prereqs-list" style="margin-bottom:1.2rem;">
+    <li><strong>Two edges with one carrier each, and two servers.</strong> A mistake on one of them stays on one of them.</li>
+    <li><strong>Translation happens on the server, not on the edge.</strong> A packet may leave by one edge and its answer return by the other. Only the server sees both, so only the server can translate.</li>
+    <li><strong>The mapping is arithmetic.</strong> Each customer number has a fixed inside address and fixed ports on each server. What can be calculated needs no log.</li>
+    <li><strong>One list of customers.</strong> Both servers ask it. Address, speed and IPv6 prefix come from there, so a home looks the same on either server.</li>
+    <li><strong>No OSPF.</strong> The four routers stand in one network and see each other directly. The first site with a second hop needs a protocol like that. This one doesn't.</li>
+    <li><strong>Full table, no default route.</strong> If a carrier also gave us a default, a route we refuse in step 3 would still leave through it. The traffic would go to the thief anyway.</li>
+    <li><strong>The servers announce the island, the edges only pass it on.</strong> An edge that has lost both servers has nothing left to announce, so the world stops sending to it.</li>
+    <li><strong>Towers only switch.</strong> They keep homes apart and do nothing else. The first router a home meets is the server.</li>
+  </ul>
+
+  <!-- 04 -->
+  <p class="section-num" id="sec-04">04</p>
+  <h2 class="section-title">The Plan</h2>
+  <p class="section-thesis"><em>Documentation addresses throughout. Yours come from your registry and your carriers.</em></p>
+
+<table class="cheat">
+    <thead><tr><th>Network</th><th>What it is</th></tr></thead>
+    <tbody><tr><td>203.0.113.0/24</td><td>the island's public IPv4. <code>.0–.15</code> on BNG1, <code>.16–.31</code> on BNG2, the rest is free</td></tr><tr><td>2001:db8::/32</td><td>the island's IPv6. Homes live in <code>2001:db8:1000::/36</code>, one /56 each</td></tr><tr><td>100.64.0.0/16</td><td>homes on the inside. This is part of <a href="https://www.rfc-editor.org/rfc/rfc6598">the shared range</a>, made for exactly this: providers use it behind their translation, and it must not leave their network</td></tr><tr><td>10.255.0.0/24</td><td>the core: <code>.1 .2</code> edges, <code>.11 .12</code> servers</td></tr><tr><td>10.255.99.0/24</td><td>management, VLAN 99. <code>.20</code> is the office server: customer list, RPKI validator, clock</td></tr><tr><td>100.127.1.0/30, .2.0/30</td><td>the links to the carriers. Invented too. The real ones are the carrier's</td></tr><tr><td>AS 64500</td><td>the island. The sea cable's carrier is 64501, the radio link's is 64502</td></tr></tbody>
+  </table>
+<table class="cheat">
+    <thead><tr><th>Box</th><th>Model</th><th>Why this one</th></tr></thead>
+    <tbody><tr><td>EDGE1, EDGE2</td><td><a href="https://mikrotik.com/product/ccr2116_12g_4splus" style="white-space:nowrap;">CCR2116-12G-4S+</a></td><td>16 GB of memory. In January 2026 the <button type="button" class="xp" popovertarget="xp-table">full table</button> had <a href="https://blog.apnic.net/2026/01/08/bgp-in-2025/">about 1,050,000 IPv4 and 241,800 IPv6 prefixes</a></td></tr><tr><td>BNG1, BNG2</td><td><a href="https://mikrotik.com/product/ccr2004_16g_2splus" style="white-space:nowrap;">CCR2004-16G-2S+</a></td><td>two 10G ports, one to each side, and a level 6 licence. <a href="https://manual.mikrotik.com/docs/getting-started/routeros-licensing/mikrotik-hardware/">Level 5 ends at 500 PPPoE sessions</a>, level 6 has no limit</td></tr><tr><td>CORE-SW, TOWER-SW</td><td><a href="https://mikrotik.com/product/crs309_1g_8s_in" style="white-space:nowrap;">CRS309-1G-8S+IN</a></td><td>eight SFP+ ports: four routers on one, two servers and three towers on the other</td></tr><tr><td>TOWER 1 to 3</td><td><a href="https://mikrotik.com/product/netpower_16p" style="white-space:nowrap;">CRS318-16P-2S+OUT</a></td><td>sold as netPower 16P: an outdoor switch that powers up to sixteen antennas and has a fibre uplink</td></tr><tr><td>Sector antennas</td><td><a href="https://mikrotik.com/product/mantbox_ax_15s" style="white-space:nowrap;">mANTBox ax 15s</a></td><td>need 18 to 28 V, so the tower switch gets a 24 V supply</td></tr><tr><td>On the roof</td><td><a href="https://mikrotik.com/product/lhg_5_ax" style="white-space:nowrap;">LHG 5 ax</a></td><td>a dish that only bridges</td></tr><tr><td>In the home</td><td><a href="https://mikrotik.com/product/hap_ax_lite" style="white-space:nowrap;">hAP ax lite</a></td><td>four ports and Wi-Fi. This is where the PPPoE login lives</td></tr></tbody>
+  </table>
+  <p>How many antennas a hill needs depends on the hill. I give no number, because I haven't measured one.</p>
+
+  <!-- 05 · Step 1 of 7 -->
+  <p class="section-num" id="step-1">05 · Step 1 of 7</p>
+  <h2 class="section-title">Four Routers, One Network</h2>
+  <p class="section-thesis"><em>Everything a stranger could use is off before the first cable goes outside.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="1">▲ Show step 1 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Four routers, one core network, one management VLAN. In this step they differ only in their name and the last number of their addresses.</p>
+  <div class="term-wrap"><span class="term-label">EDGE1 · step 1</span><pre class="term">/system identity set name=EDGE1
+/system clock set time-zone-name=UTC
+/ip service disable telnet,ftp,www,api,api-ssl,winbox
+/ip ssh set strong-crypto=yes
+/tool mac-server set allowed-interface-list=none
+/tool mac-server mac-winbox set allowed-interface-list=none
+/tool mac-server ping set enabled=no
+/tool bandwidth-server set enabled=no
+/ip neighbor discovery-settings set discover-interface-list=none
+/interface vlan add name=mgmt vlan-id=99 interface=core
+/ip address
+add address=10.255.0.1/24 interface=core
+add address=10.255.99.1/24 interface=mgmt
+/ipv6 address add address=2001:db8:0:1::1/64 interface=core advertise=no
+/system ntp client set enabled=yes
+/system ntp client servers add address=10.255.99.20</pre></div>
+  <p>The clock looks like a detail. In step 6 a question arrives with a time in it, and an answer is only as good as the clock that wrote it down. All four take the time from the office server, <code>10.255.99.20</code>.</p>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>From the office, SSH reaches all four routers on their <code>10.255.99.x</code> address.</li><li><code>/system ntp client print</code> says <code>synchronized</code> on each of them.</li></ul>
+  </div>
+
+  <!-- 06 · Step 2 of 7 -->
+  <p class="section-num" id="step-2">06 · Step 2 of 7</p>
+  <h2 class="section-title">Who Serves Which Home</h2>
+  <p class="section-thesis"><em>The servers say what they serve. The edges say "I am the way out".</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="2">▲ Show step 2 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>All four speak <button type="button" class="xp" popovertarget="xp-bgp">BGP</button> with their neighbours inside. The <button type="button" class="xp" popovertarget="xp-bng">servers</button> announce three things to both edges: the island as a whole, their own sixteen public addresses, and the IPv6 prefix of each home that is logged in at the moment. When a home moves to the other server, its prefix moves with it, and the edges learn that by themselves.</p>
+  <div class="term-wrap"><span class="term-label">BNG1 · step 2</span><pre class="term">/routing bfd configuration add interfaces=core min-rx=300ms min-tx=300ms multiplier=3
+/routing bgp instance add name=island as=64500 router-id=10.255.0.11
+
+/ip route
+add dst-address=203.0.113.0/24 blackhole comment="the island"
+add dst-address=203.0.113.0/28 blackhole comment="this server's public addresses"
+/ipv6 route add dst-address=2001:db8::/32 blackhole comment="the island"
+/ip firewall address-list
+add list=announce address=203.0.113.0/24
+add list=announce address=203.0.113.0/28
+/ipv6 firewall address-list add list=announce address=2001:db8::/32
+/routing filter rule
+add chain=homes rule="if (dst in 2001:db8:1000::/36 &amp;&amp; dst-len == 56) { accept }"
+add chain=homes rule="if (dst in 203.0.113.0/24 || dst == 2001:db8::/32) { accept }"
+add chain=homes rule="reject"
+/routing bgp connection
+add name=EDGE1-v4 instance=island local.role=ibgp local.address=10.255.0.11 \
+    remote.address=10.255.0.1 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \
+    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes
+add name=EDGE1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::11 \
+    remote.address=2001:db8:0:1::1 remote.as=64500 afi=ipv6 use-bfd=yes \
+    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \
+    output.filter-chain=homes
+add name=EDGE2-v4 instance=island local.role=ibgp local.address=10.255.0.11 \
+    remote.address=10.255.0.2 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self \
+    output.network=announce output.redistribute=dhcp,static output.filter-chain=homes
+add name=EDGE2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::11 \
+    remote.address=2001:db8:0:1::2 remote.as=64500 afi=ipv6 use-bfd=yes \
+    nexthop-choice=force-self output.network=announce output.redistribute=dhcp,static \
+    output.filter-chain=homes</pre></div>
+  <p>The <button type="button" class="xp" popovertarget="xp-hole">blackhole</button> routes keep the announcement steady. The island is announced as one block, whether three homes are online or all of them.</p>
+  <p>In the other direction the edges send a single line: a default route. The servers don't need a million routes to know that the way out is "there". An edge whose own carrier is gone still offers itself, because it knows the way through the other edge.</p>
+  <div class="term-wrap"><span class="term-label">EDGE1 · step 2</span><pre class="term">/routing filter rule
+add chain=to-servers rule="if (dst == 0.0.0.0/0 || dst == ::/0) { accept }" \
+    comment="the servers need one way out, not the table"
+add chain=to-servers rule="reject"
+/routing bgp connection
+add name=EDGE2-v4 instance=island local.role=ibgp local.address=10.255.0.1 \
+    remote.address=10.255.0.2 remote.as=64500 afi=ip use-bfd=yes nexthop-choice=force-self
+add name=EDGE2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::1 \
+    remote.address=2001:db8:0:1::2 remote.as=64500 afi=ipv6 use-bfd=yes \
+    nexthop-choice=force-self
+add name=BNG1-v4 instance=island local.role=ibgp local.address=10.255.0.1 \
+    remote.address=10.255.0.11 remote.as=64500 afi=ip use-bfd=yes \
+    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers
+add name=BNG1-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::1 \
+    remote.address=2001:db8:0:1::11 remote.as=64500 afi=ipv6 use-bfd=yes \
+    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers
+add name=BNG2-v4 instance=island local.role=ibgp local.address=10.255.0.1 \
+    remote.address=10.255.0.12 remote.as=64500 afi=ip use-bfd=yes \
+    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers
+add name=BNG2-v6 instance=island local.role=ibgp local.address=2001:db8:0:1::1 \
+    remote.address=2001:db8:0:1::12 remote.as=64500 afi=ipv6 use-bfd=yes \
+    nexthop-choice=force-self output.default-originate=always output.filter-chain=to-servers
+<span class="cmt"># (shortened: the explorer and the download have every line)</span></pre></div>
+  <p><button type="button" class="xp" popovertarget="xp-bfd">BFD</button> watches every one of these sessions. Without it, BGP waits for its hold time before it believes that a silent neighbour is gone.</p>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li><code>/routing bgp session print</code> on an edge: three neighbours, each once for IPv4 and once for IPv6.</li><li><code>/ip route print where bgp</code> on a server: only <code>0.0.0.0/0</code>.</li></ul>
+  </div>
+
+  <!-- 07 · Step 3 of 7 -->
+  <p class="section-num" id="step-3">07 · Step 3 of 7</p>
+  <h2 class="section-title">Two Carriers, No Shortcut</h2>
+  <p class="section-thesis"><em>What comes in is checked. What goes out is two prefixes.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="3">▲ Show step 3 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>Each edge gets the full table from its carrier. The filter reads from top to bottom: refuse our own addresses, refuse a default route, refuse private networks, refuse pieces that are too small. Then it asks the validator, and refuses what is wrong.</p>
+  <div class="term-wrap"><span class="term-label">EDGE1 · step 3</span><pre class="term">/ip address add address=100.127.1.2/30 interface=up
+/ipv6 address add address=3fff:1::2/64 interface=up advertise=no
+/routing bfd configuration add interfaces=up min-rx=300ms min-tx=300ms multiplier=3
+/routing rpki add group=roa address=10.255.99.20 port=3323 refresh-interval=300 \
+    retry-interval=60 expire-interval=172800
+/routing filter rule
+add chain=carrier-in rule="if (dst in 203.0.113.0/24 || dst in 2001:db8::/32) { reject }" \
+    comment="our own"
+add chain=carrier-in rule="if (dst == 0.0.0.0/0 || dst == ::/0) { reject }" \
+    comment="no default"
+add chain=carrier-in rule="if (dst in 10.0.0.0/8 || dst in 100.64.0.0/10) { reject }"
+add chain=carrier-in rule="if (dst in 172.16.0.0/12 || dst in 192.168.0.0/16) { reject }"
+add chain=carrier-in rule="if (afi ipv4 &amp;&amp; dst-len &gt; 24) { reject }"
+add chain=carrier-in rule="if (afi ipv6 &amp;&amp; dst-len &gt; 64) { reject }" \
+    comment="48 on the real internet"
+add chain=carrier-in rule="rpki-verify roa"
+add chain=carrier-in rule="if (rpki invalid) { reject }"
+add chain=carrier-in rule="set bgp-local-pref 200; accept"
+add chain=carrier-out rule="if (dst == 203.0.113.0/24) { accept }"
+add chain=carrier-out rule="if (dst == 2001:db8::/32) { accept }"
+add chain=carrier-out rule="reject" comment="never a road between two carriers"
+/routing bgp connection
+add name=carrier-v4 instance=island local.role=ebgp local.address=100.127.1.2 \
+    remote.address=100.127.1.1 remote.as=64501 afi=ip use-bfd=yes input.filter=carrier-in \
+    output.filter-chain=carrier-out
+add name=carrier-v6 instance=island local.role=ebgp local.address=3fff:1::2 \
+    remote.address=3fff:1::1 remote.as=64501 afi=ipv6 use-bfd=yes input.filter=carrier-in \
+    output.filter-chain=carrier-out</pre></div>
+  <p>EDGE2 has its own link addresses and two real differences. Its routes get preference 100 and not 200, so the island prefers the cable. And it announces the island with its own number two extra times, which makes that road look longer to the rest of the world. That is a request. Other networks may ignore it.</p>
+  <p><strong>Not a shortcut.</strong> <code>carrier-out</code> lets the island's two prefixes through and rejects everything else. Without the last line, each carrier could hear the other carrier's routes from us, and traffic between two large networks could try to squeeze through a small island. In the lab, both carriers heard exactly two prefixes.</p>
+  <p><strong>Stolen routes.</strong> <button type="button" class="xp" popovertarget="xp-rpki">RPKI</button> has three answers. <em>Valid</em> and <em>unknown</em> pass, because many honest networks haven't signed anything. <em>Invalid</em> means that the owner has signed, and that this isn't what they signed. My pretend internet announces a network that belongs to somebody else. The carrier accepted it. The island didn't, and a home couldn't reach the thief.</p>
+  <p><strong>The validator dies.</strong> The routers keep what they have learned. I killed it in the lab and restarted a carrier session on top. The routes were back after 1.8 s, and the stolen one was still refused.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">The memory has an end</span>
+    <p>After two days without a validator, the stolen route would be accepted again. <a href="https://manual.mikrotik.com/docs/user-guides/routing-and-networking-protocols/unicast/rpki/">MikroTik's manual</a> says that the data is kept until <code>expire-interval</code> runs out, and that routes are <code>unverified</code> from then on. That isn't <code>invalid</code>, so the filter lets them pass. Nothing breaks, and the protection is simply gone.</p><p>My first version had ten minutes there. Two days is the longest the router accepts. Something still has to tell you that the validator is dead. I tested the first minutes. The end is from the manual.</p>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">What RPKI doesn't see</span>
+    <p>It checks who a route claims to come from, not the road it took. A forger who puts the right number at the end of the path <a href="https://www.rfc-editor.org/rfc/rfc6811">passes the check</a>. There is a second lock, <a href="https://www.rfc-editor.org/rfc/rfc9234">BGP roles</a>: both sides declare who is the customer, and leaked routes can be recognised. RouterOS <a href="https://manual.mikrotik.com/docs/user-guides/routing-and-networking-protocols/unicast/bgp/route-leak-prevention/">supports it</a> as <code>local.role=ebgp-customer</code>. If your carrier does too, use it. I didn't test it.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Ask both carriers what they receive from you. Two prefixes, no more.</li><li><code>/routing rpki session print</code> shows a session to the validator.</li><li>Stop the validator and restart one carrier session. Pages still open.</li></ul>
+  </div>
+
+  <!-- 08 · Step 4 of 7 -->
+  <p class="section-num" id="step-4">08 · Step 4 of 7</p>
+  <h2 class="section-title">Four Hundred Front Doors</h2>
+  <p class="section-thesis"><em>The home router asks who sells internet here. Whoever is alive answers.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="4">▲ Show step 4 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p><button type="button" class="xp" popovertarget="xp-pppoe">PPPoE</button> is old, and it solves this problem well. A home router calls into the network, both servers offer themselves, and it picks one. If that one dies, it calls again. Nobody on the island has to configure a backup.</p>
+  <p>Neither server knows any customers. Both ask the office with <button type="button" class="xp" popovertarget="xp-radius">RADIUS</button> and get the same answer:</p>
+<table class="cheat">
+    <thead><tr><th>The list says</th><th>For example</th><th>Used for</th></tr></thead>
+    <tbody><tr><td>address</td><td><code>100.64.0.10</code></td><td>the home on the inside, always the same</td></tr><tr><td>speed</td><td>down and up</td><td>a queue for this home alone</td></tr><tr><td>IPv6 prefix</td><td><code>2001:db8:1000:100::/56</code></td><td>the home's own block, on either server</td></tr></tbody>
+  </table>
+  <div class="term-wrap"><span class="term-label">BNG1 · step 4</span><pre class="term">/interface list add name=homes
+/ip address add address=100.64.255.1/32 interface=lo \
+    comment="the address every home sees as its gateway"
+/ppp profile add name=home local-address=100.64.255.1 dns-server=100.64.255.1 \
+    change-tcp-mss=yes only-one=yes \
+    interface-list=homes use-ipv6=yes
+/ppp aaa set use-radius=yes accounting=yes interim-update=5m
+/radius add service=ppp address=10.255.99.20 secret="********" timeout=1s
+/interface pppoe-server server add service-name=island interface=acc default-profile=home \
+    authentication=chap \
+    max-mtu=1492 max-mru=1492 keepalive-timeout=10 one-session-per-host=yes disabled=no
+/ip dns set servers=9.9.9.9,149.112.112.112 allow-remote-requests=yes
+/ipv6 firewall mangle
+add chain=forward protocol=tcp tcp-flags=syn in-interface-list=homes tcp-mss=1433-65535 \
+    action=change-mss new-mss=1432 comment="change-tcp-mss does this for IPv4 only"
+add chain=forward protocol=tcp tcp-flags=syn out-interface-list=homes tcp-mss=1433-65535 \
+    action=change-mss new-mss=1432</pre></div>
+  <p>Both servers show the homes the same gateway, <code>100.64.255.1</code>. The IPv6 block travels by <button type="button" class="xp" popovertarget="xp-pd">prefix delegation</button>, and it is fixed on purpose: <a href="https://www.ripe.net/publications/docs/ripe-690/">RIPE recommends that as the default</a>. A camera or a small server at home keeps its address, and the provider needs no log to know whose it was.</p>
+  <h3 class="sub">Where the eight bytes go</h3>
+  <div class="diagram-wrap">
+<svg viewBox="0 0 760 142" role="img" aria-label="How 1,500 bytes are used: 6 for PPPoE, 2 for PPP, 20 for IPv4, 20 for TCP and 1,452 for data. Not to scale">
+<rect x="40" y="56" width="64" height="44" rx="3" style="fill:var(--accent);fill-opacity:.18;stroke:var(--accent);"/>
+<text class="lf-sm lf-c" x="72.0" y="75">PPPoE</text>
+<text class="lf-mono lf-c" x="72.0" y="91">6</text>
+<rect x="106" y="56" width="48" height="44" rx="3" style="fill:var(--accent);fill-opacity:.18;stroke:var(--accent);"/>
+<text class="lf-sm lf-c" x="130.0" y="75">PPP</text>
+<text class="lf-mono lf-c" x="130.0" y="91">2</text>
+<rect x="156" y="56" width="78" height="44" rx="3" style="fill:var(--v45);fill-opacity:.18;stroke:var(--v45);"/>
+<text class="lf-sm lf-c" x="195.0" y="75">IPv4</text>
+<text class="lf-mono lf-c" x="195.0" y="91">20</text>
+<rect x="236" y="56" width="78" height="44" rx="3" style="fill:var(--v45);fill-opacity:.18;stroke:var(--v45);"/>
+<text class="lf-sm lf-c" x="275.0" y="75">TCP</text>
+<text class="lf-mono lf-c" x="275.0" y="91">20</text>
+<rect x="316" y="56" width="402" height="44" rx="3" style="fill:var(--defender);fill-opacity:.18;stroke:var(--defender);"/>
+<text class="lf-sm lf-c" x="517.0" y="75">a piece of the page</text>
+<text class="lf-mono lf-c" x="517.0" y="91">1,452</text>
+<path d="M40 40 V46 M40 40 H718 M718 40 V46" style="stroke:var(--body);fill:none;"/>
+<text class="lf-cap lf-c" x="379.0" y="34">one Ethernet frame carries 1,500 bytes</text>
+<path d="M156 114 V108 M156 114 H718 M718 114 V108" style="stroke:var(--body);fill:none;"/>
+<text class="lf-cap lf-c" x="437.0" y="128">1,492 bytes are left for the packet</text>
+</svg>
+  </div>
+  <p>A normal frame carries 1,500 bytes. PPPoE and PPP <a href="https://www.rfc-editor.org/rfc/rfc2516">take 8 of them</a>. If nobody tells the web server, it sends pieces of the usual size, and they don't fit. When the warning about that gets lost on the way, small pages load and big ones hang. So the server lowers the <button type="button" class="xp" popovertarget="xp-mss">MSS</button> of every new connection. <code>change-tcp-mss</code> does it <a href="https://manual.mikrotik.com/docs/cli-reference/ppp/profile/">for IPv4 only</a>, so two <code>mangle</code> lines do the same for IPv6: 1,432 bytes, because its header is 20 bytes longer.</p>
+  <p>The other cure is <a href="https://www.rfc-editor.org/rfc/rfc4638">RFC 4638</a>: if every switch and antenna on the way can carry slightly larger frames, PPPoE can offer the full 1,500. With three towers of radio in between I didn't want to depend on that.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">Build each server for all of them</span>
+    <p>Which server a home picks is <a href="https://www.rfc-editor.org/rfc/rfc2516">the home's decision</a>. You can hope for about two hundred on each, but you can't promise it. On a bad day one of them has all four hundred. Memory, licence and public addresses must be enough for that.</p>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">One login in two houses</span>
+    <p>I tried it. As long as both houses reach only one server, <code>only-one=yes</code> works: one of them is thrown out. Then I opened the way to the second server. The house that was thrown out dialled again, landed there, and 5.2 seconds later both were online. The servers don't know about each other. The customer list could refuse a second login. I left that out on purpose: a server that dies doesn't say goodbye for its homes, so the list would still count them as online and lock them out in the very moment they need the other server. What remains is the list of sessions. It shows two different home routers under one name.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Dial in with a home router. <code>/ppp active print</code> on one of the servers shows it.</li><li>Open a large page, over IPv4 and over IPv6.</li></ul>
+  </div>
+
+  <!-- 09 · Step 5 of 7 -->
+  <p class="section-num" id="step-5">09 · Step 5 of 7</p>
+  <h2 class="section-title">Fences Between Neighbours</h2>
+  <p class="section-thesis"><em>Four hundred customers share the same towers. None of them has asked to meet the others.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="5">▲ Show step 5 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>A home may ask its server for names and may ping it. It may go to the internet. That is the whole list. Other homes, the four routers and the office are closed.</p>
+  <div class="term-wrap"><span class="term-label">BNG1 · step 5</span><pre class="term">/ip settings set rp-filter=strict
+/ip firewall filter
+add chain=input action=accept connection-state=established,related
+add chain=input action=drop connection-state=invalid
+add chain=input action=accept protocol=udp dst-port=53 in-interface-list=homes
+add chain=input action=accept protocol=tcp dst-port=53 in-interface-list=homes
+add chain=input action=accept protocol=icmp in-interface-list=homes limit=20,20:packet
+add chain=input action=drop in-interface-list=homes \
+    comment="a home never reaches the router itself"
+add chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24 \
+    comment="the provider's office"
+add chain=input action=accept in-interface=core src-address=10.255.0.0/24
+add chain=input action=drop comment="everything else"
+add chain=forward action=accept connection-state=established,related
+add chain=forward action=drop connection-state=invalid
+add chain=forward action=drop in-interface-list=homes out-interface-list=homes \
+    comment="no home reaches another"
+add chain=forward action=drop in-interface-list=homes dst-address-list=private \
+    comment="no home reaches the provider"
+add chain=forward action=accept in-interface-list=homes out-interface=core
+add chain=forward action=drop comment="everything else"
+/ip firewall address-list
+add list=private address=10.0.0.0/8
+add list=private address=100.64.0.0/10
+add list=private address=172.16.0.0/12
+add list=private address=192.168.0.0/16
+/ipv6 firewall filter
+add chain=forward action=accept connection-state=established,related
+add chain=forward action=drop in-interface-list=homes out-interface-list=homes
+add chain=forward action=jump jump-target=own in-interface-list=homes \
+    comment="step 6: each home, its own prefix"
+add chain=forward action=drop in-interface-list=homes dst-address=2001:db8::/36 \
+    comment="the provider's own"</pre></div>
+  <p><strong>No borrowed addresses.</strong> <code>rp-filter=strict</code> <a href="https://manual.mikrotik.com/docs/cli-reference/ip/settings/">compares the sender</a> of each packet with the routing table: would I answer into this same tunnel? If not, it is dropped. In the lab, home 1 sent five packets with home 2's address, and none arrived. With its own address all five did. That second test matters, otherwise a broken lab looks like a good fence.</p>
+  <p>IPv6 <a href="https://manual.mikrotik.com/docs/cli-reference/ipv6/settings/">has no such switch</a> in RouterOS. There the server needs one line per home. The <code>jump</code> above leads to a chain called <code>own</code>, and step 6 fills it. Until then the chain is empty and lets everything through.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">The tower has to help</span>
+    <p>All this happens on the server. Two homes on one tower could talk to each other below it, without ever passing a router. One of them could even pretend to be a PPPoE server and wait for logins. So the antennas isolate their clients (<a href="https://manual.mikrotik.com/docs/cli-reference/interface/wifi/datapath/"><code>client-isolation</code></a>), and the switches let every tower port talk only to the two servers (<a href="https://manual.mikrotik.com/docs/bridging-and-switching/switch-chip-features/"><code>port-isolation</code></a>). In my lab a single virtual switch played all three towers, with a similar fence. I haven't tested it on real antennas.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>From one home, try the address of another, the servers, the edges and the office. No login screen may appear.</li><li>Then open a web page from the same computer. If that fails too, you have tested a dead cable.</li></ul>
+  </div>
+
+  <!-- 10 · Step 6 of 7 -->
+  <p class="section-num" id="step-6">10 · Step 6 of 7</p>
+  <h2 class="section-title">One Address for 32 Homes</h2>
+  <p class="section-thesis"><em>A letter from the police contains an address, a port and a time. The answer is a division.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="6">▲ Show step 6 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>There aren't enough public IPv4 addresses for everybody, so homes share them, with <button type="button" class="xp" popovertarget="xp-cgnat">CGNAT</button> on the server. The usual way hands out ports as they are needed, and then the provider has to log every connection of every customer. That is a large pile of data, and a dangerous one.</p>
+  <p>Here each customer number owns a fixed block of 2,000 ports. <a href="https://www.rfc-editor.org/rfc/rfc7422">RFC 7422</a> describes the idea. Nothing about connections is written down.</p>
+  <div class="diagram-wrap">
+<svg viewBox="0 0 760 200" role="img" aria-label="One public address cut into 32 blocks of 2,000 ports. Port 23417 lies in block 12, which belongs to customer 299">
+<text class="lf-name" x="40" y="26">203.0.113.9 belongs to BNG1</text>
+<text data-model="" class="lf-mono" x="40" y="41">CCR2004-16G-2S+</text>
+<text class="lf-cap lf-e" x="720" y="26">its 65,536 ports</text>
+<rect x="40" y="92" width="680" height="34" style="fill:var(--code-bg);stroke:var(--rule);"/>
+<rect x="50.6" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="71.4" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="92.1" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="112.9" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="133.6" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="154.4" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="175.1" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="195.9" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="216.6" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="237.4" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="258.1" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="278.9" y="92" width="19.6" height="34" style="fill:var(--accent);fill-opacity:1;"/>
+<rect x="299.6" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="320.4" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="341.2" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="361.9" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="382.7" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="403.4" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="424.2" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="444.9" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="465.7" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="486.4" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="507.2" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="527.9" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="548.7" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="569.4" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="590.2" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="610.9" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="631.7" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="652.4" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="673.2" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<rect x="693.9" y="92" width="19.6" height="34" style="fill:var(--defender);fill-opacity:0.28;"/>
+<text class="lf-mono lf-c" x="46.3125" y="142">0–1023</text>
+<text class="lf-mono lf-e" x="720.0" y="142">65,024+</text>
+<text class="lf-cap lf-c" x="380.0" y="82">32 homes, 2,000 ports each</text>
+<path d="M289.3 126 V158" style="stroke:var(--accent);stroke-width:1.6;fill:none;"/>
+<text class="lf-sm lf-c" x="289.26727294921875" y="172" style="fill:var(--accent);">block 12: ports 23,024 to 25,023</text>
+<text class="lf-mono lf-c" x="289.26727294921875" y="187">customer 299 of the list, inside address 100.64.1.53</text>
+</svg>
+  </div>
+  <p>To answer the question from the brief, take the port, subtract 1,024, divide by 2,000. 23417 lands in block 12, counted from one. The address is the tenth of BNG1, and each address holds 32 customers. Together that is customer 299, counted from zero, with inside address <code>100.64.1.53</code>. On the other server the same customer has the same ports on <code>203.0.113.25</code>. So the public address also says which server it was.</p>
+  <div class="term-wrap"><span class="term-label">BNG1 · step 6</span><pre class="term">/ip firewall nat
+add chain=srcnat out-interface=core src-address=100.64.0.10 protocol=tcp action=src-nat \
+    to-addresses=203.0.113.0 to-ports=1024-3023
+add chain=srcnat out-interface=core src-address=100.64.0.10 protocol=udp action=src-nat \
+    to-addresses=203.0.113.0 to-ports=1024-3023
+add chain=srcnat out-interface=core src-address=100.64.0.11 protocol=tcp action=src-nat \
+    to-addresses=203.0.113.0 to-ports=3024-5023
+add chain=srcnat out-interface=core src-address=100.64.0.11 protocol=udp action=src-nat \
+    to-addresses=203.0.113.0 to-ports=3024-5023
+add chain=srcnat out-interface=core src-address=100.64.0.12 protocol=tcp action=src-nat \
+    to-addresses=203.0.113.0 to-ports=5024-7023
+add chain=srcnat out-interface=core src-address=100.64.0.12 protocol=udp action=src-nat \
+    to-addresses=203.0.113.0 to-ports=5024-7023
+add chain=srcnat out-interface=core src-address=100.64.0.0/10 protocol=icmp action=src-nat \
+    to-addresses=203.0.113.0
+add chain=srcnat out-interface=core src-address=10.255.0.11 dst-address=!10.0.0.0/8 \
+    action=src-nat \
+    to-addresses=203.0.113.15 comment="the server itself: names and updates"
+/interface pppoe-server
+add name=home1 user=home1 service=island
+add name=home2 user=home2 service=island
+add name=home3 user=home3 service=island
+/ipv6 firewall filter
+add chain=own action=return in-interface=home1 src-address=2001:db8:1000:100::/56
+add chain=own action=return in-interface=home2 src-address=2001:db8:1000:200::/56
+add chain=own action=return in-interface=home3 src-address=2001:db8:1000:300::/56
+add chain=own action=drop comment="another home's address"
+<span class="cmt"># whoever is online already comes back, under the new name</span>
+/ppp active remove [find]</pre></div>
+  <p>The three homes are the ones in my customer list. For a real island these lines come from the full list, with a small script. Each home needs two for translation, one that gives it a fixed interface name, and one for its IPv6 fence. Nobody should type them.</p>
+  <p>400 homes need 13 public addresses on each server. Each has 16, and the last one belongs to the server itself, for its own names and updates. So the plan ends at 480 homes.</p>
+  <div class="callout didnt-work">
+    <span class="callout-label">What my lab caught</span>
+    <p>The IPv6 fence came late. At first the server only checked that a packet came from <em>some</em> address of the island. So home 1 could send under home 2's prefix, and every packet went through. My test hadn't asked, because it only tried a foreign address. Now each home has its own line, the test borrows the neighbour's prefix too, and nothing arrives.</p>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">What still has to be written down</span>
+    <p>The arithmetic leads to a customer number. Who had this number last Tuesday is in the customer list, so keep its history with dates. When a customer leaves, don't give the number to the next one the same day. What the law wants you to keep, and for how long, is a question for a lawyer in your country.</p>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">What this doesn't cover</span>
+    <p>All pings leave from the first address of the server, so they can't be traced to a home. Everything over IPv4 that isn't TCP, UDP or ping isn't translated and doesn't get out. Some old VPNs are like that. They need IPv6 or a public address of their own.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Open a page from a home and look at the address and port on the other side. Calculate back. It must be this home.</li><li>Do it again after the home has moved to the other server.</li></ul>
+  </div>
+
+  <!-- 11 · Step 7 of 7 -->
+  <p class="section-num" id="step-7">11 · Step 7 of 7</p>
+  <h2 class="section-title">The Provider's Own Doors</h2>
+  <p class="section-thesis"><em>Until now the fences protect the homes. The provider itself stands in the open.</em></p>
+  <p class="bx-jump"><a href="#bx" data-bx-step="7">▲ Show step 7 in the interactive topology</a><span> · see what this step adds, and click any device for its config</span></p>
+  <p>The edges have public neighbours. They may speak BGP with one address there, the carrier's, and answer a few pings. Everything else that knocks is dropped.</p>
+  <div class="term-wrap"><span class="term-label">EDGE1 · step 7</span><pre class="term">/ip firewall filter
+add chain=input action=accept connection-state=established,related
+add chain=input action=accept in-interface=up src-address=100.127.1.1 protocol=tcp \
+    dst-port=179 comment="the carrier's BGP"
+add chain=input action=accept in-interface=up src-address=100.127.1.1 protocol=udp \
+    dst-port=3784,3785 comment="and BFD"
+add chain=input action=accept in-interface=up protocol=icmp limit=20,20:packet
+add chain=input action=accept in-interface=core src-address=10.255.0.0/24
+add chain=input action=accept in-interface=mgmt src-address=10.255.99.0/24
+add chain=input action=drop
+/ip firewall raw
+add chain=prerouting action=drop in-interface=up src-address=203.0.113.0/24 \
+    comment="our own address, from outside"
+add chain=prerouting action=drop in-interface=up dst-address=!203.0.113.0/24 \
+    src-address=!100.127.1.1 comment="not for us"
+add chain=prerouting action=drop in-interface=up dst-address=10.0.0.0/8
+/ip firewall filter
+add chain=forward action=drop out-interface=up src-address=!203.0.113.0/24 \
+    comment="only our own addresses leave the island"
+add chain=forward action=drop in-interface=up out-interface=up
+/ipv6 firewall filter
+add chain=input action=accept connection-state=established,related
+add chain=input action=accept protocol=icmpv6 limit=50,50:packet
+add chain=input action=accept in-interface=up src-address=3fff:1::1/128 protocol=tcp \
+    dst-port=179
+add chain=input action=accept in-interface=up src-address=3fff:1::1/128 protocol=udp \
+    dst-port=3784,3785
+add chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64
+add chain=input action=drop
+add chain=forward action=accept connection-state=established,related
+add chain=forward action=drop in-interface=up src-address=2001:db8::/32 \
+    comment="our own address, from outside"
+add chain=forward action=accept in-interface=up dst-address=2001:db8:1000::/36 \
+    comment="homes: their own router decides"
+add chain=forward action=drop in-interface=up comment="nothing else on the island"
+add chain=forward action=accept out-interface=up src-address=2001:db8:0:1::/64 \
+    protocol=icmpv6 comment="packet too big, from the servers"
+add chain=forward action=drop out-interface=up src-address=!2001:db8:1000::/36</pre></div>
+  <p>The <code>forward</code> rules say the same thing as step 3, but about packets and not routes. Only the island's own addresses may leave. In IPv4, nothing that comes in from the carrier may turn round and go out to it again. A mistake in one of the two layers is caught by the other.</p>
+  <p>With IPv6 there is no translation that hides a home by accident. The provider lets the internet through to the homes, and <strong>the home router decides</strong>. That is honest, and it means the home router needs a firewall. The provider's own IPv6 addresses stay closed.</p>
+  <div class="term-wrap"><span class="term-label">BNG1 · step 7</span><pre class="term">/ipv6 firewall filter
+add chain=input action=accept connection-state=established,related
+add chain=input action=accept protocol=icmpv6 limit=50,50:packet
+add chain=input action=accept in-interface-list=homes protocol=udp dst-port=547 \
+    src-address=fe80::/10 comment="homes ask for their prefix"
+add chain=input action=accept in-interface=core src-address=2001:db8:0:1::/64
+add chain=input action=drop
+add chain=forward action=accept in-interface=core out-interface-list=homes \
+    comment="the home router decides"
+add chain=forward action=accept in-interface-list=homes out-interface=core
+add chain=forward action=drop</pre></div>
+  <h3 class="sub">The test that said "closed"</h3>
+  <p>Before I wrote this step, I tested the open network from the outside. The result should have been bad. It was good: every door "closed".</p>
+  <div class="diagram-wrap">
+<svg viewBox="0 0 760 326" role="img" aria-label="Three knocks on the same door. The first test hears nothing because the answer cannot come back, and calls the open door closed">
+<text class="lf-name" x="14" y="32">First test</text>
+<text class="lf-cap" x="104" y="32">from an address the island has no way back to</text>
+<use href="#lfi-cloud" x="34" y="42" width="92" height="42" style="color:var(--mid);"/>
+<text class="lft-chip lft-c" x="80" y="67">the internet</text>
+<g class="dev"><use href="#lfi-router" x="417" y="46" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="440" y="91">EDGE1</text><text data-model="" class="lft-chip lft-c" x="440" y="102">CCR2116-12G-4S+</text></g>
+<path d="M136 55 H404 m-8 -4 l8 4 l-8 4" style="stroke:var(--body);stroke-width:1.6;fill:none;"/>
+<text class="lft-chip lft-c" x="270" y="50">SSH, are you there?</text>
+<path d="M404 73 H300 m-6 -6 l12 12 m0 -12 l-12 12" style="stroke:var(--accent);stroke-width:1.8;fill:none;"/>
+<text class="lft-chip lft-e" x="290" y="77">the answer dies here</text>
+<text class="lf-sm" x="530" y="60">the test says "closed"</text>
+<text class="lf-cap" x="530" y="76" style="fill:var(--accent);">wrong</text>
+<line x1="12" y1="116" x2="748" y2="116" style="stroke:var(--rule);"/>
+<text class="lf-name" x="14" y="136">Better test</text>
+<text class="lf-cap" x="104" y="136">from an address the island can answer</text>
+<use href="#lfi-cloud" x="34" y="146" width="92" height="42" style="color:var(--mid);"/>
+<text class="lft-chip lft-c" x="80" y="171">the internet</text>
+<g class="dev"><use href="#lfi-router" x="417" y="150" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="440" y="195">EDGE1</text><text data-model="" class="lft-chip lft-c" x="440" y="206">CCR2116-12G-4S+</text></g>
+<path d="M136 159 H404 m-8 -4 l8 4 l-8 4" style="stroke:var(--body);stroke-width:1.6;fill:none;"/>
+<text class="lft-chip lft-c" x="270" y="154">SSH, are you there?</text>
+<path d="M404 177 H144 m8 -4 l-8 4 l8 4" style="stroke:var(--defender);stroke-width:1.8;fill:none;"/>
+<text class="lft-chip lft-c" x="270" y="191">yes</text>
+<text class="lf-sm" x="530" y="164">the test says "open"</text>
+<text class="lf-cap" x="530" y="180" style="fill:var(--defender);">right, and bad news</text>
+<line x1="12" y1="220" x2="748" y2="220" style="stroke:var(--rule);"/>
+<text class="lf-name" x="14" y="240">After step 7</text>
+<text class="lf-cap" x="104" y="240">the same knock</text>
+<use href="#lfi-cloud" x="34" y="250" width="92" height="42" style="color:var(--mid);"/>
+<text class="lft-chip lft-c" x="80" y="275">the internet</text>
+<g class="dev"><use href="#lfi-router" x="417" y="254" width="46" height="32" style="color:var(--defender);"/><text class="lft-name lft-c" x="440" y="299">EDGE1</text><text data-model="" class="lft-chip lft-c" x="440" y="310">CCR2116-12G-4S+</text></g>
+<path d="M136 263 H404 m-8 -4 l8 4 l-8 4" style="stroke:var(--body);stroke-width:1.6;fill:none;"/>
+<text class="lft-chip lft-c" x="270" y="258">SSH, are you there?</text>
+<text class="lft-chip lft-e" x="410" y="284" style="fill:var(--accent);">dropped</text>
+<text class="lf-sm" x="530" y="268">the test says "closed"</text>
+<text class="lf-cap" x="530" y="284" style="fill:var(--defender);">right</text>
+</svg>
+  </div>
+  <div class="callout didnt-work">
+    <span class="callout-label">What my lab caught</span>
+    <p>My pretend internet had knocked from an address for which the island had no route. The knock arrived, the router answered, and the answer had nowhere to go. The test heard nothing and wrote down "closed". From an address that the island could answer, <strong>SSH and BGP on the routers were open to the internet</strong>.</p><p>So a "closed" is worth something only next to an "open". The suite now also knocks on a web server and on a home, and those must answer. Of 13 knocks, all 13 end as intended.</p>
+  </div>
+  <div class="callout gotcha">
+    <span class="callout-label">One message must get out</span>
+    <p>If a packet is too big for PPPoE, the server sends back "too big, use 1,492". In IPv6 that message comes from the server's own address, and the last rule on the edge lets only homes out. So it has a line of its own: <code>packet too big, from the servers</code>. It is tested for packets that come in over the cable and over the radio link.</p>
+  </div>
+  <div class="callout defender">
+    <span class="callout-label">Checkpoint: test this before building the next step</span>
+    <ul class="prereqs-list"><li>Knock on every router from a line that isn't yours: a phone, a friend's house. Try ports 22, 179 and 8291.</li><li>From the same line, open a page that must work.</li></ul>
+  </div>
+
+  <!-- 12 -->
+  <p class="section-num" id="sec-12">12</p>
+  <h2 class="section-title">The Drill</h2>
+  <p class="section-thesis"><em>Cut the cable, kill a server, kill the validator. All on purpose, all in the lab.</em></p>
+
+  <p>The seconds are the longest silence that one home noticed, in IPv4 or IPv6, whichever was worse.</p>
+<table class="cheat">
+    <thead><tr><th>What happened</th><th>Result</th></tr></thead>
+    <tbody><tr><td>The sea cable is cut</td><td>0.8 s of silence, then the radio link</td></tr><tr><td>The cable is repaired</td><td>0.0 s, and traffic is on the cable again</td></tr><tr><td>The home's server dies</td><td>22.6 s, then the other server, with the same IPv6 prefix</td></tr><tr><td>The dead server comes back</td><td>0.0 s</td></tr><tr><td>The validator dies</td><td>pages open. A carrier session was restarted on top: routes back after 1.8 s, the stolen one still refused</td></tr><tr><td>Who may talk to whom</td><td>19 pairs, allowed and forbidden. All as intended</td></tr><tr><td>Knocks from outside</td><td>13 from the internet and the carrier. All as intended</td></tr><tr><td>A borrowed address</td><td>home 1 as home 2, in IPv4 and in IPv6: nothing arrives</td></tr><tr><td>Who was it?</td><td>pages from two homes, before and after the move: every packet came from the calculated address and ports</td></tr><tr><td>1,492 bytes in one piece</td><td>pass, in IPv4</td></tr><tr><td>Two homes pull at once</td><td>one pays for 400 kb/s and gets 405, the other pays for 200 and gets 202</td></tr><tr><td>One home pulls, one pings</td><td>the ping takes 13 ms on average, nothing lost</td></tr></tbody>
+  </table>
+  <p>Why does a dead server take so much longer than a cut cable? The cable is watched by the provider's routers, about three times a second. A dead server is noticed by the home router, and that is a patient device: it asks a few times before it gives up. My home routers were MikroTik with default settings. Other brands have their own patience, so measure yours. Calls and downloads break in that moment, because the home gets another public IPv4 address.</p>
+  <p>The opposite case is a home that vanishes and dials again while its server still believes the old session is alive. A cleaner pulls the plug for two seconds. The server closed the old session, accepted the new one, and pages opened after 2.8 seconds.</p>
+  <div class="callout gotcha">
+    <span class="callout-label">The home that lost half its internet</span>
+    <p>In my first version, homes that were online while I loaded step 6 kept their old, automatic interface name. The new IPv6 rules didn't know that name and dropped everything. IPv4 worked, so nobody would have called. One test for the second home found it. That's why step 6 ends by closing the open sessions once: they come back in seconds, under the right name.</p>
+  </div>
+
+  <!-- 13 -->
+  <p class="section-num" id="sec-13">13</p>
+  <h2 class="section-title">What This Is Not</h2>
+  <p class="section-thesis"><em>Ask for this list from anybody who sells you a network.</em></p>
+
+  <ul class="prereqs-list"><li><strong>Two switches without a twin.</strong> CORE-SW and TOWER-SW stand in every path. If one dies, the island is offline. A spare on the shelf is the least, a second pair is better.</li><li><strong>One office server.</strong> Without it, no home can log in. I killed the validator, but not the customer list.</li><li><strong>No dead edge.</strong> I cut its cable. I didn't switch a whole edge router off, and I didn't kill both servers at once.</li><li><strong>No radio.</strong> Weather, frequencies and full sectors decide more about this island than BGP does.</li><li><strong>No full table.</strong> My pretend internet has a handful of routes, not a million. How long a real edge needs to load one is not measured here.</li><li><strong>Not four hundred homes.</strong> Two homes at up to 400 kb/s prove the order of things, not the speed of a router.</li><li><strong>No protection from floods.</strong> If somebody fills your cable from outside, only the carrier can help. Ask before you need it.</li><li><strong>No legal advice.</strong> Neither on logs, nor on radio licences, nor on what a provider must register.</li></ul>
+
+  <!-- 14 -->
+  <p class="section-num" id="sec-14">14</p>
+  <h2 class="section-title">What You Can Use Tomorrow</h2>
+  <p class="section-thesis"><em>Without an island and without an AS number.</em></p>
+
+  <ul class="prereqs-list"><li>Test your own network from outside, and include one door that must be open.</li><li>If you use PPPoE and IPv6 on MikroTik, check whether anything lowers the MSS for IPv6. The IPv4 setting doesn't.</li><li>Ask your provider if they drop RPKI-invalid routes. It is a yes or a no.</li><li>Look at every protection that depends on a server, and ask what it does when its data expires.</li><li>If you must know who used an address, make it a calculation and not a log.</li></ul>
+
+  <div class="takeaways">
+    <p class="takeaways-title">Takeaways</p>
+    <ol>
+      <li><strong>Two boxes with one job each beat one box with two.</strong> Then each pair can fail on its own.</li>
+      <li><strong>What can be calculated needs no log.</strong> And what isn't stored can't be stolen.</li>
+      <li><strong>A default route forgives every filter.</strong> If you refuse a route, make sure nothing else leads there.</li>
+      <li><strong>Silence isn't "closed".</strong> It counts only next to an answer.</li>
+      <li><strong>Protection can expire quietly.</strong> Find out what your router does the minute after.</li>
+    </ol>
+  </div>
+
+
+  <p style="font-size:.9rem;">This is part 22 of the <a href="build-index.html"><strong>Build series</strong></a>. Related: <a href="mikrotik-bgp-dual-isp.html">BGP with two providers</a> and the <a href="mikrotik-pppoe-server.html">PPPoE server</a> one at a time, <a href="build-cruise-ship.html">the cruise ship</a> for four carriers without BGP, and <a href="build-water-utility.html">the water utility</a>, another network an island can't do without.</p>
+  <p><strong>Sources.</strong> <a href="https://www.rfc-editor.org/rfc/rfc2516">RFC 2516, PPPoE</a>; <a href="https://www.rfc-editor.org/rfc/rfc4638">RFC 4638, larger PPPoE frames</a>; <a href="https://www.rfc-editor.org/rfc/rfc6598">RFC 6598, shared addresses</a>; <a href="https://www.rfc-editor.org/rfc/rfc6811">RFC 6811, route origin validation</a>; <a href="https://www.rfc-editor.org/rfc/rfc7422">RFC 7422, deterministic mapping</a>; <a href="https://www.rfc-editor.org/rfc/rfc8210">RFC 8210, validator to router</a>; <a href="https://www.rfc-editor.org/rfc/rfc9234">RFC 9234, BGP roles</a>; <a href="https://www.ripe.net/publications/docs/ripe-690/">RIPE-690, IPv6 prefixes for customers</a>; <a href="https://blog.apnic.net/2026/01/08/bgp-in-2025/">APNIC, BGP in 2025</a>; <a href="https://manual.mikrotik.com/">MikroTik's manual</a>.</p>
+
+  <div class="cta-card">
+    <h3>Do you share one line with many people?</h3>
+    <p>Marinas, campsites, villages and blocks of flats have the same questions as this island. I build the answers, and I show you by pulling the cable. Crete and beyond.</p>
+    <a class="cta-btn" href="https://s-markakis.github.io/services.html">Book a Discovery Call →</a>
+  </div>
+
+</div>
+  <div class="xp-box" id="xp-table" popover role="dialog" aria-labelledby="xp-table-t"><p class="xp-t" id="xp-table-t">Full table</p><button type="button" class="xp-x" popovertarget="xp-table" popovertargetaction="hide" aria-label="Close">×</button><p>Every network of the world, one line each, with the way to get there.</p><p class="xp-h"><strong>Here:</strong> Each edge gets one from its carrier. That is why they are the boxes with the most memory.</p></div>
+  <div class="xp-box" id="xp-bgp" popover role="dialog" aria-labelledby="xp-bgp-t"><p class="xp-t" id="xp-bgp-t">BGP</p><button type="button" class="xp-x" popovertarget="xp-bgp" popovertargetaction="hide" aria-label="Close">×</button><p>The language networks use to tell each other which addresses they can reach. Every network on the internet has a number for this, its AS number.</p><p class="xp-h"><strong>Here:</strong> The island is AS 64500. It talks BGP with both carriers, and also between its own four routers.</p></div>
+  <div class="xp-box" id="xp-bng" popover role="dialog" aria-labelledby="xp-bng-t"><p class="xp-t" id="xp-bng-t">BNG</p><button type="button" class="xp-x" popovertarget="xp-bng" popovertargetaction="hide" aria-label="Close">×</button><p>Broadband network gateway: the first router of the provider that a home talks to. It checks the login and applies the speed.</p><p class="xp-h"><strong>Here:</strong> BNG1 and BNG2. When this post says "server", it means these two.</p></div>
+  <div class="xp-box" id="xp-hole" popover role="dialog" aria-labelledby="xp-hole-t"><p class="xp-t" id="xp-hole-t">Blackhole route</p><button type="button" class="xp-x" popovertarget="xp-hole" popovertargetaction="hide" aria-label="Close">×</button><p>A route that throws packets away. It sounds useless, but it is what allows a router to announce a network as one piece.</p><p class="xp-h"><strong>Here:</strong> If a home is offline, packets for it end here instead of going round in circles.</p></div>
+  <div class="xp-box" id="xp-bfd" popover role="dialog" aria-labelledby="xp-bfd-t"><p class="xp-t" id="xp-bfd-t">BFD</p><button type="button" class="xp-x" popovertarget="xp-bfd" popovertargetaction="hide" aria-label="Close">×</button><p>Two neighbours send each other tiny packets several times a second. Three missing in a row mean the road is dead, even if the light is still on.</p><p class="xp-h"><strong>Here:</strong> Here every 300 milliseconds, so a dead road is noticed after 0.9 seconds.</p></div>
+  <div class="xp-box" id="xp-rpki" popover role="dialog" aria-labelledby="xp-rpki-t"><p class="xp-t" id="xp-rpki-t">RPKI</p><button type="button" class="xp-x" popovertarget="xp-rpki" popovertargetaction="hide" aria-label="Close">×</button><p>A public register, signed by the owners of addresses: "this prefix may be announced by this AS number". A small program, the validator, downloads and checks it.</p><p class="xp-h"><strong>Here:</strong> The validator runs in the office, and both edges ask it.</p></div>
+  <div class="xp-box" id="xp-pppoe" popover role="dialog" aria-labelledby="xp-pppoe-t"><p class="xp-t" id="xp-pppoe-t">PPPoE</p><button type="button" class="xp-x" popovertarget="xp-pppoe" popovertargetaction="hide" aria-label="Close">×</button><p>A login for a cable that has none. The home router calls "who sells internet here?", a server answers, and then it sends a name and a password.</p><p class="xp-h"><strong>Here:</strong> All homes sit on the same towers. The login tells the server which home is talking.</p></div>
+  <div class="xp-box" id="xp-radius" popover role="dialog" aria-labelledby="xp-radius-t"><p class="xp-t" id="xp-radius-t">RADIUS</p><button type="button" class="xp-x" popovertarget="xp-radius" popovertargetaction="hide" aria-label="Close">×</button><p>A question and an answer: "may this name in, and with what?" The server that answers holds the list of customers.</p><p class="xp-h"><strong>Here:</strong> The answer carries the address, the speed and the IPv6 prefix of the home.</p></div>
+  <div class="xp-box" id="xp-pd" popover role="dialog" aria-labelledby="xp-pd-t"><p class="xp-t" id="xp-pd-t">Prefix delegation</p><button type="button" class="xp-x" popovertarget="xp-pd" popovertargetaction="hide" aria-label="Close">×</button><p>With IPv6 a home doesn't get one address. It gets a whole block, and its router hands it out inside.</p><p class="xp-h"><strong>Here:</strong> Each home gets a /56, which is 256 networks. It is the same one for as long as the customer stays.</p></div>
+  <div class="xp-box" id="xp-mss" popover role="dialog" aria-labelledby="xp-mss-t"><p class="xp-t" id="xp-mss-t">MSS</p><button type="button" class="xp-x" popovertarget="xp-mss" popovertargetaction="hide" aria-label="Close">×</button><p>At the start of a TCP connection each side says how big a piece it can take. A router on the way may lower that number.</p><p class="xp-h"><strong>Here:</strong> The server lowers it, so web servers send pieces that fit through PPPoE.</p></div>
+  <div class="xp-box" id="xp-cgnat" popover role="dialog" aria-labelledby="xp-cgnat-t"><p class="xp-t" id="xp-cgnat-t">CGNAT</p><button type="button" class="xp-x" popovertarget="xp-cgnat" popovertargetaction="hide" aria-label="Close">×</button><p>Address translation at the provider. Many homes leave under one public address, and the port numbers keep their connections apart.</p><p class="xp-h"><strong>Here:</strong> Thirty-two homes share one address. Each has its own 2,000 ports, always the same.</p></div>
+<footer>
+  <span>© 2026 S. Markakis</span>
+  <a href="https://s-markakis.github.io/blog.html">← All writeups</a>
+</footer>
+<script src="../js/i18n.js" defer></script>
+<script src="../js/nav.js" defer></script>
+<script src="../js/writeup-sidebar.js" defer></script>
+<script src="../js/writeup-enhance.js" defer></script>
+<script src="../js/build-explorer.js" defer></script>
+</body>
+</html>
